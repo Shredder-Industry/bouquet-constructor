@@ -5,6 +5,7 @@ the frame edge (Turbo often crops the bloom).
 
 Usage:
   ~/.venvs/flowers/bin/python tools/gen_flowers.py OUT_DIR key "description" [key "description" ...]
+  ~/.venvs/flowers/bin/python tools/gen_flowers.py --top OUT_DIR key "description" [...]   # bloom seen from straight above
   ~/.venvs/flowers/bin/python tools/gen_flowers.py --cut OUT_DIR image.png [image.png ...]   # only cut backgrounds
 Writes OUT_DIR/<key>.png (transparent cutout) and OUT_DIR/raw/<key>_side.png (white background).
 """
@@ -23,6 +24,9 @@ ALPHA_SOLID = 32
 PROMPT = ("{desc}, whole stem shown small in the middle of the frame with lots of white space around it, "
           "photographed from a distance, side view, realistic studio product photo, soft daylight, "
           "isolated on a plain pure white background")
+TOP_PROMPT = ("a single {desc} flower head photographed from directly above, top-down overhead view looking straight down "
+              "into the centre of the bloom, round, petals spread symmetrically, no stem visible, centred with white space around it, "
+              "realistic studio product photo, soft even daylight, isolated on a plain pure white background")
 
 
 def fits_frame(cut: Image.Image) -> tuple[bool, int]:
@@ -37,7 +41,7 @@ def fits_frame(cut: Image.Image) -> tuple[bool, int]:
     return inside, (x1 - x0) * (y1 - y0)
 
 
-def generate(out: Path, pairs: list[tuple[str, str]]) -> None:
+def generate(out: Path, pairs: list[tuple[str, str]], prompt: str = PROMPT, suffix: str = "side") -> None:
     import torch
     from diffusers import AutoPipelineForText2Image
 
@@ -46,7 +50,7 @@ def generate(out: Path, pairs: list[tuple[str, str]]) -> None:
     for key, desc in pairs:
         best = None  # (inside, area, image, cut)
         for seed in SEEDS:
-            image = pipe(prompt=PROMPT.format(desc=desc), num_inference_steps=STEPS, guidance_scale=0.0,
+            image = pipe(prompt=prompt.format(desc=desc), num_inference_steps=STEPS, guidance_scale=0.0,
                          width=SIZE, height=SIZE, generator=torch.Generator("cpu").manual_seed(seed)).images[0]
             cut = remove(image)
             inside, area = fits_frame(cut)
@@ -54,7 +58,7 @@ def generate(out: Path, pairs: list[tuple[str, str]]) -> None:
             score = (inside, area if inside else -area)
             if best is None or score > best[:2]:
                 best = (score[0], score[1], image, cut)
-        best[2].save(out / "raw" / f"{key}_side.png")
+        best[2].save(out / "raw" / f"{key}_{suffix}.png")
         best[3].save(out / f"{key}.png")
         print("done", key, "fits" if best[0] else "CROPPED", flush=True)
 
@@ -71,6 +75,11 @@ def main(argv: list[str]) -> None:
         out = Path(argv[1])
         out.mkdir(parents=True, exist_ok=True)
         cut_only(out, argv[2:])
+        return
+    if argv[:1] == ["--top"] and len(argv) >= 4 and len(argv) % 2 == 0:
+        out = Path(argv[1])
+        (out / "raw").mkdir(parents=True, exist_ok=True)
+        generate(out, list(zip(argv[2::2], argv[3::2])), TOP_PROMPT, "top")
         return
     if len(argv) < 3 or len(argv) % 2 == 0:
         sys.exit(__doc__)

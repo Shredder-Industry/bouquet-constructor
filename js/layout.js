@@ -1,8 +1,8 @@
 /* Dense bouquet layout maths: how wide the dome is, where each head sits on the spiral,
    and where the decorative greenery bed goes. Pure functions. Classic script, see js/order.js. */
 
-const PACK_OVERLAP = .82;   // heads overlap a little, like in a real bouquet
-const PACK_FILL = .9;       // share of the dome covered by heads
+const PACK_OVERLAP = .7;    // heads overlap like in a real florist dome, no gaps between them
+const PACK_FILL = 1;        // share of the dome covered by heads
 const PACK_MIN_R = 30, PACK_MAX_R = 150;
 const BED_MIN = 4, BED_MAX = 9, BED_PER_UNIT = 20;   // one sprig per this many units of radius
 

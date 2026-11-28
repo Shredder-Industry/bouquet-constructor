@@ -19,7 +19,7 @@ test('wrap layers are valid SVG fragments using the wrap colours', () => {
     assert.doesNotMatch(svg, /NaN|undefined/);
     assert.match(svg, /<path /);
   }
-  assert.match(front, /url\(#wrapGrain\)/);
+  assert.match(front, /url\(#wrapTex\)/);
 });
 
 test('front sheets gather at the binding below the bouquet', () => {
@@ -37,6 +37,6 @@ test('defs declare the grain filter and shadow once', () => {
 test('top view wrap is a grained ring of soft sheets around the centre', () => {
   const top = wrapTopSvg(kraft, 150);
   assert.doesNotMatch(top, /NaN|undefined/);
-  assert.match(top, /url\(#wrapGrain\)/);
+  assert.match(top, /url\(#wrapTex\)/);
   assert.ok(top.match(/<path /g).length >= 10, 'several sheets around the bouquet');
 });

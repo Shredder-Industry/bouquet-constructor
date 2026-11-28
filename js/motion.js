@@ -1,0 +1,96 @@
+/* SPIKE (throwaway): motion for the bouquet stage.
+   The stage is still redrawn with innerHTML; we snapshot heads before the redraw and diff after it:
+   new heads grow in on a drawn stem, removed heads float away, the rest glide to their new spots. */
+(function () {
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SPRING = 'cubic-bezier(.34,1.56,.64,1)', EASE = 'cubic-bezier(.22,1,.36,1)';
+  const GROW_MS = 700, MOVE_MS = 520, LEAVE_MS = 420, STEM_MS = 520, STAGGER_MS = 45, MAX_STAGGER = 12;
+
+  const posOf = el => {
+    const m = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(el.getAttribute('transform') || '');
+    return m ? {x: +m[1], y: +m[2]} : null;
+  };
+  const tr = (p, extra = '') => `translate(${p.x}px, ${p.y}px) ${extra}`;
+
+  function before(svg) {
+    const heads = new Map();
+    svg.querySelectorAll('.head').forEach(el => heads.set(el.dataset.id, {pos: posOf(el), node: el.cloneNode(true)}));
+    return {heads, viewBox: svg.getAttribute('viewBox')};
+  }
+
+  function grow(svg, el, id, delay) {
+    const p = posOf(el);
+    el.animate([
+      {transform: tr(p, 'scale(0) rotate(-30deg)'), opacity: 0},
+      {transform: tr(p, 'scale(1.1) rotate(4deg)'), opacity: 1, offset: .65},
+      {transform: tr(p, 'scale(1) rotate(0deg)'), opacity: 1},
+    ], {duration: GROW_MS, delay: delay + STEM_MS * .45, easing: EASE, fill: 'backwards'});
+    const stem = svg.querySelector(`[data-stem="${id}"]`);
+    if (stem && stem.getTotalLength) {
+      const len = stem.getTotalLength();
+      stem.animate([{strokeDasharray: len, strokeDashoffset: -len}, {strokeDasharray: len, strokeDashoffset: 0}],
+        {duration: STEM_MS, delay, easing: EASE, fill: 'backwards'});
+    }
+  }
+
+  function leave(svg, node) {
+    const p = posOf(node);
+    if (!p) return;
+    node.classList.remove('head');
+    node.setAttribute('pointer-events', 'none');
+    svg.appendChild(node);
+    node.animate([
+      {transform: tr(p, 'scale(1)'), opacity: 1},
+      {transform: tr({x: p.x, y: p.y - 6}, 'scale(1.08)'), opacity: 1, offset: .25},
+      {transform: tr({x: p.x, y: p.y - 40}, 'scale(.2) rotate(25deg)'), opacity: 0},
+    ], {duration: LEAVE_MS, easing: EASE, fill: 'forwards'}).finished.then(() => node.remove(), () => node.remove());
+  }
+
+  function glide(el, from) {
+    const to = posOf(el);
+    if (!to || (Math.abs(to.x - from.x) < .5 && Math.abs(to.y - from.y) < .5)) return false;
+    el.animate([{transform: tr(from)}, {transform: tr(to)}], {duration: MOVE_MS, easing: SPRING});
+    return true;
+  }
+
+  function after(svg, snap) {
+    if (!snap || reduced() || snap.viewBox !== svg.getAttribute('viewBox')) return;
+    let changed = false, n = 0;
+    const seen = new Set();
+    svg.querySelectorAll('.head').forEach(el => {
+      const id = el.dataset.id, old = snap.heads.get(id);
+      seen.add(id);
+      if (!old) { grow(svg, el, id, Math.min(n++, MAX_STAGGER) * STAGGER_MS); changed = true; }
+      else if (old.pos && glide(el, old.pos)) changed = true;
+    });
+    snap.heads.forEach((old, id) => { if (!seen.has(id)) { leave(svg, old.node); changed = true; } });
+    if (changed) restart(svg, 'breathe');
+  }
+
+  function restart(el, cls) {
+    el.classList.remove(cls);
+    void el.getBoundingClientRect();
+    el.classList.add(cls);
+  }
+
+  /* price roll + stepper bump: only when the value really changed */
+  const lastText = new WeakMap(), lastCounts = new Map();
+  function rollIfChanged(el) {
+    if (lastText.has(el) && lastText.get(el) !== el.textContent && !reduced()) restart(el, 'roll');
+    lastText.set(el, el.textContent);
+  }
+  let primed = false;
+  function bumpSteppers(root) {
+    const now = new Map();
+    root.querySelectorAll('.stepper').forEach(st => {
+      const key = st.getAttribute('aria-label'), out = st.querySelector('output');
+      now.set(key, out.textContent);
+      if (!primed || reduced()) return;
+      if (!lastCounts.has(key)) st.classList.add('pop');
+      else if (lastCounts.get(key) !== out.textContent) out.classList.add('bump');
+    });
+    lastCounts.clear(); now.forEach((v, k) => lastCounts.set(k, v)); primed = true;
+  }
+
+  window.stageMotion = {before, after, rollIfChanged, bumpSteppers};
+})();

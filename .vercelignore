@@ -3,7 +3,8 @@
 .claude
 .superpowers
 assets/flowers/raw
-assets/flowers/gen.log
+assets/flowers/*.log
+assets/flowers/top/raw
 tools
 tests
 docs

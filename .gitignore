@@ -3,3 +3,6 @@
 .vercel
 .env*
 !.env.example
+
+# generation logs
+assets/flowers/*.log

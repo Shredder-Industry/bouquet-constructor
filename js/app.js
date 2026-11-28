@@ -57,7 +57,8 @@
 
   const HEAD_SVG_SIZE = 34;   // drawn heads are about this wide at scale 1
   const headSize = kind => KINDS[kind].photo ? KINDS[kind].photo.size * PHOTO_HEAD_SCALE : HEAD_SVG_SIZE * (KINDS[kind].scale || 1);
-  const FILLER_RING = .95, FILLER_RING_SPREAD = .1;
+  const DOME_LIFT = 36;   // centre heads stand this much higher than the rim
+  const FILLER_RING = .86, FILLER_RING_SPREAD = .12;   // greenery tucks into the gaps between the outer heads
 
   /* flowers fill a dense spiral, biggest in the centre; greenery goes in a ring around the edge */
   function arrange(stems, seed) {
@@ -70,7 +71,7 @@
     const sizes = main.map(s => headSize(s.kind));
     const rx = packRadius(sizes), ry = rx * SQUASH, radii = spiralRadii(sizes), offset = r() * Math.PI * 2;
     const place = (rad, th) => {
-      const lift = Math.round(Math.max(0, 1 - rad * rad) * 24);
+      const lift = Math.round(Math.max(0, 1 - rad * rad) * DOME_LIFT);
       return {x: clamp(Math.round(200 + rad * Math.cos(th) * rx), BOUNDS.x0, BOUNDS.x1),
         y: clamp(Math.round(205 + rad * Math.sin(th) * ry - lift), BOUNDS.y0, BOUNDS.y1), lift};
     };
@@ -155,7 +156,7 @@
     const bx = BIND.x + (s.x - BIND.x) * .05;
     const cx = s.x * .55 + bx * .45, cy = (hy + BIND.y) / 2 + 10;
     const ex = BIND.x - (s.x - BIND.x) * .2;
-    return `<path d="M${s.x} ${hy}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${bx.toFixed(1)} ${BIND.y}L${ex.toFixed(1)} 496" fill="none" stroke="${KINDS[s.kind].type === 'eucalyptus' ? '#5F7F70' : '#5C8A4C'}" stroke-width="2.3" stroke-linecap="round"/>`;
+    return `<path data-stem="${s.id}" d="M${s.x} ${hy}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${bx.toFixed(1)} ${BIND.y}L${ex.toFixed(1)} 496" fill="none" stroke="${KINDS[s.kind].type === 'eucalyptus' ? '#5F7F70' : '#5C8A4C'}" stroke-width="2.3" stroke-linecap="round"/>`;
   }
 
   /* the top view reuses the side layout: undo the dome's squash and lift to get a round plan */
@@ -180,7 +181,18 @@
   }
 
   /* top view from side photos: a flower shows its head, cut round; greenery shows the whole sprig pointing outwards */
-  const TOP_HEAD_SCALE = 1.15, TOP_SPRIG_BASE = .75, TOP_SPRIG_SCALE = .6;
+  const TOP_HEAD_SCALE = 1.25, TOP_SPRIG_BASE = .75, TOP_SPRIG_SCALE = .6;
+  /* flowers with an overhead photo in assets/flowers/top/ (tools/gen_flowers.py --top); the rest fall back to the side photo */
+  /* SPIKE: ?top=vecteezy | gen | side picks the overhead photo source to compare them (vecteezy files are local-only) */
+  const TOP_SOURCES = {
+    gen: {dir: 'assets/flowers/top', kinds: ['rose_red', 'rose_cream']},
+    vecteezy: {dir: 'assets/flowers/top-vecteezy', kinds: ['rose_red', 'rose_powder', 'rose_cream', 'peony_pink', 'peony_white',
+      'hydrangea_blue', 'tulip_yellow', 'chrysanthemum']},
+    side: {dir: '', kinds: []},
+  };
+  const TOP_SRC = TOP_SOURCES[new URLSearchParams(location.search).get('top')] || TOP_SOURCES.gen;
+  const TOP_PHOTOS = new Set(TOP_SRC.kinds);
+  const TOP_PHOTO_FILL = 1.05, TOP_SPIN = 6;   // rot is ±30°, spun up to ±180° from above
   const TOP_HEAD_ASPECT = .62;   // a side-view head is about this tall for its width; stretched back to round from above
   function photoTopHead(s, k, p) {
     const ph = k.photo;
@@ -189,7 +201,13 @@
       return `<g transform="rotate(${(outwards + s.rot * PHOTO_JITTER).toFixed(1)})"><image href="${ph.src}" x="${(-ph.cx * w).toFixed(1)}"`
         + ` y="${(-TOP_SPRIG_BASE * w).toFixed(1)}" width="${w.toFixed(1)}" height="${w.toFixed(1)}" pointer-events="none"/></g>`;
     }
-    const head = ph.size * PHOTO_HEAD_SCALE * TOP_HEAD_SCALE, w = head / ph.w, clip = `topHead${s.id}`;
+    const head = ph.size * PHOTO_HEAD_SCALE * TOP_HEAD_SCALE;
+    if (TOP_PHOTOS.has(s.kind)) {   // a real overhead photo: tight square cutout, the bloom fills it; spun so copies differ
+      const d = (head * TOP_PHOTO_FILL).toFixed(1), half = (head * TOP_PHOTO_FILL / 2).toFixed(1);
+      return `<g transform="rotate(${(s.rot * TOP_SPIN).toFixed(1)})" filter="url(#photoShadow)"><image href="${TOP_SRC.dir}/${s.kind}.png"`
+        + ` x="-${half}" y="-${half}" width="${d}" height="${d}" pointer-events="none"/></g>`;
+    }
+    const w = head / ph.w, clip = `topHead${s.id}`;
     return `<clipPath id="${clip}"><ellipse rx="${(head * .5).toFixed(1)}" ry="${(head * .5 * TOP_HEAD_ASPECT).toFixed(1)}"/></clipPath>`
       + `<g transform="rotate(${s.rot}) scale(1 ${(1 / TOP_HEAD_ASPECT * .85).toFixed(2)})" filter="url(#photoShadow)"><image href="${ph.src}" x="${(-ph.cx * w).toFixed(1)}" y="${(-ph.cy * w).toFixed(1)}"`
       + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" clip-path="url(#${clip})" pointer-events="none"/></g>`;
@@ -209,7 +227,7 @@
     const art = top && DRAW_TOP[k.type] ? DRAW_TOP[k.type](k.pal || {}) : drawHead(s.kind);
     const ringEl = s.id === selected ? `<circle r="34" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
     return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>`
-      + `<g transform="rotate(${rot.toFixed(1)}) scale(${sc})">${art}</g>${ringEl}</g>`;
+      + `<g transform="rotate(${rot.toFixed(1)}) scale(${sc})" filter="url(#photoShadow)">${art}</g>${ringEl}</g>`;
   }
 
   function bow(rb, y) {
@@ -236,8 +254,8 @@
   const fillerFirst = (a, b) => (KINDS[b.kind].filler ? 1 : 0) - (KINDS[a.kind].filler ? 1 : 0);
   const emptyNote = () => '';   // the empty state is HTML over the stage (#emptyNote)
 
-  const PHOTO_DEFS = '<defs><filter id="photoShadow" x="-20%" y="-20%" width="140%" height="140%">'
-    + '<feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#1C2A21" flood-opacity=".22"/></filter>'
+  const PHOTO_DEFS = '<defs><filter id="photoShadow" x="-40%" y="-40%" width="180%" height="180%">'
+    + '<feDropShadow dx="2.5" dy="6" stdDeviation="5" flood-color="#1E1410" flood-opacity=".42"/></filter>'
     + '<radialGradient id="domeShade" cx=".5" cy=".42" r=".58"><stop offset=".5" stop-color="#0B140D" stop-opacity="0"/>'
     + '<stop offset="1" stop-color="#0B140D" stop-opacity=".38"/></radialGradient></defs>';
 
@@ -257,8 +275,7 @@
       const x = cx + Math.cos(sp.angle * deg) * rx * sp.dist, y = cy + Math.sin(sp.angle * deg) * ry * sp.dist;
       return bedSprig(x, y, Math.atan2(y - oy, x - ox) / deg + 90, sp.scale * sprigScale);
     }).join('');
-    return `<g pointer-events="none">${sprigs}<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${(rx * .92).toFixed(1)}" ry="${(ry * .92).toFixed(1)}"`
-      + ` fill="${BED_GREEN}" opacity=".9" filter="url(#wrapBlur)"/></g>`;
+    return `<g pointer-events="none">${sprigs}</g>`;   // no dark blob under the heads: depth comes from the shadows between buds
   }
   /* shared dome light: centre bright, rim in shade, drawn over the heads */
   const domeShade = (cx, cy, rx, ry) => `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"`
@@ -273,7 +290,6 @@
       + state.stems.map(stemPath).join('')
       + (has ? greeneryBed(cx, cy, rx, ry, BIND.x, BIND.y) : '')
       + heads.map(s => headSvg(s)).join('')
-      + (has ? domeShade(cx, cy - 6, rx + 8, ry + 10) : '')
       + (hasWrap ? `<g pointer-events="none">${wrapFrontSvg(w, e, BIND)}</g>` : '')
       + `<g pointer-events="none">${bow(rb, hasWrap ? 438 : BIND.y)}</g>` + giftsScene('side') + emptyNote(210);
   }
@@ -290,13 +306,15 @@
     // outer heads sit lower in the dome, so they are drawn first and the centre ends up on top
     const heads = [...state.stems].sort((a, b) => fillerFirst(a, b) || dist(b) - dist(a));
     return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + paper + (state.stems.length ? bed : '') + heads.map(s => headSvg(s)).join('')
-      + (state.stems.length ? domeShade(200, TOP_CY, reach + 34, reach + 34) : '') + giftsScene('top') + emptyNote(TOP_CY);
+      + giftsScene('top') + emptyNote(TOP_CY);
   }
 
-  function renderStage() {
+  function renderStage(quiet) {
+    const snap = quiet ? null : window.stageMotion?.before(svg);
     svg.setAttribute('viewBox', isTop() ? `0 0 400 ${TOP_H}` : '0 0 400 510');
     svg.setAttribute('aria-label', isTop() ? 'Букет, вид сверху' : 'Букет, вид сбоку');
     svg.innerHTML = isTop() ? topScene() : sideScene();
+    window.stageMotion?.after(svg, snap);
   }
 
   /* drag & select */
@@ -320,7 +338,7 @@
     const x = clamp(Math.round(pos.x), BOUNDS.x0, BOUNDS.x1), y = clamp(Math.round(pos.y), BOUNDS.y0, BOUNDS.y1);
     drag.moved = true;
     state = {...state, stems: state.stems.map(s => s.id === drag.id ? {...s, x, y, manual:true} : s)};
-    renderStage();
+    renderStage(true);
     svg.querySelector(`.head[data-id="${drag.id}"]`)?.classList.add('dragging');
   });
   /* a moved stem changes the layout link inside the order message */
@@ -393,6 +411,7 @@
       const n = state.gifts[key] || 0;
       return rowItem({attr:'gift', key, name:g.name, price:g.price, n, art:giftPreview(key), canAdd: n < GIFT_MAX});
     }).join('');
+    window.stageMotion?.bumpSteppers($('builder'));
   }
 
   const wrapFill = v => v.front ? `background:linear-gradient(135deg,${v.front} 50%,${v.side} 50%)`
@@ -433,6 +452,7 @@
 
   function renderBar(lines) {
     $('barTotal').textContent = rub(orderTotal(lines));
+    window.stageMotion?.rollIfChanged($('barTotal'));
     $('barMeta').textContent = state.stems.length || giftCount() ? `${bouquetSummary()} · состав` : 'Букет пустой';
     const empty = !lines.length;
     $('toOrder').disabled = empty;

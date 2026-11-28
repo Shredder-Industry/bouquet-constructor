@@ -21,6 +21,17 @@ function shade(hex, amt) {
 
 const f1 = v => v.toFixed(1);
 
+/* photo paper grain (assets/wrap/*.jpg: grey, centred on mid-grey, tileable) laid over the flat colour with soft-light,
+   so the same texture works for every colour; clipped to the sheets it textures */
+const WRAP_TEX = { kraft: 'kraft', paper: 'paper', felt: 'felt' };
+const WRAP_TEX_SIZE = 150;
+let texSeq = 0;
+function textured(paths) {
+  const id = `wrapClip${++texSeq}`;
+  return paths + `<clipPath id="${id}">${paths}</clipPath>`
+    + `<rect x="-200" y="-200" width="800" height="900" fill="url(#wrapTex)" clip-path="url(#${id})" style="mix-blend-mode:soft-light" pointer-events="none"/>`;
+}
+
 /* grain is mixed in through the alpha channel of a noise layer, so it works on any colour */
 const grainStrength = w => WRAP_GRAIN[w && w.texture] ?? WRAP_GRAIN.paper;
 
@@ -32,6 +43,8 @@ function wrapDefs(w) {
     + `<feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${(-3 * g).toFixed(2)} ${(2.1 * g).toFixed(2)}" result="speck"/>`
     + '<feComposite in="speck" in2="SourceGraphic" operator="in" result="grain"/>'
     + '<feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="grain"/></feMerge></filter>'
+    + `<pattern id="wrapTex" patternUnits="userSpaceOnUse" width="${WRAP_TEX_SIZE}" height="${WRAP_TEX_SIZE}">`
+    + `<image href="assets/wrap/${WRAP_TEX[w && w.texture] || 'paper'}.jpg" width="${WRAP_TEX_SIZE}" height="${WRAP_TEX_SIZE}"/></pattern>`
     + '<filter id="wrapBlur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter>'
     + '<filter id="wrapShadow" x="-10%" y="-20%" width="120%" height="140%">'
     + '<feDropShadow dx="0" dy="-3" stdDeviation="4" flood-color="#1C2A21" flood-opacity=".28"/></filter>';
@@ -66,9 +79,9 @@ function wrapBackSvg(w, e, bind) {
       + `<path d="${crease}" fill="none" stroke="${shade(color, -.35)}" stroke-opacity=".18" stroke-width="1.2"/>`;
   });
   return `<defs>${sheetGradient('wrapBack0', w.back)}${sheetGradient('wrapBack1', w.side)}</defs>`
-    + `<g filter="url(#wrapGrain)">${sheets.join('')}</g>`
+    + `<g style="isolation:isolate">${textured(sheets.join(''))}</g>`
     + `<ellipse cx="${bind.x}" cy="${f1((e.minY + e.maxY) / 2 + 16)}" rx="${f1(span * .4)}" ry="${f1((e.maxY - e.minY) / 2 + 44)}"`
-    + ` fill="#000" opacity=".28" filter="url(#wrapBlur)"/>`;   // the hollow of the cone behind the flowers
+    + ` fill="#000" opacity=".1" filter="url(#wrapBlur)"/>`;   // the hollow of the cone behind the flowers
 }
 
 /* one front sheet: top edge from (ax,ay) to (bx,by), gathered at the binding between gx0..gx1 */
@@ -97,7 +110,7 @@ function wrapFrontSvg(w, e, bind) {
   const left = frontSheet('wrapFront0', w.front, { x: L, y: top - 8 }, { x: mid + 12, y: top + 24 }, bind.x - 24, bind.x + 10, felt);
   const right = frontSheet('wrapFront1', w.side, { x: mid - 18, y: top + 20 }, { x: R, y: top - 10 }, bind.x - 6, bind.x + 24, felt);
   return `<defs>${sheetGradient('wrapFront0', w.front)}${sheetGradient('wrapFront1', w.side)}</defs>`
-    + `<g filter="url(#wrapShadow)"><g filter="url(#wrapGrain)">${left}${right}</g></g>`;
+    + `<g filter="url(#wrapShadow)"><g style="isolation:isolate">${textured(left + right)}</g></g>`;
 }
 
 const WRAP_TOP_SHEETS = 12;
@@ -116,8 +129,8 @@ function wrapTopSvg(w, R) {
   const radial = (id, color) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${f1(R)}">`
     + `<stop offset=".3" stop-color="${shade(color, -.3)}"/><stop offset="1" stop-color="${shade(color, .1)}"/></radialGradient>`;
   return `<defs>${radial('wrapTop0', w.front)}${radial('wrapTop1', w.side)}</defs>`
-    + `<g filter="url(#wrapGrain)">${sheets.join('')}</g>`
-    + `<circle r="${f1(R * .6)}" fill="#000" opacity=".3" filter="url(#wrapBlur)"/>`;
+    + `<g style="isolation:isolate">${textured(sheets.join(''))}</g>`
+    + `<circle r="${f1(R * .6)}" fill="#000" opacity=".12" filter="url(#wrapBlur)"/>`;
 }
 
 if (typeof module !== 'undefined') module.exports = { shade, wrapDefs, wrapBackSvg, wrapFrontSvg, wrapTopSvg, WRAP_GRAIN };

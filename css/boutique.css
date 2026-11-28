@@ -1,0 +1,111 @@
+/* SPIKE (throwaway): "boutique" look — quiet luxury, ivory + graphite + dusty rose, editorial serif.
+   Loaded after app.css and only overrides it. */
+
+:root{
+  --brand:#9E5B63;
+  --f-head:"Cormorant Garamond","Cormorant",Georgia,serif;
+  --f-script:"Great Vibes","Snell Roundhand",cursive;
+  --f-ui:"Inter Tight","Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r-sm:6px; --r-md:10px; --r-lg:14px; --r-xl:18px;
+  --ease:cubic-bezier(.22,1,.36,1); --spring:cubic-bezier(.34,1.56,.64,1);
+  --dur:320ms;
+
+  --bg:#F6F2EC; --surface:#FFFDFA; --surface2:#EFE9E1; --stage:#EDE6DC;
+  --line:#E4DCD1; --line-strong:#CBBFB1; --text:#1D1A18; --text2:#7A6F66;
+  --acc:var(--brand); --acc-soft:color-mix(in oklab,var(--brand) 10%,#FFFDFA);
+  --cta:#1D1A18; --cta-ink:#F6F2EC;
+  --sh-sm:0 1px 2px rgba(29,26,24,.04); --sh-md:0 18px 40px -18px rgba(29,26,24,.22); --sh-bar:0 -10px 30px -12px rgba(29,26,24,.12);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141210; --surface:#1B1816; --surface2:#24201D; --stage:#1F1B18;
+  --line:#2E2925; --line-strong:#4A423B; --text:#EFE8DF; --text2:#A0958A;
+  --acc:#D7A3A9; --acc-ink:#141210; --acc-soft:color-mix(in oklab,#D7A3A9 16%,#1B1816);
+  --cta:#EFE8DF; --cta-ink:#141210;
+}}
+
+body{font:400 15px/23px var(--f-ui);letter-spacing:-.005em}
+.display{font:500 34px/1.05 var(--f-head);letter-spacing:-.02em}
+.display em{font-style:italic;color:var(--acc)}
+.eyebrow,.list-label{font-size:11px;font-weight:500;letter-spacing:.18em}
+
+/* header: a wordmark, not a logo bubble */
+.logo{display:none}
+.shop h1{font:400 34px/1 var(--f-script);letter-spacing:0;color:var(--brand)}
+.tagline{font-size:11px;letter-spacing:.16em;text-transform:uppercase;margin-top:4px}
+.steps{font-weight:400;font-size:12px;letter-spacing:.04em}
+.steps b{background:none;border:1px solid var(--line-strong);color:var(--text);font-weight:500;font:500 13px/1 var(--f-head);width:24px;height:24px}
+
+/* buttons: thin lines, uppercase micro-labels */
+.btn{font-weight:500;font-size:12px;letter-spacing:.12em;text-transform:uppercase;border-color:var(--line-strong);
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease),border-color var(--dur) var(--ease),transform .15s var(--ease)}
+.btn:active,.add:active,.icon-btn:active,.stepper button:active{transform:scale(.96)}
+.btn.sm{font-size:11px}
+.btn.cta{border-radius:var(--r-pill);font-size:12px;letter-spacing:.16em;position:relative;overflow:hidden}
+.btn.cta::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);
+  transform:translateX(-100%);transition:transform .8s var(--ease)}
+.btn.cta:hover{filter:none}
+.btn.cta:hover::after{transform:translateX(100%)}
+.icon-btn{box-shadow:none;background:color-mix(in oklab,var(--surface) 80%,transparent);backdrop-filter:blur(8px)}
+
+/* stage: soft gallery wall with a vignette */
+.stage{background:radial-gradient(120% 90% at 50% 35%,color-mix(in oklab,var(--stage) 40%,var(--surface)) 0%,var(--stage) 70%)}
+.seg{background:color-mix(in oklab,var(--surface2) 80%,transparent);backdrop-filter:blur(8px)}
+.seg button{font-weight:500;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.pill{box-shadow:none;font-weight:500;font-size:12px;background:color-mix(in oklab,var(--surface) 75%,transparent);backdrop-filter:blur(8px)}
+.empty-note b{font:italic 500 26px/1.1 var(--f-head)}
+.head{transition:none}
+
+/* tabs: editorial, underline grows from the centre */
+.tabs button{font-weight:400;font-size:13px;letter-spacing:.06em;position:relative;border-bottom:0}
+.tabs button::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:1px;background:var(--text);transform:scaleX(0);transition:transform var(--dur) var(--ease)}
+.tabs button[aria-selected="true"]{font-weight:500}
+.tabs button[aria-selected="true"]::after{transform:scaleX(1)}
+.tab-n{font-weight:500}
+.tabpanel h2{font:500 24px/1.1 var(--f-head)}
+.tabpanel:not([hidden]){animation:panel-in .45s var(--ease)}
+@keyframes panel-in{from{opacity:0;transform:translateY(6px)}}
+
+/* catalog rows */
+.chips button{font-weight:400;font-size:13px;min-height:36px}
+.row-item{border-color:transparent;background:var(--surface);transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.row-item:hover{box-shadow:var(--sh-md);transform:translateY(-1px)}
+.row-item.on{border-color:var(--line-strong)}
+.row-text b{font:500 19px/1.15 var(--f-head)}
+.row-text span{font-size:12px;letter-spacing:.02em}
+.thumb{background:var(--surface2);border-radius:var(--r-sm);transition:transform .5s var(--ease)}
+.row-item:hover .thumb{transform:scale(1.04)}
+.add{font-weight:500;font-size:11px;letter-spacing:.12em;text-transform:uppercase;border-color:var(--line-strong);transition:all var(--dur) var(--ease)}
+.add:hover{background:var(--text);color:var(--bg);border-color:var(--text)}
+.stepper{background:var(--text);color:var(--bg)}
+.stepper.pop{animation:stepper-in .45s var(--spring)}
+@keyframes stepper-in{from{transform:scale(.7);opacity:0}}
+.stepper output{font-weight:500}
+.stepper output.bump{animation:bump .35s var(--spring)}
+@keyframes bump{40%{transform:translateY(-4px) scale(1.25)}}
+
+/* presets, options */
+.combo{border-color:transparent;transition:box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.combo:hover{transform:translateY(-2px)}
+.combo .cn{font:500 20px/1.1 var(--f-head)}
+.combo .cp,.bar-sum b,.total b{font-weight:500}
+.tag{font-weight:500;letter-spacing:.14em}
+.opt,.row-item,.combo{box-shadow:var(--sh-sm)}
+
+/* order bar: price in serif, rolls when it changes */
+.bar-sum b{font:500 28px/1 var(--f-head);letter-spacing:-.01em;display:inline-block}
+.bar-sum b.roll{animation:roll .5s var(--ease)}
+@keyframes roll{0%{transform:translateY(0);opacity:1}35%{transform:translateY(-40%);opacity:0}36%{transform:translateY(40%);opacity:0}100%{transform:none;opacity:1}}
+.bar-sum small{font-weight:400;letter-spacing:.04em}
+.total b{font:500 34px/1 var(--f-head)}
+
+/* the whole bouquet breathes a little after each change */
+#stage.breathe{animation:breathe .7s var(--ease)}
+@keyframes breathe{40%{transform:scale(1.015)}}
+
+@media (min-width:960px){
+  .display{font-size:60px}
+  .shop h1{font-size:40px}
+  .panel{border-color:transparent;box-shadow:var(--sh-md)}
+  .row-item{background:var(--surface)}
+  .tabpanel{background:var(--surface)}
+}
