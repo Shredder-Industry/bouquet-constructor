@@ -1,14 +1,17 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
 <title>Sana Flowers</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Great+Vibes&family=Inter+Tight:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/boutique.css">
+<link rel="stylesheet" href="css/splash.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -35,7 +38,7 @@
   </div>
   <a class="btn ghost sm" id="waContact" target="_blank" rel="noopener"><svg class="ic"><use href="#i-chat"/></svg><span class="d-only">Написать флористу</span><span class="m-only">Флористу</span></a>
   <div class="intro">
-    <p class="display">Соберите букет — флорист повторит его точь-в-точь</p>
+    <p class="display">Соберите букет — <em>флорист повторит</em> его точь-в-точь</p>
     <ol class="steps">
       <li><b>1</b>Соберите букет</li>
       <li><b>2</b>Отправьте в WhatsApp</li>
@@ -162,6 +165,9 @@
 
 <div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="undo">Вернуть</button></div>
 
+<script src="js/splash-flowers.js"></script>
+<script src="js/splash-vines.js"></script>
+<script src="js/splash.js"></script>
 <script src="js/order.js"></script>
 <script src="js/library.js"></script>
 <script src="js/shop.js"></script>
@@ -173,6 +179,7 @@
 <script src="js/realistic.js"></script>
 <script src="js/snapshot.js"></script>
 <script src="js/realistic-ui.js"></script>
+<script src="js/motion.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
