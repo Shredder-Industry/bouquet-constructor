@@ -153,10 +153,8 @@
   function stemPath(s) {
     const k = KINDS[s.kind];
     const hy = s.y + (usesPhoto(s.kind) ? k.photo.size * .3 : (ATTACH[k.type] || 0) * (k.scale || 1));
-    const bx = BIND.x + (s.x - BIND.x) * .05;
-    const cx = s.x * .55 + bx * .45, cy = (hy + BIND.y) / 2 + 10;
-    const ex = BIND.x - (s.x - BIND.x) * .2;
-    return `<path data-stem="${s.id}" d="M${s.x} ${hy}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${bx.toFixed(1)} ${BIND.y}L${ex.toFixed(1)} 496" fill="none" stroke="${KINDS[s.kind].type === 'eucalyptus' ? '#5F7F70' : '#5C8A4C'}" stroke-width="2.3" stroke-linecap="round"/>`;
+    const c = stemCurve({x: s.x, y: hy}, BIND);
+    return `<path data-stem="${s.id}" d="M${s.x} ${hy}Q${c.ctrl.x.toFixed(1)} ${c.ctrl.y.toFixed(1)} ${c.bindX.toFixed(1)} ${BIND.y}L${c.endX.toFixed(1)} 496" fill="none" stroke="${KINDS[s.kind].type === 'eucalyptus' ? '#5F7F70' : '#5C8A4C'}" stroke-width="2.3" stroke-linecap="round"/>`;
   }
 
   /* the top view reuses the side layout: undo the dome's squash and lift to get a round plan */
@@ -213,21 +211,28 @@
       + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" clip-path="url(#${clip})" pointer-events="none"/></g>`;
   }
 
-  function headSvg(s) {
+  /* deeper buds: a little smaller and darker; greenery keeps its look. The .head transform stays a plain translate (js/motion.js reads it) */
+  function deep(s, t, art) {
+    if (KINDS[s.kind].filler) return art;
+    const d = depthStyle(t);
+    return d.scale === 1 ? art : `<g transform="scale(${d.scale})" style="filter:brightness(${d.brightness})">${art}</g>`;
+  }
+
+  function headSvg(s, t = 0) {
     const k = KINDS[s.kind], sc = k.scale || 1, p = toView(s), top = isTop();
     if (top && k.photo) {
       const ringEl = s.id === selected ? `<circle r="${(k.photo.size * TOP_HEAD_SCALE * .58).toFixed(0)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
-      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${photoTopHead(s, k, p)}${ringEl}</g>`;
+      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${deep(s, t, photoTopHead(s, k, p))}${ringEl}</g>`;
     }
     if (usesPhoto(s.kind)) {
       const ringEl = s.id === selected ? `<circle r="${(k.photo.size * .55).toFixed(0)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
-      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${photoHead(s, k)}${ringEl}</g>`;
+      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${deep(s, t, photoHead(s, k))}${ringEl}</g>`;
     }
     const rot = !top && DIRECTIONAL.has(k.type) ? (s.x - BIND.x) * .16 + s.rot * .15 : s.rot;
     const art = top && DRAW_TOP[k.type] ? DRAW_TOP[k.type](k.pal || {}) : drawHead(s.kind);
     const ringEl = s.id === selected ? `<circle r="34" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
     return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>`
-      + `<g transform="rotate(${rot.toFixed(1)}) scale(${sc})" filter="url(#photoShadow)">${art}</g>${ringEl}</g>`;
+      + `${deep(s, t, `<g transform="rotate(${rot.toFixed(1)}) scale(${sc})" filter="url(#photoShadow)">${art}</g>`)}${ringEl}</g>`;
   }
 
   function bow(rb, y) {
@@ -289,7 +294,7 @@
     return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (hasWrap ? wrapBackSvg(w, e, BIND) : '')
       + state.stems.map(stemPath).join('')
       + (has ? greeneryBed(cx, cy, rx, ry, BIND.x, BIND.y) : '')
-      + heads.map(s => headSvg(s)).join('')
+      + heads.map(s => headSvg(s, e.maxY > e.minY ? (e.maxY - s.y) / (e.maxY - e.minY) : 0)).join('')
       + (hasWrap ? `<g pointer-events="none">${wrapFrontSvg(w, e, BIND)}</g>` : '')
       + `<g pointer-events="none">${bow(rb, hasWrap ? 438 : BIND.y)}</g>` + giftsScene('side') + emptyNote(210);
   }
@@ -305,7 +310,7 @@
     const bed = greeneryBed(200, TOP_CY, reach * TOP_BED_INSET + 10, reach * TOP_BED_INSET + 10, 200, TOP_CY, TOP_BED_SPRIG);
     // outer heads sit lower in the dome, so they are drawn first and the centre ends up on top
     const heads = [...state.stems].sort((a, b) => fillerFirst(a, b) || dist(b) - dist(a));
-    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + paper + (state.stems.length ? bed : '') + heads.map(s => headSvg(s)).join('')
+    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + paper + (state.stems.length ? bed : '') + heads.map(s => headSvg(s, dist(s) / reach)).join('')
       + giftsScene('top') + emptyNote(TOP_CY);
   }
 
@@ -325,7 +330,7 @@
       const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
       return {x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys)};
     });
-    const headScale = isTop() ? TOP_HEAD_SCALE / PHOTO_HEAD_SCALE : 1;
+    const headScale = isTop() ? TOP_HEAD_SCALE * TOP_PHOTO_FILL : 1;   // seen from above heads are drawn larger
     const heads = state.stems.map(s => {
       const p = toView(s), r = headSize(s.kind) * headScale / 2;
       return {x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r};
