@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { shade, wrapDefs, wrapBackSvg, wrapFrontSvg, wrapTopSvg, wrapBinding } = require('../js/wrap.js');
+const { shade, wrapDefs, wrapBackSvg, wrapFrontSvg, wrapTopSvg, wrapBinding, backSheets } = require('../js/wrap.js');
+const { groundShadow } = require('../js/light.js');
 
 const kraft = { name: 'Крафт', front: '#C8A276', side: '#B08856', back: '#A07A4B', texture: 'kraft' };
 const extents = { minX: 120, maxX: 280, minY: 150, maxY: 260 };
@@ -103,4 +104,47 @@ test('both wrap layers follow a lowered binding (gather and back sheets start be
   const b = { x: 200, y: 500 };
   assert.ok(Math.max(...ysOf(wrapFrontSvg(kraft, wide, b))) >= b.y + 60);
   assert.ok(Math.max(...ysOf(wrapBackSvg(kraft, wide, b))) >= b.y + 38);
+});
+
+test('back sheets are folded sheets: each has a corner on top, at uneven heights, as hand-wrapped', () => {
+  const sheets = backSheets(extents, bind);
+  assert.equal(sheets.length, 6);
+  for (const sh of sheets) assert.ok(sh.tip.y < Math.min(sh.shoulderL, sh.shoulderR), 'the corner stands above both shoulders');
+  const tips = sheets.map(sh => sh.tip.y);
+  assert.ok(Math.max(...tips) - Math.min(...tips) >= 8, 'not one even row');
+});
+
+test('weight: a heavy bouquet bends the outer back sheets outwards and lets their corners droop; the middle ones stay', () => {
+  const light = backSheets(extents, bind, 0), heavy = backSheets(extents, bind, 1);
+  assert.ok(heavy[0].tip.x < light[0].tip.x - 10, 'left corner leans further out');
+  assert.ok(heavy.at(-1).tip.x > light.at(-1).tip.x + 10, 'right corner leans further out');
+  assert.ok(heavy[0].tip.y > light[0].tip.y + 6, 'outer corners droop');
+  const mid = Math.floor(heavy.length / 2);
+  assert.ok(Math.abs(heavy[mid].tip.y - light[mid].tip.y) < Math.abs(heavy[0].tip.y - light[0].tip.y), 'middle sheets droop less');
+});
+
+test('light: sheets turned towards the top-left light are lighter than those turned away', () => {
+  const sheets = backSheets(extents, bind);
+  assert.ok(sheets[0].light > 0 && sheets.at(-1).light < 0, sheets.map(s => s.light).join(','));
+  assert.ok(sheets.every((sh, i) => i === 0 || sh.light <= sheets[i - 1].light), 'brightness falls from left to right');
+});
+
+test('the paper grain is cut to the filled sheets only, not to the lines drawn on them (the grey band above the front edge)', () => {
+  for (const svg of [wrapFrontSvg(kraft, extents, bind), wrapBackSvg(kraft, extents, bind)]) {
+    const clips = svg.match(/<clipPath[^>]*>[\s\S]*?<\/clipPath>/g);
+    assert.ok(clips.length > 0);
+    for (const c of clips) assert.doesNotMatch(c, /fill="none"/);
+  }
+});
+
+test('the front sheets cross in a V with their outer corners raised above the middle', () => {
+  const front = wrapFrontSvg(kraft, extents, bind);
+  const ys = [...front.matchAll(/<path class="front-edge" d="M(-?[\d.]+) (-?[\d.]+)Q[^"]* (-?[\d.]+) (-?[\d.]+)"/g)];
+  assert.equal(ys.length, 2);
+  for (const m of ys) assert.ok(Math.abs(Number(m[2]) - Number(m[4])) > 40, 'a slanted edge: ' + m[0]);
+});
+
+test('a wrapped bouquet throws a wider shadow on the table than its bare stems', () => {
+  const rx = g => Number(/rx="([\d.]+)"/.exec(g)[1]);
+  assert.ok(rx(groundShadow(210, 488, 160)) > rx(groundShadow(210, 488)));
 });

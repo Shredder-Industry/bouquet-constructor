@@ -329,6 +329,9 @@
   /* the bouquet's shadow on the table: under the cut stems, pushed a little away from the top-left light; the bow sits
      a little below the binding when wrapped. Both follow the binding, which a wide bouquet ties lower (js/wrap.js) */
   const GROUND_DY = 88, GROUND_SHIFT = 10, BOW_WRAPPED_DY = 38;
+  /* the shadow on the table is as wide as the wrapped cone that stands over it: wider for a big wrapped bouquet */
+  const GROUND_RX = 88, GROUND_WRAP_SHARE = .32;
+  const groundWidth = (e, wrapped) => Math.round(wrapped ? Math.max(GROUND_RX, (e.maxX - e.minX + 80) * GROUND_WRAP_SHARE) : GROUND_RX);
   function sideScene() {
     const w = WRAPS[state.wrap], rb = RIBBONS[state.ribbon], e = extents();
     const hasWrap = state.wrap !== 'none', load = wrapLoad();
@@ -336,7 +339,7 @@
     const has = state.stems.length > 0;
     const cx = (e.minX + e.maxX) / 2, cy = (e.minY + e.maxY) / 2, rx = (e.maxX - e.minX) / 2 + 30, ry = (e.maxY - e.minY) / 2 + 26;
     const bind = has ? wrapBinding(e) : BIND;
-    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (has ? groundShadow(bind.x + GROUND_SHIFT, bind.y + GROUND_DY) : '')
+    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (has ? groundShadow(bind.x + GROUND_SHIFT, bind.y + GROUND_DY, groundWidth(e, hasWrap)) : '')
       + (hasWrap ? wrapBackSvg(w, e, bind, load) : '')
       + state.stems.map(s => stemPath(s, bind)).join('')
       + (has ? greeneryBed(cx, cy, rx, ry, bind.x, bind.y) : '')

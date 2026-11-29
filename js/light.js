@@ -56,9 +56,9 @@ function lightDefs() {
     + `<filter id="groundBlur" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="${GROUND.blur}"/></filter>`;
 }
 
-/** soft shadow on the table under the bouquet; class "ground" keeps it out of the stage frame */
-function groundShadow(cx, cy) {
-  return `<ellipse class="ground" cx="${cx}" cy="${cy}" rx="${GROUND.rx}" ry="${GROUND.ry}" fill="${GROUND.color}"`
+/** soft shadow on the table under the bouquet, as wide as what stands on it (rx); class "ground" keeps it out of the stage frame */
+function groundShadow(cx, cy, rx = GROUND.rx) {
+  return `<ellipse class="ground" cx="${cx}" cy="${cy}" rx="${rx}" ry="${GROUND.ry}" fill="${GROUND.color}"`
     + ` opacity="${GROUND.opacity}" filter="url(#groundBlur)" pointer-events="none"/>`;
 }
 
