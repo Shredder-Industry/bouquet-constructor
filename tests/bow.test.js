@@ -29,3 +29,11 @@ test('satin has a sheen, matte jute does not', () => {
   assert.match(bowSvg(sage), /class="bow-sheen"/);
   assert.doesNotMatch(bowSvg(jute), /class="bow-sheen"/);
 });
+
+test('both halves are lit from the top left: the right half has its own gradients, not mirrored ones', () => {
+  const svg = bowSvg(sage);
+  const right = svg.match(/<g class="bow-loop" transform="scale\(-1 1\)">[\s\S]*?<\/g>/)[0];
+  assert.match(right, /url\(#bowLoopR\)/);
+  assert.match(svg, /<linearGradient id="bowLoopR" x1="1" y1="0" x2="0" y2="1">/);
+  assert.match(svg, /<linearGradient id="bowTailR" x1="1"/);
+});

@@ -74,3 +74,11 @@ test('every wrap layer uses its paper light', () => {
   assert.match(wrapFrontSvg(kraft, extents, bind), /filter="url\(#paperLitFront\)"/);
   assert.match(wrapTopSvg(kraft, 150), /filter="url\(#paperLitTop\)"/);
 });
+
+test('the paper light covers only the sheets, not the oversized grain layer', () => {
+  const lit = svg => svg.match(/<g filter="url\(#paperLit\w+\)">[\s\S]*?<\/g>/)[0];
+  for (const svg of [wrapBackSvg(kraft, extents, bind), wrapFrontSvg(kraft, extents, bind), wrapTopSvg(kraft, 150)]) {
+    assert.doesNotMatch(lit(svg), /<rect/);
+    assert.match(lit(svg), /<path /);
+  }
+});

@@ -6,13 +6,17 @@ const bowShade = typeof shade === 'function' ? shade : require('./wrap.js').shad
 
 const BOW_TAILS = [{ side: 1, len: 54, drift: 2 }, { side: -1, len: 48, drift: -1 }];   // uneven, as tied by hand
 
-const bowGrad = (id, from, to, x2, y2) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">`
-  + `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`;
+/* a gradient follows its shape's own box, so inside scale(-1 1) it would mirror and light the right half from the top right.
+   Each gradient comes in two: left as given, right (id + "R") with x flipped back, so both halves are lit from the top left */
+const bowGrad = (id, from, to, x2, y2) => [['', 0, x2], ['R', 1, 1 - x2]].map(([suffix, x1, xEnd]) =>
+  `<linearGradient id="${id}${suffix}" x1="${x1}" y1="0" x2="${xEnd}" y2="${y2}">`
+  + `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`).join('');
+const sideOf = side => side < 0 ? 'R' : '';
 
 function bowLoop(side, c, satin) {
   return `<g class="bow-loop" transform="scale(${side} 1)">`
-    + '<path d="M-4 -2C-12 -24 -40 -30 -43 -10C-45 4 -26 12 -4 5Z" fill="url(#bowLoop)"/>'
-    + '<path d="M-9 -2C-16 -14 -31 -17 -33 -8C-34 -1 -22 3 -9 1Z" fill="url(#bowInside)"/>'   // the loop's inner side
+    + `<path d="M-4 -2C-12 -24 -40 -30 -43 -10C-45 4 -26 12 -4 5Z" fill="url(#bowLoop${sideOf(side)})"/>`
+    + `<path d="M-9 -2C-16 -14 -31 -17 -33 -8C-34 -1 -22 3 -9 1Z" fill="url(#bowInside${sideOf(side)})"/>`   // the loop's inner side
     + (satin ? '<path class="bow-sheen" d="M-8 -9C-16 -21 -34 -24 -39 -12" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-linecap="round"/>' : '')
     + `<path d="M-6 3C-18 8 -32 6 -40 -2" fill="none" stroke="${bowShade(c, -.45)}" stroke-opacity=".35" stroke-width="1.2"/></g>`;
 }
@@ -21,7 +25,7 @@ function bowLoop(side, c, satin) {
 function bowTail({ side, len, drift }, satin) {
   const d = drift;
   return `<g class="bow-tail" transform="scale(${side} 1)">`
-    + `<path d="M-4 4C-7 20 ${-11 - d} ${len - 16} ${-14 - d} ${len}L${-8 - d} ${len - 6}L${-5 - d} ${len + 3}C${-2 - d} ${len - 14} 1 20 2 5Z" fill="url(#bowTail)"/>`
+    + `<path d="M-4 4C-7 20 ${-11 - d} ${len - 16} ${-14 - d} ${len}L${-8 - d} ${len - 6}L${-5 - d} ${len + 3}C${-2 - d} ${len - 14} 1 20 2 5Z" fill="url(#bowTail${sideOf(side)})"/>`
     + (satin ? `<path class="bow-sheen" d="M-2 8C-4 22 ${-7 - d} ${len - 14} ${-9 - d} ${len - 5}" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="1.4"/>` : '')
     + '</g>';
 }

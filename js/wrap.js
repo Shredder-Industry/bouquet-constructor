@@ -26,9 +26,11 @@ const f1 = v => v.toFixed(1);
 const WRAP_TEX = { kraft: 'kraft', paper: 'paper', felt: 'felt' };
 const WRAP_TEX_SIZE = 150;
 let texSeq = 0;
-function textured(paths) {
+/* light: a paper light filter id; it goes on the sheets alone. On a group holding the 800×900 grain rect the filter region
+   would cover the whole stage (a clip does not shrink a bounding box) and be recomputed on every redraw */
+function textured(paths, light) {
   const id = `wrapClip${++texSeq}`;
-  return paths + `<clipPath id="${id}">${paths}</clipPath>`
+  return (light ? `<g filter="url(#${light})">${paths}</g>` : paths) + `<clipPath id="${id}">${paths}</clipPath>`
     + `<rect x="-200" y="-200" width="800" height="900" fill="url(#wrapTex)" clip-path="url(#${id})" style="mix-blend-mode:soft-light" pointer-events="none"/>`;
 }
 
@@ -102,7 +104,7 @@ function wrapBackSvg(w, e, bind, load = 0) {
       + `<path d="${crease}" fill="none" stroke="${shade(color, -.35)}" stroke-opacity=".18" stroke-width="1.2"/>`;
   });
   return `<defs>${sheetGradient('wrapBack0', w.back)}${sheetGradient('wrapBack1', w.side)}</defs>`
-    + `<g style="isolation:isolate" filter="url(#paperLitBack)">${textured(sheets.join(''))}</g>`
+    + `<g style="isolation:isolate">${textured(sheets.join(''), 'paperLitBack')}</g>`
     + `<ellipse cx="${bind.x}" cy="${f1((e.minY + e.maxY) / 2 + 16)}" rx="${f1(span * .4)}" ry="${f1((e.maxY - e.minY) / 2 + 44)}"`
     + ` fill="#000" opacity=".1" filter="url(#wrapBlur)"/>`;   // the hollow of the cone behind the flowers
 }
@@ -134,7 +136,7 @@ function wrapFrontSvg(w, e, bind, load = 0) {
   const left = frontSheet('wrapFront0', w.front, { x: L, y: top - 8 }, { x: mid + 12, y: top + 24 }, bind.x - 24, bind.x + 10, felt, sag);
   const right = frontSheet('wrapFront1', w.side, { x: mid - 18, y: top + 20 }, { x: R, y: top - 10 }, bind.x - 6, bind.x + 24, felt, sag);
   return `<defs>${sheetGradient('wrapFront0', w.front)}${sheetGradient('wrapFront1', w.side)}</defs>`
-    + `<g filter="url(#wrapShadow)"><g style="isolation:isolate" filter="url(#paperLitFront)">${textured(left + right)}</g></g>`;
+    + `<g filter="url(#wrapShadow)"><g style="isolation:isolate">${textured(left + right, 'paperLitFront')}</g></g>`;
 }
 
 const WRAP_TOP_SHEETS = 12;
@@ -153,7 +155,7 @@ function wrapTopSvg(w, R) {
   const radial = (id, color) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${f1(R)}">`
     + `<stop offset=".3" stop-color="${shade(color, -.3)}"/><stop offset="1" stop-color="${shade(color, .1)}"/></radialGradient>`;
   return `<defs>${radial('wrapTop0', w.front)}${radial('wrapTop1', w.side)}</defs>`
-    + `<g style="isolation:isolate" filter="url(#paperLitTop)">${textured(sheets.join(''))}</g>`
+    + `<g style="isolation:isolate">${textured(sheets.join(''), 'paperLitTop')}</g>`
     + `<circle r="${f1(R * .6)}" fill="#000" opacity=".12" filter="url(#wrapBlur)"/>`;
 }
 
