@@ -42,13 +42,14 @@ function swayMotion(cm) {
   };
 }
 
-/* how heavy the whole bouquet is for its wrap: head area summed, 1 = about 51 roses (the largest bouquet) */
+/* how heavy the whole bouquet is for its wrap: head area summed, 1 = about 51 roses (the largest bouquet).
+   Square root, so the paper already opens visibly for an everyday 11-rose bouquet (about half) and keeps opening after */
 const LOAD_FULL_CM2 = 2450;
 
 /** @param {number[]} cms head diameters in cm, one per stem @returns {number} 0..1, rounded to 0.01 */
 function bouquetLoad(cms) {
   const area = cms.reduce((sum, cm) => sum + cm * cm, 0);
-  return Math.round(Math.min(1, area / LOAD_FULL_CM2) * 100) / 100;
+  return Math.round(Math.sqrt(Math.min(1, area / LOAD_FULL_CM2)) * 100) / 100;
 }
 
 if (typeof module !== 'undefined') module.exports = { DEFAULT_HEAD_CM, headCm, headTilt, stemBow, swayMotion, bouquetLoad };

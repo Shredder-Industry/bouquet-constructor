@@ -41,7 +41,8 @@ test('a heavier bud sways less and longer', () => {
 
 test('bouquet load grows with head area and is capped at 1', () => {
   assert.equal(bouquetLoad([]), 0);
-  assert.equal(bouquetLoad([7, 7, 7, 7, 7]), .1);           // 5 roses: 245 of 2450
+  assert.equal(bouquetLoad([7, 7, 7, 7, 7]), .32);          // 5 roses: square root of 245 of 2450, already visible
+  assert.equal(bouquetLoad(Array(11).fill(7)), .47);         // 11 roses: about half open
   assert.equal(bouquetLoad(Array(51).fill(7)), 1);           // 51 roses and beyond
   assert.ok(bouquetLoad([12, 12, 12]) > bouquetLoad([7, 7, 7]));
 });
