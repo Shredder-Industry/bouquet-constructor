@@ -1,5 +1,7 @@
 (() => {
-  const {kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, gifts: GIFTS, presets: PRESETS} = applyShop(LIBRARY, SHOP);
+  const {kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, gifts: GIFTS, presets: PRESETS, problems: SHOP_PROBLEMS} = applyShop(LIBRARY, SHOP);
+  // a typo in js/shop.js must not pass unnoticed: the shop's developer sees it in the console, buyers see the library sizes
+  if (SHOP_PROBLEMS.length) console.warn(`js/shop.js: пропущены неверные размеры\n${SHOP_PROBLEMS.join('\n')}`);
   const GIFT_MAX = 3;
   // ground points next to the bouquet: front-left, front-right, back-left, back-right
   const GIFT_SLOTS = {
@@ -339,6 +341,13 @@
   }
 
   let framedView = null, frameTarget = null;   // frameTarget: where the frame is or is gliding to
+  /* arrow-key nudges hold the frame like a drag does; it catches up once the keys rest */
+  const NUDGE_SETTLE_MS = 500;
+  let nudgeHold = 0;
+  function holdFrameForNudge() {
+    clearTimeout(nudgeHold);
+    nudgeHold = setTimeout(() => { nudgeHold = 0; renderStage(true); }, NUDGE_SETTLE_MS);
+  }
   /* a jump also stops a glide still running from the other view */
   const setFrame = f => window.stageMotion ? window.stageMotion.setViewBox(svg, f) : svg.setAttribute('viewBox', frameToViewBox(f));
   function renderStage(quiet) {
@@ -352,7 +361,7 @@
     svg.setAttribute('aria-label', isTop() ? 'Букет, вид сверху' : 'Букет, вид сбоку');
     svg.innerHTML = isTop() ? topScene() : sideScene();
     // measured before after(): heads that float away are appended there and must not widen the frame
-    const next = drag ? null : fitFrame(sceneBox(), base);
+    const next = drag || nudgeHold ? null : fitFrame(sceneBox(), base);
     window.stageMotion?.after(svg, snap);   // still the old viewBox, so new heads grow in
     if (!next || sameFrame(next, frameTarget)) return;
     frameTarget = next;
@@ -746,6 +755,7 @@
       x: clamp(s.x + dir[0] * step, BOUNDS.x0, BOUNDS.x1), y: clamp(s.y + dir[1] * step, BOUNDS.y0, BOUNDS.y1)})};
     save();
     renderOrderLinks(orderLines());
+    holdFrameForNudge();
     renderStage();
   });
   $('shuffle').addEventListener('click', () =>
