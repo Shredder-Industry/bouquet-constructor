@@ -1,0 +1,59 @@
+/* Light on the stage: one soft light from the top left gives each bud volume, and each bud casts a shadow
+   as wide and long as it is heavy. SVG filter strings, one per weight group. Pure functions. Classic script, see js/order.js. */
+
+const LIGHT_BUCKETS = [2, 5, 8, 12, 18];   // head cm groups: one filter per group, not one per bud
+const LIGHT_DEFAULT_CM = 6;                // a flower without a size counts as a medium bud
+const LIGHT_AZIMUTH = 225, LIGHT_ELEVATION = 36;   // from the top left, fairly low so the buds look round
+const LIGHT_COLOR = '#FFF6EC';             // a warm daylight, it does not tint the petals
+const BUMP_BLUR = 7, RELIEF = 11;          // how rounded the bud looks under the light
+const LIGHT_GAIN = 1.5, LIGHT_BASE = .05;  // shaded = colour × light × gain + colour × base
+const SHADOW_COLOR = '#24160F', SHADOW_MAX_OPACITY = .55;
+const GROUND = { rx: 88, ry: 8, color: '#2A1C14', opacity: .42, blur: 8 };
+
+const round2 = v => Math.round(v * 100) / 100;
+
+/** @param {number} cm @returns {number} the nearest weight group */
+function lightBucket(cm) {
+  const c = Number.isFinite(cm) ? cm : LIGHT_DEFAULT_CM;
+  return LIGHT_BUCKETS.reduce((best, b) => Math.abs(b - c) < Math.abs(best - c) ? b : best);
+}
+
+const lightFilterId = cm => `lit${lightBucket(cm)}`;
+
+/** @param {number} cm head diameter @returns {{blur: number, dx: number, dy: number, opacity: number}} cast away from the light */
+function headShadow(cm) {
+  return {
+    blur: round2(2 + cm * .55),
+    dx: round2(1 + cm * .5),
+    dy: round2(2 + cm * .9),
+    opacity: round2(Math.min(SHADOW_MAX_OPACITY, .36 + cm * .012)),
+  };
+}
+
+function litFilter(cm) {
+  const s = headShadow(cm);
+  return `<filter id="lit${cm}" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">`
+    + `<feGaussianBlur in="SourceAlpha" stdDeviation="${BUMP_BLUR}" result="bump"/>`
+    + `<feDiffuseLighting in="bump" surfaceScale="${RELIEF}" diffuseConstant="1" lighting-color="${LIGHT_COLOR}" result="light">`
+    + `<feDistantLight azimuth="${LIGHT_AZIMUTH}" elevation="${LIGHT_ELEVATION}"/></feDiffuseLighting>`
+    + `<feComposite in="SourceGraphic" in2="light" operator="arithmetic" k1="${LIGHT_GAIN}" k2="${LIGHT_BASE}" k3="0" k4="0" result="shaded"/>`
+    + `<feComposite in="shaded" in2="SourceAlpha" operator="in" result="body"/>`
+    + `<feGaussianBlur in="SourceAlpha" stdDeviation="${s.blur}" result="sb"/>`
+    + `<feOffset in="sb" dx="${s.dx}" dy="${s.dy}" result="so"/>`
+    + `<feFlood flood-color="${SHADOW_COLOR}" flood-opacity="${s.opacity}"/><feComposite in2="so" operator="in" result="shadow"/>`
+    + `<feMerge><feMergeNode in="shadow"/><feMergeNode in="body"/></feMerge></filter>`;
+}
+
+/** @returns {string} filter defs for every weight group and the ground shadow blur */
+function lightDefs() {
+  return LIGHT_BUCKETS.map(litFilter).join('')
+    + `<filter id="groundBlur" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="${GROUND.blur}"/></filter>`;
+}
+
+/** soft shadow on the table under the bouquet; class "ground" keeps it out of the stage frame */
+function groundShadow(cx, cy) {
+  return `<ellipse class="ground" cx="${cx}" cy="${cy}" rx="${GROUND.rx}" ry="${GROUND.ry}" fill="${GROUND.color}"`
+    + ` opacity="${GROUND.opacity}" filter="url(#groundBlur)" pointer-events="none"/>`;
+}
+
+if (typeof module !== 'undefined') module.exports = { LIGHT_BUCKETS, lightBucket, lightFilterId, headShadow, lightDefs, groundShadow };
