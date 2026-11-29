@@ -24,11 +24,20 @@ test('defs hold one lit filter per weight group plus the ground blur, all lit fr
   const defs = lightDefs();
   for (const id of ['lit2', 'lit5', 'lit8', 'lit12', 'lit18', 'groundBlur']) assert.match(defs, new RegExp(`id="${id}"`));
   assert.match(defs, /azimuth="225"/);
-  assert.equal(defs.match(/<filter/g).length, 6);
+  assert.equal(defs.match(/<filter id="lit\d/g).length, 5);
 });
 
 test('the ground shadow is marked so the stage frame can skip it', () => {
   const g = groundShadow(210, 488);
   assert.match(g, /class="ground"/);
   assert.match(g, /cx="210"/);
+});
+
+test('seen from above the light is softer and shadows are shorter', () => {
+  assert.equal(lightFilterId(12, true), 'litTop12');
+  assert.deepEqual(headShadow(18, true), { blur: 7.14, dx: 4.5, dy: 8.19, opacity: .44 });
+  const defs = lightDefs();
+  assert.match(defs, /id="litTop2"/);
+  assert.match(defs, /id="litTop18"/);
+  assert.equal(defs.match(/<filter/g).length, 11);
 });

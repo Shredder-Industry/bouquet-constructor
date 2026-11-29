@@ -155,8 +155,8 @@
   function stemPath(s) {
     const k = KINDS[s.kind];
     const hy = s.y + (usesPhoto(s.kind) ? k.photo.size * .3 : (ATTACH[k.type] || 0) * (k.scale || 1));
-    const c = stemCurve({x: s.x, y: hy}, BIND);
-    return `<path data-stem="${s.id}" d="M${s.x} ${hy}Q${c.ctrl.x.toFixed(1)} ${c.ctrl.y.toFixed(1)} ${c.bindX.toFixed(1)} ${BIND.y}L${c.endX.toFixed(1)} 496" fill="none" stroke="${KINDS[s.kind].type === 'eucalyptus' ? '#5F7F70' : '#5C8A4C'}" stroke-width="2.3" stroke-linecap="round"/>`;
+    const c = stemCurve({x: s.x, y: hy}, BIND), b = k.filler ? {x: 0, y: 0} : stemBow(s.x - BIND.x, headCm(k));
+    return `<path data-stem="${s.id}" d="M${s.x} ${hy}Q${(c.ctrl.x + b.x).toFixed(1)} ${(c.ctrl.y + b.y).toFixed(1)} ${c.bindX.toFixed(1)} ${BIND.y}L${c.endX.toFixed(1)} 496" fill="none" stroke="${KINDS[s.kind].type === 'eucalyptus' ? '#5F7F70' : '#5C8A4C'}" stroke-width="2.3" stroke-linecap="round"/>`;
   }
 
   /* the top view reuses the side layout: undo the dome's squash and lift to get a round plan */
@@ -172,12 +172,13 @@
   const PHOTO_HEAD_SCALE = 1.2;   // photo heads drawn larger than their library size
   const PHOTO_EDGE_SHRINK = .2, PHOTO_LEAN = .12, PHOTO_JITTER = .2, PHOTO_HALF_SPAN = 150;
   const usesPhoto = kind => !isTop() && Boolean(KINDS[kind].photo);
+  const litOf = k => lightFilterId(headCm(k), isTop());   // light and a shadow sized to the bud's weight, js/light.js
   function photoHead(s, k) {
     const ph = k.photo, edge = Math.min(1, Math.abs(s.x - BIND.x) / PHOTO_HALF_SPAN);
     const head = ph.size * PHOTO_HEAD_SCALE * (1 - edge * PHOTO_EDGE_SHRINK), w = head / ph.w;
     const rot = (s.x - BIND.x) * PHOTO_LEAN + s.rot * PHOTO_JITTER;
     return `<g transform="rotate(${rot.toFixed(1)})"><image href="${ph.src}" x="${(-ph.cx * w).toFixed(1)}" y="${(-ph.cy * w).toFixed(1)}"`
-      + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" filter="url(#photoShadow)" pointer-events="none"/></g>`;
+      + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" filter="url(#${litOf(k)})" pointer-events="none"/></g>`;
   }
 
   /* top view from side photos: a flower shows its head, cut round; greenery shows the whole sprig pointing outwards */
@@ -204,12 +205,12 @@
     const head = ph.size * PHOTO_HEAD_SCALE * TOP_HEAD_SCALE;
     if (TOP_PHOTOS.has(s.kind)) {   // a real overhead photo: tight square cutout, the bloom fills it; spun so copies differ
       const d = (head * TOP_PHOTO_FILL).toFixed(1), half = (head * TOP_PHOTO_FILL / 2).toFixed(1);
-      return `<g transform="rotate(${(s.rot * TOP_SPIN).toFixed(1)})" filter="url(#photoShadow)"><image href="${TOP_SRC.dir}/${s.kind}.png"`
+      return `<g transform="rotate(${(s.rot * TOP_SPIN).toFixed(1)})" filter="url(#${litOf(k)})"><image href="${TOP_SRC.dir}/${s.kind}.png"`
         + ` x="-${half}" y="-${half}" width="${d}" height="${d}" pointer-events="none"/></g>`;
     }
     const w = head / ph.w, clip = `topHead${s.id}`;
     return `<clipPath id="${clip}"><ellipse rx="${(head * .5).toFixed(1)}" ry="${(head * .5 * TOP_HEAD_ASPECT).toFixed(1)}"/></clipPath>`
-      + `<g transform="rotate(${s.rot}) scale(1 ${(1 / TOP_HEAD_ASPECT * .85).toFixed(2)})" filter="url(#photoShadow)"><image href="${ph.src}" x="${(-ph.cx * w).toFixed(1)}" y="${(-ph.cy * w).toFixed(1)}"`
+      + `<g transform="rotate(${s.rot}) scale(1 ${(1 / TOP_HEAD_ASPECT * .85).toFixed(2)})" filter="url(#${litOf(k)})"><image href="${ph.src}" x="${(-ph.cx * w).toFixed(1)}" y="${(-ph.cy * w).toFixed(1)}"`
       + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" clip-path="url(#${clip})" pointer-events="none"/></g>`;
   }
 
@@ -220,21 +221,29 @@
     return d.scale === 1 ? art : `<g transform="scale(${d.scale})" style="filter:brightness(${d.brightness})">${art}</g>`;
   }
 
+  /* the bud itself, without its hit circle and selection ring: leaning under its weight (side view only, greenery does not droop),
+     inside .sway, which js/motion.js rocks when the bud is dropped */
+  function budBody(s, t, art) {
+    const k = KINDS[s.kind], tilt = isTop() || k.filler ? 0 : headTilt(s.x - BIND.x, headCm(k));
+    const body = deep(s, t, art);
+    return `<g class="sway">${tilt ? `<g transform="rotate(${tilt})">${body}</g>` : body}</g>`;
+  }
+
   function headSvg(s, t = 0) {
     const k = KINDS[s.kind], sc = k.scale || 1, p = toView(s), top = isTop();
     if (top && k.photo) {
       const ringEl = s.id === selected ? `<circle r="${(k.photo.size * TOP_HEAD_SCALE * .58).toFixed(0)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
-      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${deep(s, t, photoTopHead(s, k, p))}${ringEl}</g>`;
+      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${budBody(s, t, photoTopHead(s, k, p))}${ringEl}</g>`;
     }
     if (usesPhoto(s.kind)) {
       const ringEl = s.id === selected ? `<circle r="${(k.photo.size * .55).toFixed(0)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
-      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${deep(s, t, photoHead(s, k))}${ringEl}</g>`;
+      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${budBody(s, t, photoHead(s, k))}${ringEl}</g>`;
     }
     const rot = !top && DIRECTIONAL.has(k.type) ? (s.x - BIND.x) * .16 + s.rot * .15 : s.rot;
     const art = top && DRAW_TOP[k.type] ? DRAW_TOP[k.type](k.pal || {}) : drawHead(s.kind);
     const ringEl = s.id === selected ? `<circle r="34" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
     return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>`
-      + `${deep(s, t, `<g transform="rotate(${rot.toFixed(1)}) scale(${sc})" filter="url(#photoShadow)">${art}</g>`)}${ringEl}</g>`;
+      + `${budBody(s, t, `<g transform="rotate(${rot.toFixed(1)}) scale(${sc})" filter="url(#${litOf(k)})">${art}</g>`)}${ringEl}</g>`;
   }
 
   function bow(rb, y) {
@@ -261,8 +270,7 @@
   const fillerFirst = (a, b) => (KINDS[b.kind].filler ? 1 : 0) - (KINDS[a.kind].filler ? 1 : 0);
   const emptyNote = () => '';   // the empty state is HTML over the stage (#emptyNote)
 
-  const PHOTO_DEFS = '<defs><filter id="photoShadow" x="-40%" y="-40%" width="180%" height="180%">'
-    + '<feDropShadow dx="2.5" dy="6" stdDeviation="5" flood-color="#1E1410" flood-opacity=".42"/></filter>'
+  const PHOTO_DEFS = `<defs>${lightDefs()}`
     + '<radialGradient id="domeShade" cx=".5" cy=".42" r=".58"><stop offset=".5" stop-color="#0B140D" stop-opacity="0"/>'
     + '<stop offset="1" stop-color="#0B140D" stop-opacity=".38"/></radialGradient></defs>';
 
@@ -287,13 +295,16 @@
   /* shared dome light: centre bright, rim in shade, drawn over the heads */
   const domeShade = (cx, cy, rx, ry) => `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"`
     + ` fill="url(#domeShade)" pointer-events="none"/>`;
+  /* the bouquet's shadow on the table: under the cut stems, pushed a little away from the top-left light */
+  const GROUND_Y = 488, GROUND_SHIFT = 10;
   function sideScene() {
     const w = WRAPS[state.wrap], rb = RIBBONS[state.ribbon], e = extents();
     const hasWrap = state.wrap !== 'none';
     const heads = [...state.stems].sort((a, b) => fillerFirst(a, b) || a.y - b.y);
     const has = state.stems.length > 0;
     const cx = (e.minX + e.maxX) / 2, cy = (e.minY + e.maxY) / 2, rx = (e.maxX - e.minX) / 2 + 30, ry = (e.maxY - e.minY) / 2 + 26;
-    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (hasWrap ? wrapBackSvg(w, e, BIND) : '')
+    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (has ? groundShadow(BIND.x + GROUND_SHIFT, GROUND_Y) : '')
+      + (hasWrap ? wrapBackSvg(w, e, BIND) : '')
       + state.stems.map(stemPath).join('')
       + (has ? greeneryBed(cx, cy, rx, ry, BIND.x, BIND.y) : '')
       + heads.map(s => headSvg(s, e.maxY > e.minY ? (e.maxY - s.y) / (e.maxY - e.minY) : 0)).join('')
@@ -320,7 +331,7 @@
   const SIDE_BASE = {w:400, h:510}, TOP_BASE = {w:400, h:TOP_H};
   /* what the eye sees as the bouquet: drawn shapes (wrap, stems, bow, gifts) plus each head at its real size.
      Not svg.getBBox(): the paper grain is an 800×900 clipped rect and the flower photos have wide transparent margins. */
-  const SHAPES = 'path, ellipse, polygon, circle:not([fill="transparent"]):not([stroke-dasharray])';
+  const SHAPES = 'path, ellipse:not(.ground), polygon, circle:not([fill="transparent"]):not([stroke-dasharray])';
   function sceneBox() {
     const toRoot = svg.getScreenCTM()?.inverse();
     // not laid out (hidden), or no flowers yet (the empty wrap is a placeholder): the base frame
