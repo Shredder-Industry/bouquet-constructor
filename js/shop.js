@@ -7,6 +7,7 @@ const SHOP = {
   tagline: 'Соберите букет — мы привезём его таким же',
   whatsapp: '87067021665', // any format: +7 701 123-45-67, 8 701 1234567, 77011234567
   currency: '₸',
+  /* sizes: { rose_red: { head: 8, height: 60 } } overrides the typical cm sizes from js/library.js */
   flowers: {
     rose_red: 1100, rose_cream: 1000, rose_powder: 1000,
     rose_white: 1000, rose_spray: 1300, // placeholder price

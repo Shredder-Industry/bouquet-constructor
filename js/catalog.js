@@ -9,6 +9,12 @@ function pricedEntries(libraryMap, prices) {
     .map(([key, item]) => [key, { ...item, price: prices[key] }]));
 }
 
+/* the shop's own sizes win over the library's typical ones, field by field */
+function withShopSizes(kinds, sizes) {
+  return Object.fromEntries(Object.entries(kinds).map(([key, item]) =>
+    [key, item.cm && sizes && hasKey(sizes, key) ? { ...item, cm: { ...item.cm, ...sizes[key] } } : item]));
+}
+
 function presetIsAvailable(preset, catalog) {
   const allIn = (counts, map) => Object.keys(counts || {}).every(key => hasKey(map, key));
   return hasKey(catalog.wraps, preset.wrap) && hasKey(catalog.ribbons, preset.ribbon)
@@ -35,7 +41,7 @@ function applyShop(library, shop) {
   const ribbons = Object.fromEntries(Object.entries(library.ribbons)
     .filter(([key]) => (shop.ribbons || []).includes(key)));
   const catalog = {
-    kinds: pricedEntries(library.flowers, shop.flowers || {}),
+    kinds: withShopSizes(pricedEntries(library.flowers, shop.flowers || {}), shop.sizes),
     wraps: pricedEntries(library.wraps, shop.wraps || {}),
     ribbons,
     gifts: pricedEntries(library.gifts, shop.gifts || {}),

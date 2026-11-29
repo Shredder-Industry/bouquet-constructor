@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { applyShop, flowerGroup, FLOWER_GROUPS } = require('../js/catalog.js');
 
 const library = {
-  flowers: { rose_red: { name: 'Роза красная', type: 'rose' }, daisy: { name: 'Ромашка', type: 'daisy' } },
+  flowers: { rose_red: { name: 'Роза красная', type: 'rose', cm: { head: 7, height: 50 } }, daisy: { name: 'Ромашка', type: 'daisy' } },
   wraps: { kraft: { name: 'Крафт' }, none: { name: 'Без упаковки' } },
   ribbons: { sage: { name: 'Шалфей' }, wine: { name: 'Бордо' } },
   gifts: { bear_small: { name: 'Мишка, 25 см' } },
@@ -61,4 +61,13 @@ test('flowerGroup sorts flowers into catalog filters by type, greenery first', (
 
 test('every filter group has a label', () => {
   for (const g of FLOWER_GROUPS) assert.ok(g.key && g.label, JSON.stringify(g));
+});
+
+test('shop sizes override library sizes field by field', () => {
+  const c = applyShop(library, { ...shop, sizes: { rose_red: { height: 60 } } });
+  assert.deepEqual(c.kinds.rose_red.cm, { head: 7, height: 60 });
+});
+
+test('without shop sizes the library sizes pass through', () => {
+  assert.deepEqual(applyShop(library, shop).kinds.rose_red.cm, { head: 7, height: 50 });
 });
