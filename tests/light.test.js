@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { lightBucket, lightFilterId, headShadow, lightDefs, groundShadow } = require('../js/light.js');
+const { lightBucket, lightFilterId, headShadow, lightDefs, groundShadow, litBud } = require('../js/light.js');
 
 test('each bud uses the filter of the nearest weight group', () => {
   assert.equal(lightBucket(7), 8);
@@ -40,4 +40,14 @@ test('seen from above the light is softer and shadows are shorter', () => {
   assert.match(defs, /id="litTop2"/);
   assert.match(defs, /id="litTop18"/);
   assert.equal(defs.match(/<filter/g).length, 11);
+});
+
+test('the light wraps the leaning bud from outside, so it never turns with the bud', () => {
+  const g = litBud('<image/>', 'lit12', 14.5);
+  assert.match(g, /^<g filter="url\(#lit12\)"><g class="sway"><g transform="rotate\(14\.5\)"><image\/><\/g><\/g><\/g>$/);
+});
+
+test('an upright bud gets no rotate, a bud without light gets no filter, sway stays for both', () => {
+  assert.equal(litBud('<image/>', 'lit5', 0), '<g filter="url(#lit5)"><g class="sway"><image/></g></g>');
+  assert.equal(litBud('<image/>', null, 0), '<g class="sway"><image/></g>');
 });

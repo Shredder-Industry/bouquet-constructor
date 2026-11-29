@@ -124,8 +124,9 @@
     if (!el) return;
     const {deg, ms} = swayMotion(cm), d = deg * (dir < 0 ? -1 : 1);
     el.getAnimations().forEach(a => a.cancel());
-    el.style.transformBox = 'fill-box';
-    el.style.transformOrigin = 'center';
+    // pivot on the bud's own centre (the .head origin), not the middle of the photo with its transparent margins
+    el.style.transformBox = 'view-box';
+    el.style.transformOrigin = '0 0';
     el.animate([0, d, -.45 * d, .18 * d, 0].map(a => ({transform: `rotate(${a}deg)`})), {duration: ms, easing: 'ease-out'});
   }
 

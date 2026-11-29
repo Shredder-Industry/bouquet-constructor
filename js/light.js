@@ -69,4 +69,18 @@ function groundShadow(cx, cy) {
     + ` opacity="${GROUND.opacity}" filter="url(#groundBlur)" pointer-events="none"/>`;
 }
 
-if (typeof module !== 'undefined') module.exports = { LIGHT_BUCKETS, lightBucket, lightFilterId, headShadow, lightDefs, groundShadow };
+/**
+ * A bud's layers, outside in: light → sway (js/motion.js rocks it) → lean under its weight → the bud's own art.
+ * SVG filters work in the filtered element's own coordinates: on anything rotated, the light and the shadow
+ * would turn with the bud. So the light goes on the outermost, never-rotated group.
+ * @param {string} art the bud as drawn, with its own spin and scale
+ * @param {string|null} filterId light filter, null for no light
+ * @param {number} tilt lean in degrees, 0 for upright
+ */
+function litBud(art, filterId, tilt) {
+  const leaning = tilt ? `<g transform="rotate(${tilt})">${art}</g>` : art;
+  const body = `<g class="sway">${leaning}</g>`;
+  return filterId ? `<g filter="url(#${filterId})">${body}</g>` : body;
+}
+
+if (typeof module !== 'undefined') module.exports = { LIGHT_BUCKETS, lightBucket, lightFilterId, headShadow, lightDefs, groundShadow, litBud };
