@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { shade, wrapDefs, wrapBackSvg, wrapFrontSvg, wrapTopSvg } = require('../js/wrap.js');
+const { shade, wrapDefs, wrapBackSvg, wrapFrontSvg, wrapTopSvg, wrapBinding } = require('../js/wrap.js');
 
 const kraft = { name: 'Крафт', front: '#C8A276', side: '#B08856', back: '#A07A4B', texture: 'kraft' };
 const extents = { minX: 120, maxX: 280, minY: 150, maxY: 260 };
@@ -81,4 +81,26 @@ test('the paper light covers only the sheets, not the oversized grain layer', ()
     assert.doesNotMatch(lit(svg), /<rect/);
     assert.match(lit(svg), /<path /);
   }
+});
+
+const ysOf = svg => [...svg.matchAll(/[MLQC ](-?[\d.]+) (-?[\d.]+)/g)].map(m => Number(m[2]));
+const wide = { minX: -30, maxX: 430, minY: -10, maxY: 345 };
+
+test('wrapBinding: an everyday bouquet keeps the usual binding, a wide one is tied lower so its cone keeps its shape', () => {
+  assert.deepEqual(wrapBinding(extents), { x: 200, y: 400 });
+  const b = wrapBinding(wide);
+  assert.equal(b.x, 200);
+  assert.ok(b.y > 470, String(b.y));
+});
+
+test('a wide bouquet\'s front sheets stay a cone, not a flat strip: at least 0.4 as tall as they are wide', () => {
+  const front = wrapFrontSvg(kraft, wide, wrapBinding(wide));
+  const ys = ysOf(front), height = Math.max(...ys) - Math.min(...ys), width = spanOf(front);
+  assert.ok(height >= width * .4, height + ' x ' + width);
+});
+
+test('both wrap layers follow a lowered binding (gather and back sheets start below it)', () => {
+  const b = { x: 200, y: 500 };
+  assert.ok(Math.max(...ysOf(wrapFrontSvg(kraft, wide, b))) >= b.y + 60);
+  assert.ok(Math.max(...ysOf(wrapBackSvg(kraft, wide, b))) >= b.y + 38);
 });

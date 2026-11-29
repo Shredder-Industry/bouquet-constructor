@@ -183,11 +183,12 @@
     return {minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys)};
   }
 
-  function stemPath(s) {
+  const STEM_TAIL = 96;   // cut stems reach this far below the binding
+  function stemPath(s, bind = BIND) {
     const k = KINDS[s.kind];
     const hy = s.y + (usesPhoto(s.kind) ? k.photo.size * .3 : (ATTACH[k.type] || 0) * (k.scale || 1));
-    const c = stemCurve({x: s.x, y: hy}, BIND), b = k.filler ? {x: 0, y: 0} : stemBow(s.x - BIND.x, headCm(k));
-    return `<path data-stem="${s.id}" d="M${s.x} ${hy}Q${(c.ctrl.x + b.x).toFixed(1)} ${(c.ctrl.y + b.y).toFixed(1)} ${c.bindX.toFixed(1)} ${BIND.y}L${c.endX.toFixed(1)} 496" fill="none" stroke="${KINDS[s.kind].type === 'eucalyptus' ? '#5F7F70' : '#5C8A4C'}" stroke-width="2.3" stroke-linecap="round"/>`;
+    const c = stemCurve({x: s.x, y: hy}, bind), b = k.filler ? {x: 0, y: 0} : stemBow(s.x - bind.x, headCm(k));
+    return `<path data-stem="${s.id}" d="M${s.x} ${hy}Q${(c.ctrl.x + b.x).toFixed(1)} ${(c.ctrl.y + b.y).toFixed(1)} ${c.bindX.toFixed(1)} ${bind.y}L${c.endX.toFixed(1)} ${bind.y + STEM_TAIL}" fill="none" stroke="${KINDS[s.kind].type === 'eucalyptus' ? '#5F7F70' : '#5C8A4C'}" stroke-width="2.3" stroke-linecap="round"/>`;
   }
 
   /* the top view reuses the side layout: undo the dome's squash and lift to get a round plan */
@@ -286,14 +287,14 @@
   /* how heavy the bouquet is for its wrap (js/weight.js) */
   const wrapLoad = () => bouquetLoad(state.stems.map(s => headCm(KINDS[s.kind])));
 
-  function giftsScene(view) {
+  function giftsScene(view, dropY = 0) {   // dropY: gifts stand lower beside a bouquet tied lower
     const shown = Object.keys(GIFTS).filter(k => state.gifts[k])
       .sort((a, b) => (GIFTS[a].group === 'toy' ? 0 : 1) - (GIFTS[b].group === 'toy' ? 0 : 1));
     return `<g pointer-events="none">` + shown.slice(0, GIFT_SLOTS[view].length).map((k, i) => {
       const slot = GIFT_SLOTS[view][i], n = state.gifts[k];
       const badge = n > 1 ? `<g transform="translate(24 -60)"><circle r="11" fill="var(--accent)"/>`
         + `<text y="4" text-anchor="middle" font-family="Manrope, sans-serif" font-size="12" font-weight="700" fill="var(--accent-ink)">×${n}</text></g>` : '';
-      return `<g transform="translate(${slot.x} ${slot.y}) scale(${GIFTS[k].scale || 1})"><ellipse cy="1" rx="26" ry="4" fill="#000" opacity=".13"/>${drawGift(k)}${badge}</g>`;
+      return `<g transform="translate(${slot.x} ${slot.y + dropY}) scale(${GIFTS[k].scale || 1})"><ellipse cy="1" rx="26" ry="4" fill="#000" opacity=".13"/>${drawGift(k)}${badge}</g>`;
     }).join('') + `</g>`;
   }
 
@@ -325,21 +326,23 @@
   /* shared dome light: centre bright, rim in shade, drawn over the heads */
   const domeShade = (cx, cy, rx, ry) => `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"`
     + ` fill="url(#domeShade)" pointer-events="none"/>`;
-  /* the bouquet's shadow on the table: under the cut stems, pushed a little away from the top-left light */
-  const GROUND_Y = 488, GROUND_SHIFT = 10;
+  /* the bouquet's shadow on the table: under the cut stems, pushed a little away from the top-left light; the bow sits
+     a little below the binding when wrapped. Both follow the binding, which a wide bouquet ties lower (js/wrap.js) */
+  const GROUND_DY = 88, GROUND_SHIFT = 10, BOW_WRAPPED_DY = 38;
   function sideScene() {
     const w = WRAPS[state.wrap], rb = RIBBONS[state.ribbon], e = extents();
     const hasWrap = state.wrap !== 'none', load = wrapLoad();
     const heads = [...state.stems].sort((a, b) => fillerFirst(a, b) || a.y - b.y);
     const has = state.stems.length > 0;
     const cx = (e.minX + e.maxX) / 2, cy = (e.minY + e.maxY) / 2, rx = (e.maxX - e.minX) / 2 + 30, ry = (e.maxY - e.minY) / 2 + 26;
-    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (has ? groundShadow(BIND.x + GROUND_SHIFT, GROUND_Y) : '')
-      + (hasWrap ? wrapBackSvg(w, e, BIND, load) : '')
-      + state.stems.map(stemPath).join('')
-      + (has ? greeneryBed(cx, cy, rx, ry, BIND.x, BIND.y) : '')
+    const bind = has ? wrapBinding(e) : BIND;
+    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (has ? groundShadow(bind.x + GROUND_SHIFT, bind.y + GROUND_DY) : '')
+      + (hasWrap ? wrapBackSvg(w, e, bind, load) : '')
+      + state.stems.map(s => stemPath(s, bind)).join('')
+      + (has ? greeneryBed(cx, cy, rx, ry, bind.x, bind.y) : '')
       + heads.map(s => headSvg(s, e.maxY > e.minY ? (e.maxY - s.y) / (e.maxY - e.minY) : 0)).join('')
-      + (hasWrap ? `<g pointer-events="none">${wrapFrontSvg(w, e, BIND, load)}</g>` : '')
-      + `<g pointer-events="none">${bow(rb, hasWrap ? 438 : BIND.y)}</g>` + giftsScene('side') + emptyNote(210);
+      + (hasWrap ? `<g pointer-events="none">${wrapFrontSvg(w, e, bind, load)}</g>` : '')
+      + `<g pointer-events="none">${bow(rb, hasWrap ? bind.y + BOW_WRAPPED_DY : bind.y)}</g>` + giftsScene('side', bind.y - BIND.y) + emptyNote(210);
   }
 
   function topScene() {

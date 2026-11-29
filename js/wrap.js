@@ -3,8 +3,12 @@
    Pure string builders, no DOM. Classic script, see js/order.js. */
 
 const WRAP_BACK_SHEETS = 5;
-const WRAP_GATHER_Y = 462;      // where the front sheets meet under the ribbon
-const WRAP_BACK_BASE_Y = 440;   // back sheets start just above the gather
+/* heights below the binding (bind.y): the front sheets meet under the ribbon, the back sheets start just above that */
+const WRAP_GATHER_DY = 62, WRAP_BACK_BASE_DY = 40;
+const WRAP_FRONT_TOP_DY = -28;  // the front sheets' top edge stays at least this far above the binding
+/* the binding of an everyday bouquet; a wide one is tied lower (wrapBinding) */
+const WRAP_BIND = { x: 200, y: 400 };
+const WRAP_CONE = .42;          // front sheets at least this tall for their width, so the wrap stays a cone
 const WRAP_PAD = 40;            // how far the paper reaches past the outermost flower
 /* paper grain strength per material; unknown materials get plain paper */
 const WRAP_GRAIN = { kraft: .2, paper: .08, felt: .12 };
@@ -84,6 +88,7 @@ const WRAP_SIDE_BULGE = 10;      // sides of a sheet bow outwards instead of run
 const LOAD_SPREAD_BACK = 18, LOAD_SPREAD_FRONT = 14, LOAD_BULGE = 6, LOAD_SAG = 8;
 
 function wrapBackSvg(w, e, bind, load = 0) {
+  const baseY = bind.y + WRAP_BACK_BASE_DY;
   const pad = WRAP_PAD + load * LOAD_SPREAD_BACK;
   const L = e.minX - pad, R = e.maxX + pad, top = e.minY - 6, span = R - L;
   const width = span / (WRAP_BACK_SHEETS - 1.6), soft = w.texture === 'felt' ? 1.4 : 1;
@@ -91,15 +96,15 @@ function wrapBackSvg(w, e, bind, load = 0) {
     const t = i / (WRAP_BACK_SHEETS - 1), cx = L + span * t;
     const rise = Math.sin(t * Math.PI) * 26;            // the middle sheets stand taller
     const y = top - rise + (i % 2) * 10, x0 = cx - width / 2, x1 = cx + width / 2;
-    const bx = bind.x + (t - .5) * 36, midY = (WRAP_BACK_BASE_Y + y) / 2 + 24;
+    const bx = bind.x + (t - .5) * 36, midY = (baseY + y) / 2 + 24;
     const color = i % 2 ? w.side : w.back;
     const peak = y - 14 - (i % 2 ? 0 : 8), lean = (t - .5) * width * .35;   // a rounded crown, tilted outwards
     const bulge = (WRAP_SIDE_BULGE + load * LOAD_BULGE) * soft;
-    const d = `M${f1(bx - 10)} ${WRAP_BACK_BASE_Y}`
+    const d = `M${f1(bx - 10)} ${baseY}`
       + `Q${f1(x0 - bulge)} ${f1(midY)} ${f1(x0)} ${f1(y + 14)}`
       + `C${f1(x0 + width * .2 + lean)} ${f1(peak)} ${f1(x1 - width * .2 + lean)} ${f1(peak + 4)} ${f1(x1)} ${f1(y + 8)}`
-      + `Q${f1(x1 + bulge)} ${f1(midY)} ${f1(bx + 10)} ${WRAP_BACK_BASE_Y}Z`;
-    const crease = `M${f1(bx)} ${WRAP_BACK_BASE_Y}Q${f1(cx + lean * .4 + 6)} ${f1(midY)} ${f1(cx + lean)} ${f1(peak + 10)}`;
+      + `Q${f1(x1 + bulge)} ${f1(midY)} ${f1(bx + 10)} ${baseY}Z`;
+    const crease = `M${f1(bx)} ${baseY}Q${f1(cx + lean * .4 + 6)} ${f1(midY)} ${f1(cx + lean)} ${f1(peak + 10)}`;
     return `<path d="${d}" fill="url(#wrapBack${i % 2})"/>`
       + `<path d="${crease}" fill="none" stroke="${shade(color, -.35)}" stroke-opacity=".18" stroke-width="1.2"/>`;
   });
@@ -110,33 +115,47 @@ function wrapBackSvg(w, e, bind, load = 0) {
 }
 
 /* one front sheet: top edge from (ax,ay) to (bx,by), gathered at the binding between gx0..gx1 */
-function frontSheet(id, color, a, b, gx0, gx1, felt, sag = 0) {
+function frontSheet(id, color, a, b, gx0, gx1, felt, sag, gatherY) {
   const lip = felt ? 1.5 : 3;
   const dip = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 12 + sag};   // the top edge sags between its corners
   const pleats = [.22, .5, .76].map(t => {
     const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, gx = gx0 + (gx1 - gx0) * t;
-    return `<path d="M${f1(x)} ${f1(y + 2)}Q${f1((x + gx) / 2 + 6)} ${f1((y + WRAP_GATHER_Y) / 2)} ${f1(gx)} ${WRAP_GATHER_Y}"`
+    return `<path d="M${f1(x)} ${f1(y + 2)}Q${f1((x + gx) / 2 + 6)} ${f1((y + gatherY) / 2)} ${f1(gx)} ${gatherY}"`
       + ` stroke="${shade(color, -.4)}" stroke-opacity=".18" stroke-width="1.2" fill="none"/>`
-      + `<path d="M${f1(x + 3)} ${f1(y + 3)}Q${f1((x + gx) / 2 + 9)} ${f1((y + WRAP_GATHER_Y) / 2)} ${f1(gx + 2)} ${WRAP_GATHER_Y}"`
+      + `<path d="M${f1(x + 3)} ${f1(y + 3)}Q${f1((x + gx) / 2 + 9)} ${f1((y + gatherY) / 2)} ${f1(gx + 2)} ${gatherY}"`
       + ` stroke="${shade(color, .35)}" stroke-opacity=".14" stroke-width="1" fill="none"/>`;
   }).join('');
   const edge = `Q${f1(dip.x)} ${f1(dip.y + 12)} ${f1(b.x)} ${f1(b.y)}`;
   /* sides curve in towards the binding, so the sheet reads as soft paper rather than a triangle */
-  const sideB = `C${f1(b.x + 4)} ${f1(b.y + 60)} ${f1(gx1 + 18)} ${WRAP_GATHER_Y - 50} ${f1(gx1)} ${WRAP_GATHER_Y}`;
-  const sideA = `C${f1(gx0 - 18)} ${WRAP_GATHER_Y - 50} ${f1(a.x - 4)} ${f1(a.y + 60)} ${f1(a.x)} ${f1(a.y)}`;
-  return `<path d="M${f1(a.x)} ${f1(a.y)}${edge}${sideB}L${f1(gx0)} ${WRAP_GATHER_Y}${sideA}Z" fill="url(#${id})"/>`
+  const sideB = `C${f1(b.x + 4)} ${f1(b.y + 60)} ${f1(gx1 + 18)} ${gatherY - 50} ${f1(gx1)} ${gatherY}`;
+  const sideA = `C${f1(gx0 - 18)} ${gatherY - 50} ${f1(a.x - 4)} ${f1(a.y + 60)} ${f1(a.x)} ${f1(a.y)}`;
+  return `<path d="M${f1(a.x)} ${f1(a.y)}${edge}${sideB}L${f1(gx0)} ${gatherY}${sideA}Z" fill="url(#${id})"/>`
     + pleats
     + `<path d="M${f1(a.x)} ${f1(a.y)}${edge}" fill="none" stroke="${shade(color, .3)}" stroke-width="${lip}" stroke-linecap="round" opacity=".7"/>`;
 }
 
 function wrapFrontSvg(w, e, bind, load = 0) {
   const spread = load * LOAD_SPREAD_FRONT, sag = load * LOAD_SAG;
-  const top = Math.min(e.maxY + 10, 372), L = e.minX - 22 - spread, R = e.maxX + 22 + spread;
+  const gatherY = bind.y + WRAP_GATHER_DY;
+  const top = Math.min(e.maxY + 10, bind.y + WRAP_FRONT_TOP_DY), L = e.minX - 22 - spread, R = e.maxX + 22 + spread;
   const mid = bind.x + (R - L) * .06, felt = w.texture === 'felt';
-  const left = frontSheet('wrapFront0', w.front, { x: L, y: top - 8 }, { x: mid + 12, y: top + 24 }, bind.x - 24, bind.x + 10, felt, sag);
-  const right = frontSheet('wrapFront1', w.side, { x: mid - 18, y: top + 20 }, { x: R, y: top - 10 }, bind.x - 6, bind.x + 24, felt, sag);
+  const left = frontSheet('wrapFront0', w.front, { x: L, y: top - 8 }, { x: mid + 12, y: top + 24 }, bind.x - 24, bind.x + 10, felt, sag, gatherY);
+  const right = frontSheet('wrapFront1', w.side, { x: mid - 18, y: top + 20 }, { x: R, y: top - 10 }, bind.x - 6, bind.x + 24, felt, sag, gatherY);
   return `<defs>${sheetGradient('wrapFront0', w.front)}${sheetGradient('wrapFront1', w.side)}</defs>`
     + `<g filter="url(#wrapShadow)"><g style="isolation:isolate">${textured(left + right, 'paperLitFront')}</g></g>`;
+}
+
+/**
+ * Where the bouquet is tied, side view. A wide bouquet (a big one spreads sideways, js/layout.js relaxBounds) is tied
+ * lower, so its front sheets keep the cone's proportions instead of flattening into a strip with the narrowing back
+ * sheets showing under it like torn paper.
+ * @param {{minX: number, maxX: number, maxY: number}} e extents of the head centres
+ * @returns {{x: number, y: number}}
+ */
+function wrapBinding(e) {
+  const frontWidth = e.maxX - e.minX + 44;
+  const coneTop = e.maxY + 10, needY = coneTop + frontWidth * WRAP_CONE - WRAP_GATHER_DY;
+  return { x: WRAP_BIND.x, y: Math.max(WRAP_BIND.y, Math.round(needY)) };
 }
 
 const WRAP_TOP_SHEETS = 12;
@@ -159,4 +178,4 @@ function wrapTopSvg(w, R) {
     + `<circle r="${f1(R * .6)}" fill="#000" opacity=".12" filter="url(#wrapBlur)"/>`;
 }
 
-if (typeof module !== 'undefined') module.exports = { shade, wrapDefs, wrapBackSvg, wrapFrontSvg, wrapTopSvg, WRAP_GRAIN };
+if (typeof module !== 'undefined') module.exports = { shade, wrapDefs, wrapBackSvg, wrapFrontSvg, wrapTopSvg, wrapBinding, WRAP_GRAIN };
