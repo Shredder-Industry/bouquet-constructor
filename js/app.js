@@ -89,11 +89,12 @@
      after a drop or a nudge only the bud just moved stays put, its neighbours make room. Heavier buds move less. */
   function settle(stems, movedId = null) {
     const heads = stems.map(s => ({x: s.x, y: s.y, r: headSize(s.kind) / 2, mass: headCm(KINDS[s.kind]) ** 2}));
-    const bounds = relaxBounds(heads.map(h => h.r * 2));   // a big bouquet gets room, the frame zooms out for it
+    const sizes = heads.map(h => h.r * 2);
+    const bounds = relaxBounds(sizes), overlap = relaxOverlap(sizes);   // a big bouquet: a roomier dome, the frame zooms out
     const moved = stems.findIndex(s => s.id === movedId);
     const free = new Set(moved < 0 ? [] : nearHeads(heads, moved));
     const fixed = (s, i) => moved < 0 ? s.manual : i === moved || !free.has(i);
-    const out = relaxHeads(heads.map((h, i) => ({...h, fixed: fixed(stems[i], i)})), {bounds});
+    const out = relaxHeads(heads.map((h, i) => ({...h, fixed: fixed(stems[i], i)})), {bounds, overlap});
     return stems.map((s, i) => out[i].x === s.x && out[i].y === s.y ? s : {...s, x: out[i].x, y: out[i].y});
   }
 

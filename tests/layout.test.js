@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds } = require('../js/layout.js');
+const { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap } = require('../js/layout.js');
 
 test('packRadius grows with the total head area, not just the count', () => {
   const small = packRadius([34, 34, 34, 34, 34]);
@@ -84,7 +84,7 @@ test('no bud is hidden: in an everyday bouquet every head shows at least half of
 });
 
 test('even the largest bouquet (51 roses) shows at least half of every bud', () => {
-  const out = relaxHeads(dome(Array(51).fill(86)), { bounds: relaxBounds(Array(51).fill(86)) });
+  const out = relaxHeads(dome(Array(51).fill(86)), { bounds: relaxBounds(Array(51).fill(86)), overlap: relaxOverlap(Array(51).fill(86)) });
   assert.ok(worstVisible(out) >= .5, String(worstVisible(out)));
 });
 
@@ -95,7 +95,7 @@ test('a small bud next to a big one is not swallowed: the overlap is measured on
 
 test('a big mixed bouquet (peonies, hydrangeas, roses, small flowers) shows at least half of every bud', () => {
   const sizes = Array.from({ length: 51 }, (_, i) => [86, 115, 96, 91, 46, 41][i % 6]);
-  const out = relaxHeads(dome(sizes), { bounds: relaxBounds(sizes) });
+  const out = relaxHeads(dome(sizes), { bounds: relaxBounds(sizes), overlap: relaxOverlap(sizes) });
   assert.ok(worstVisible(out) >= .5, String(worstVisible(out)));
 });
 
@@ -118,7 +118,7 @@ test('a bud dropped into a full 51-stem bouquet moves only its neighbours, and n
 test('relaxBounds: an everyday bouquet keeps the canvas dome, a big one gets room in proportion to its flowers', () => {
   assert.deepEqual(relaxBounds(Array(11).fill(86)), { x0: 10, x1: 390, y0: -10, y1: 345 });
   const big = relaxBounds(Array(51).fill(86));
-  assert.ok(big.x0 < -100 && big.x1 > 500, JSON.stringify(big));
+  assert.ok(big.x0 < 10 && big.x1 > 390 && big.x1 - big.x0 < 500, JSON.stringify(big));   // a dome, not a wide fan
   assert.equal(big.y1, 345);   // never lower than the front of the wrap
 });
 
@@ -126,6 +126,43 @@ test('a heavy 51-stem bouquet of peonies, hydrangeas and roses shows at least ha
   const S = { rose: 86, peony: 96, hyd: 115, chrys: 91, tulip: 46, gyps: 34, euc: 67 };
   const sizes = [...Array(15).fill('rose'), ...Array(8).fill('peony'), ...Array(7).fill('hyd'), ...Array(7).fill('chrys'),
     ...Array(8).fill('tulip'), ...Array(3).fill('gyps'), ...Array(3).fill('euc')].map(k => S[k]);
-  const out = relaxHeads(dome(sizes), { bounds: relaxBounds(sizes) });
+  const out = relaxHeads(dome(sizes), { bounds: relaxBounds(sizes), overlap: relaxOverlap(sizes) });
   assert.ok(worstVisible(out) >= .5, String(worstVisible(out)));
+});
+
+test('a big bouquet settles into a dome whatever the spiral it starts from', () => {
+  const S = { rose: 86, cream: 86, peony: 96, hyd: 115, chrys: 91, tulip: 46, gyps: 34, euc: 67 };
+  const sizes = Object.entries({ rose: 8, cream: 7, peony: 8, hyd: 7, chrys: 7, tulip: 8, gyps: 3, euc: 3 })
+    .flatMap(([k, n]) => Array(n).fill(S[k]));
+  for (let seed = 1; seed <= 6; seed++) {
+    const out = relaxHeads(dome(sizes, seed), { bounds: relaxBounds(sizes), overlap: relaxOverlap(sizes) });
+    const xs = out.map(h => h.x);
+    assert.ok(worstVisible(out) >= .45, 'seed ' + seed + ': ' + worstVisible(out));
+    assert.ok(Math.max(...xs) - Math.min(...xs) <= 480, 'seed ' + seed + ' width');
+  }
+});
+
+test('relaxOverlap: everyday bouquets keep the strict quarter, only a big dome lets buds overlap a little more', () => {
+  assert.equal(relaxOverlap(Array(13).fill(86)), .25);
+  assert.equal(relaxOverlap(Array(51).fill(86)), .3);
+});
+
+test('a heavy bouquet starting from the app\'s cramped spiral (biggest in the centre, greenery last, clamped) still settles', () => {
+  const S = { rose: 86, cream: 86, peony: 96, hyd: 115, chrys: 91, tulip: 46, gyps: 34, euc: 67 };
+  const kinds = Object.entries({ rose: 8, cream: 7, peony: 8, hyd: 7, chrys: 7, tulip: 8, gyps: 3, euc: 3 }).flatMap(([k, n]) => Array(n).fill(k));
+  const filler = k => k === 'gyps' || k === 'euc';
+  const order = [...kinds].sort((a, b) => (filler(a) - filler(b)) || S[b] - S[a]);
+  const sizes = order.map(k => S[k]);
+  const clampTo = (v, a, b) => Math.min(b, Math.max(a, v));
+  const start = dome(sizes, 2).map(h => ({ ...h, x: clampTo(h.x, 30, 370), y: clampTo(h.y, 40, 330) }));
+  const out = relaxHeads(start, { bounds: relaxBounds(sizes), overlap: relaxOverlap(sizes) });
+  assert.ok(worstVisible(out) >= .45, String(worstVisible(out)));
+});
+
+test('a real heavy 51-stem bouquet that once got stuck (gypsophila under a rose) settles fully', () => {
+  // [x, y, head width, head cm] taken from the stage after 120 rounds left buds overlapping
+  const stuck = [[265,345,86,7],[-31,227,86,7],[229,-10,86,7],[336,345,86,7],[123,-10,86,7],[197,190,86,7],[-22,167,86,7],[163,345,86,7],[-30,59,86,7],[30,49,86,7],[295,-10,86,7],[-27,287,86,7],[-11,345,86,7],[353,7,86,7],[431,197,86,7],[54,345,96,12],[95,48,96,12],[401,342,96,12],[403,73,96,12],[227,293,96,12],[301,291,96,12],[255,48,96,12],[396,252,96,12],[86,125,115,18],[326,77,115,18],[127,280,115,18],[176,42,115,18],[262,225,115,18],[122,197,115,18],[167,122,115,18],[10,108,91,8],[372,187,91,8],[36,282,91,8],[309,151,91,8],[245,152,91,8],[431,134,91,8],[29,211,91,8],[229,99,46,4],[29,157,46,4],[76,242,46,4],[214,345,46,4],[111,345,46,4],[319,203,46,4],[431,296,46,4],[267,101,46,4],[47,249,34,1],[120,78,34,1],[183,185,34,1],[373,128,67,5],[336,242,67,5],[188,245,67,5]];
+  const heads = stuck.map(([x, y, d, cm]) => ({ x, y, r: d / 2, mass: cm * cm })), sizes = heads.map(h => h.r * 2);
+  const out = relaxHeads(heads, { bounds: relaxBounds(sizes), overlap: relaxOverlap(sizes) });
+  assert.ok(worstVisible(out) >= .45, String(worstVisible(out)));
 });

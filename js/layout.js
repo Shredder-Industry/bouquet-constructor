@@ -44,7 +44,9 @@ function bedSprigs(radius, seed) {
    shared by weight (a heavy peony moves less than a light rose) and a fixed head (the one just dropped) does not move.
    Deterministic: the same bouquet always settles the same way, so the florist sees the customer's layout. */
 const RELAX_OVERLAP = .25;     // neighbours may overlap by this share of the smaller one's diameter
-const RELAX_ROUNDS = 120;
+/* a heavy 51-stem dome needs several hundred sweeps to settle (120 left a gypsophila under a rose); it stops as soon as
+   nothing moves, and runs only when the bouquet changes, never while a bud is dragged (about 85 ms at worst) */
+const RELAX_ROUNDS = 800;
 const RELAX_GOLDEN = Math.PI * (3 - Math.sqrt(5));   // direction for two heads on exactly the same spot
 
 /**
@@ -106,18 +108,25 @@ function nearHeads(heads, i, reach = NEAR_REACH) {
   return heads.map((o, j) => (Math.hypot(o.x - h.x, o.y - h.y) < (o.r + h.r) * reach ? j : -1)).filter(j => j >= 0);
 }
 
-/* Where heads may settle (side view). An everyday bouquet keeps the canvas dome; a big one gets room in proportion to
-   its flowers, widening sideways (the stage frame zooms out, js/frame.js), never lower than the front of the wrap.
-   A fixed box piled a heavy 51-stem bouquet up against its edges, where buds hid each other completely. */
-const RELAX_CENTRE_X = 200, RELAX_FLOOR = 345, RELAX_MIN_HALF = 190, RELAX_MIN_HEIGHT = 355, RELAX_ROOM = .6;
+/* Where heads may settle (side view). An everyday bouquet keeps the canvas dome; a big one gets a little more room,
+   in proportion to its flowers, and stays a dome (the stage frame zooms out, js/frame.js), never lower than the front of
+   the wrap. A fixed box piled a heavy 51-stem bouquet up against its edges; a much wider box spread it into a flat fan
+   that did not settle in time and still hid a bud. A dome with a little more overlap between its buds settles reliably. */
+const RELAX_CENTRE_X = 200, RELAX_FLOOR = 345, RELAX_MIN_HALF = 190, RELAX_MIN_HEIGHT = 355, RELAX_ROOM = .38;
+const RELAX_OVERLAP_BIG = .3;   // a big dome: buds may overlap a little more than in an everyday bouquet
+
+const domeHalf = sizes => Math.sqrt(sizes.reduce((sum, d) => sum + d * d, 0)) * RELAX_ROOM;
+
+/** @param {number[]} sizes head widths @returns {number} how much neighbours may overlap (see relaxHeads) */
+const relaxOverlap = sizes => domeHalf(sizes) > RELAX_MIN_HALF ? RELAX_OVERLAP_BIG : RELAX_OVERLAP;
 
 /** @param {number[]} sizes head widths in scene units @returns {{x0: number, x1: number, y0: number, y1: number}} */
 function relaxBounds(sizes) {
-  const half = Math.max(RELAX_MIN_HALF, Math.sqrt(sizes.reduce((sum, d) => sum + d * d, 0)) * RELAX_ROOM);
+  const half = Math.max(RELAX_MIN_HALF, domeHalf(sizes));
   return {
     x0: Math.round(RELAX_CENTRE_X - half), x1: Math.round(RELAX_CENTRE_X + half),
     y0: Math.round(RELAX_FLOOR - Math.max(RELAX_MIN_HEIGHT, half)), y1: RELAX_FLOOR,
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds };
+if (typeof module !== 'undefined') module.exports = { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap };
