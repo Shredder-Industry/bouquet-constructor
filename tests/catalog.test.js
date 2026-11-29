@@ -71,3 +71,33 @@ test('shop sizes override library sizes field by field', () => {
 test('without shop sizes the library sizes pass through', () => {
   assert.deepEqual(applyShop(library, shop).kinds.rose_red.cm, { head: 7, height: 50 });
 });
+
+test('shop sizes that are not sane cm numbers are ignored and reported', () => {
+  const sizes = { rose_red: { head: '8', height: -5 } };
+  const c = applyShop(library, { ...shop, sizes });
+  assert.deepEqual(c.kinds.rose_red.cm, { head: 7, height: 50 });
+  assert.equal(c.problems.length, 2);
+  assert.match(c.problems[0], /rose_red\.head/);
+  assert.match(c.problems[1], /rose_red\.height/);
+});
+
+test('shop sizes out of range or with unknown fields are reported, good fields still apply', () => {
+  const c = applyShop(library, { ...shop, sizes: { rose_red: { head: 500, height: 60, width: 3 } } });
+  assert.deepEqual(c.kinds.rose_red.cm, { head: 7, height: 60 });
+  assert.equal(c.problems.length, 2);
+});
+
+test('shop sizes for flowers the shop does not sell are reported', () => {
+  const c = applyShop(library, { ...shop, sizes: { tulip_black: { head: 4 } } });
+  assert.match(c.problems.join(), /tulip_black/);
+});
+
+test('a shop sizes entry that is not an object is reported', () => {
+  const c = applyShop(library, { ...shop, sizes: { rose_red: 8 } });
+  assert.deepEqual(c.kinds.rose_red.cm, { head: 7, height: 50 });
+  assert.equal(c.problems.length, 1);
+});
+
+test('valid shop config has no problems', () => {
+  assert.deepEqual(applyShop(library, { ...shop, sizes: { rose_red: { head: 8 } } }).problems, []);
+});

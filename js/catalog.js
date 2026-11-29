@@ -9,10 +9,31 @@ function pricedEntries(libraryMap, prices) {
     .map(([key, item]) => [key, { ...item, price: prices[key] }]));
 }
 
+/* sane cm per field: anything else in js/shop.js is a typo, so it is skipped and reported */
+const SIZE_LIMITS_CM = { head: [0.5, 40], height: [10, 150] };
+const sizeProblem = (key, field, v) => {
+  if (!hasKey(SIZE_LIMITS_CM, field)) return `sizes.${key}.${field}: неизвестное поле, есть только head и height`;
+  const [lo, hi] = SIZE_LIMITS_CM[field];
+  return typeof v === 'number' && v >= lo && v <= hi ? null : `sizes.${key}.${field}: ${JSON.stringify(v)}, нужно число от ${lo} до ${hi} см`;
+};
+
+/** shop sizes checked against the stocked flowers: the fields to apply per key, and what was skipped */
+function checkShopSizes(kinds, sizes) {
+  const good = {}, problems = [];
+  for (const [key, entry] of Object.entries(sizes || {})) {
+    if (!hasKey(kinds, key) || !kinds[key].cm) { problems.push(`sizes.${key}: такого цветка с размерами нет в продаже`); continue; }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) { problems.push(`sizes.${key}: нужен объект вида { head: 8, height: 60 }`); continue; }
+    const fields = Object.entries(entry).map(([field, v]) => [field, v, sizeProblem(key, field, v)]);
+    problems.push(...fields.filter(f => f[2]).map(f => f[2]));
+    good[key] = Object.fromEntries(fields.filter(f => !f[2]).map(([field, v]) => [field, v]));
+  }
+  return { good, problems };
+}
+
 /* the shop's own sizes win over the library's typical ones, field by field */
-function withShopSizes(kinds, sizes) {
+function withShopSizes(kinds, good) {
   return Object.fromEntries(Object.entries(kinds).map(([key, item]) =>
-    [key, item.cm && sizes && hasKey(sizes, key) ? { ...item, cm: { ...item.cm, ...sizes[key] } } : item]));
+    [key, hasKey(good, key) ? { ...item, cm: { ...item.cm, ...good[key] } } : item]));
 }
 
 function presetIsAvailable(preset, catalog) {
@@ -40,13 +61,15 @@ function flowerGroup(item) {
 function applyShop(library, shop) {
   const ribbons = Object.fromEntries(Object.entries(library.ribbons)
     .filter(([key]) => (shop.ribbons || []).includes(key)));
+  const priced = pricedEntries(library.flowers, shop.flowers || {});
+  const sizes = checkShopSizes(priced, shop.sizes);
   const catalog = {
-    kinds: withShopSizes(pricedEntries(library.flowers, shop.flowers || {}), shop.sizes),
+    kinds: withShopSizes(priced, sizes.good),
     wraps: pricedEntries(library.wraps, shop.wraps || {}),
     ribbons,
     gifts: pricedEntries(library.gifts, shop.gifts || {}),
   };
-  return { ...catalog, presets: (shop.presets || []).filter(p => presetIsAvailable(p, catalog)) };
+  return { ...catalog, presets: (shop.presets || []).filter(p => presetIsAvailable(p, catalog)), problems: sizes.problems };
 }
 
 if (typeof module !== 'undefined') module.exports = { applyShop, hasKey, flowerGroup, FLOWER_GROUPS };
