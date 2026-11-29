@@ -35,10 +35,30 @@ function textured(paths) {
 /* grain is mixed in through the alpha channel of a noise layer, so it works on any colour */
 const grainStrength = w => WRAP_GRAIN[w && w.texture] ?? WRAP_GRAIN.paper;
 
+/* Paper under the scene light (js/light.js: from the top left): a ridged noise crumples the sheet into soft facets,
+   the sheet's blurred outline rounds its edges, and the light shades both. Each layer gets its own crumple (seed),
+   so overlapping sheets do not show the same creases. Felt barely creases, kraft creases most. */
+const PAPER_RELIEF = { kraft: 4, paper: 2.8, felt: 1.4 };
+const PAPER_LAYERS = { paperLitBack: 3, paperLitFront: 11, paperLitTop: 17 };   // filter id: crumple seed
+const PAPER_LIGHT = { azimuth: 225, elevation: 45, color: '#FFF6EC', gain: 1.3, base: .08 };
+
+function paperLight(id, seed, relief) {
+  return `<filter id="${id}" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">`
+    + `<feTurbulence type="turbulence" baseFrequency=".011 .016" numOctaves="2" seed="${seed}" result="crumple"/>`
+    + '<feGaussianBlur in="SourceAlpha" stdDeviation="5" result="edge"/>'
+    + '<feComposite in="crumple" in2="edge" operator="arithmetic" k1="0" k2=".55" k3=".45" k4="0" result="bump"/>'
+    + `<feDiffuseLighting in="bump" surfaceScale="${relief}" diffuseConstant="1" lighting-color="${PAPER_LIGHT.color}" result="light">`
+    + `<feDistantLight azimuth="${PAPER_LIGHT.azimuth}" elevation="${PAPER_LIGHT.elevation}"/></feDiffuseLighting>`
+    + `<feComposite in="SourceGraphic" in2="light" operator="arithmetic" k1="${PAPER_LIGHT.gain}" k2="${PAPER_LIGHT.base}" k3="0" k4="0" result="shaded"/>`
+    + '<feComposite in="shaded" in2="SourceAlpha" operator="in"/></filter>';
+}
+
 /* speck alpha falls from about `g` to 0 across the noise range: darker flecks, never a flat tint */
 function wrapDefs(w) {
+  const relief = PAPER_RELIEF[w && w.texture] ?? PAPER_RELIEF.paper;
   const g = grainStrength(w);
-  return '<filter id="wrapGrain" x="0" y="0" width="100%" height="100%">'
+  return Object.entries(PAPER_LAYERS).map(([id, seed]) => paperLight(id, seed, relief)).join('')
+    + '<filter id="wrapGrain" x="0" y="0" width="100%" height="100%">'
     + '<feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="noise"/>'
     + `<feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 ${(-3 * g).toFixed(2)} ${(2.1 * g).toFixed(2)}" result="speck"/>`
     + '<feComposite in="speck" in2="SourceGraphic" operator="in" result="grain"/>'
@@ -58,9 +78,12 @@ function sheetGradient(id, color) {
 }
 
 const WRAP_SIDE_BULGE = 10;      // sides of a sheet bow outwards instead of running straight
+/* a heavy bouquet (load 1, js/weight.js bouquetLoad) pushes the paper open: wider, sides bowing out, top edges sagging */
+const LOAD_SPREAD_BACK = 18, LOAD_SPREAD_FRONT = 14, LOAD_BULGE = 6, LOAD_SAG = 8;
 
-function wrapBackSvg(w, e, bind) {
-  const L = e.minX - WRAP_PAD, R = e.maxX + WRAP_PAD, top = e.minY - 6, span = R - L;
+function wrapBackSvg(w, e, bind, load = 0) {
+  const pad = WRAP_PAD + load * LOAD_SPREAD_BACK;
+  const L = e.minX - pad, R = e.maxX + pad, top = e.minY - 6, span = R - L;
   const width = span / (WRAP_BACK_SHEETS - 1.6), soft = w.texture === 'felt' ? 1.4 : 1;
   const sheets = Array.from({ length: WRAP_BACK_SHEETS }, (_, i) => {
     const t = i / (WRAP_BACK_SHEETS - 1), cx = L + span * t;
@@ -69,7 +92,7 @@ function wrapBackSvg(w, e, bind) {
     const bx = bind.x + (t - .5) * 36, midY = (WRAP_BACK_BASE_Y + y) / 2 + 24;
     const color = i % 2 ? w.side : w.back;
     const peak = y - 14 - (i % 2 ? 0 : 8), lean = (t - .5) * width * .35;   // a rounded crown, tilted outwards
-    const bulge = WRAP_SIDE_BULGE * soft;
+    const bulge = (WRAP_SIDE_BULGE + load * LOAD_BULGE) * soft;
     const d = `M${f1(bx - 10)} ${WRAP_BACK_BASE_Y}`
       + `Q${f1(x0 - bulge)} ${f1(midY)} ${f1(x0)} ${f1(y + 14)}`
       + `C${f1(x0 + width * .2 + lean)} ${f1(peak)} ${f1(x1 - width * .2 + lean)} ${f1(peak + 4)} ${f1(x1)} ${f1(y + 8)}`
@@ -79,15 +102,15 @@ function wrapBackSvg(w, e, bind) {
       + `<path d="${crease}" fill="none" stroke="${shade(color, -.35)}" stroke-opacity=".18" stroke-width="1.2"/>`;
   });
   return `<defs>${sheetGradient('wrapBack0', w.back)}${sheetGradient('wrapBack1', w.side)}</defs>`
-    + `<g style="isolation:isolate">${textured(sheets.join(''))}</g>`
+    + `<g style="isolation:isolate" filter="url(#paperLitBack)">${textured(sheets.join(''))}</g>`
     + `<ellipse cx="${bind.x}" cy="${f1((e.minY + e.maxY) / 2 + 16)}" rx="${f1(span * .4)}" ry="${f1((e.maxY - e.minY) / 2 + 44)}"`
     + ` fill="#000" opacity=".1" filter="url(#wrapBlur)"/>`;   // the hollow of the cone behind the flowers
 }
 
 /* one front sheet: top edge from (ax,ay) to (bx,by), gathered at the binding between gx0..gx1 */
-function frontSheet(id, color, a, b, gx0, gx1, felt) {
+function frontSheet(id, color, a, b, gx0, gx1, felt, sag = 0) {
   const lip = felt ? 1.5 : 3;
-  const dip = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 12};   // the top edge sags between its corners
+  const dip = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 12 + sag};   // the top edge sags between its corners
   const pleats = [.22, .5, .76].map(t => {
     const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, gx = gx0 + (gx1 - gx0) * t;
     return `<path d="M${f1(x)} ${f1(y + 2)}Q${f1((x + gx) / 2 + 6)} ${f1((y + WRAP_GATHER_Y) / 2)} ${f1(gx)} ${WRAP_GATHER_Y}"`
@@ -104,13 +127,14 @@ function frontSheet(id, color, a, b, gx0, gx1, felt) {
     + `<path d="M${f1(a.x)} ${f1(a.y)}${edge}" fill="none" stroke="${shade(color, .3)}" stroke-width="${lip}" stroke-linecap="round" opacity=".7"/>`;
 }
 
-function wrapFrontSvg(w, e, bind) {
-  const top = Math.min(e.maxY + 10, 372), L = e.minX - 22, R = e.maxX + 22;
+function wrapFrontSvg(w, e, bind, load = 0) {
+  const spread = load * LOAD_SPREAD_FRONT, sag = load * LOAD_SAG;
+  const top = Math.min(e.maxY + 10, 372), L = e.minX - 22 - spread, R = e.maxX + 22 + spread;
   const mid = bind.x + (R - L) * .06, felt = w.texture === 'felt';
-  const left = frontSheet('wrapFront0', w.front, { x: L, y: top - 8 }, { x: mid + 12, y: top + 24 }, bind.x - 24, bind.x + 10, felt);
-  const right = frontSheet('wrapFront1', w.side, { x: mid - 18, y: top + 20 }, { x: R, y: top - 10 }, bind.x - 6, bind.x + 24, felt);
+  const left = frontSheet('wrapFront0', w.front, { x: L, y: top - 8 }, { x: mid + 12, y: top + 24 }, bind.x - 24, bind.x + 10, felt, sag);
+  const right = frontSheet('wrapFront1', w.side, { x: mid - 18, y: top + 20 }, { x: R, y: top - 10 }, bind.x - 6, bind.x + 24, felt, sag);
   return `<defs>${sheetGradient('wrapFront0', w.front)}${sheetGradient('wrapFront1', w.side)}</defs>`
-    + `<g filter="url(#wrapShadow)"><g style="isolation:isolate">${textured(left + right)}</g></g>`;
+    + `<g filter="url(#wrapShadow)"><g style="isolation:isolate" filter="url(#paperLitFront)">${textured(left + right)}</g></g>`;
 }
 
 const WRAP_TOP_SHEETS = 12;
@@ -129,7 +153,7 @@ function wrapTopSvg(w, R) {
   const radial = (id, color) => `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${f1(R)}">`
     + `<stop offset=".3" stop-color="${shade(color, -.3)}"/><stop offset="1" stop-color="${shade(color, .1)}"/></radialGradient>`;
   return `<defs>${radial('wrapTop0', w.front)}${radial('wrapTop1', w.side)}</defs>`
-    + `<g style="isolation:isolate">${textured(sheets.join(''))}</g>`
+    + `<g style="isolation:isolate" filter="url(#paperLitTop)">${textured(sheets.join(''))}</g>`
     + `<circle r="${f1(R * .6)}" fill="#000" opacity=".12" filter="url(#wrapBlur)"/>`;
 }
 

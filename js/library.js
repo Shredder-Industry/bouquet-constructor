@@ -33,7 +33,7 @@ const LIBRARY = {
     satin: {name:'Атлас белый', color:'#F7F4EE', dark:'#D8D1C4'},
     wine:  {name:'Бордо',       color:'#7A1F33', dark:'#561221'},
     sage:  {name:'Шалфей',      color:'#8DA58F', dark:'#667F69'},
-    jute:  {name:'Джут',        color:'#B99868', dark:'#8E7145'},
+    jute:  {name:'Джут',        color:'#B99868', dark:'#8E7145', matte:true},   // twine has no satin sheen
   },
   gifts: {
     bear_small:{name:'Мишка, 25 см',             group:'toy',   draw:'bear',  pal:{base:'#A8724A',light:'#DDB98F',dark:'#4A2F1B'}},

@@ -130,5 +130,18 @@
     el.animate([0, d, -.45 * d, .18 * d, 0].map(a => ({transform: `rotate(${a}deg)`})), {duration: ms, easing: 'ease-out'});
   }
 
-  window.stageMotion = {before, after, rollIfChanged, bumpSteppers, tweenViewBox, setViewBox, sway};
+  /* the ribbon tails hang from the knot and swing a little after the bouquet moves; pivot at the knot (0, 0) */
+  const TAIL_SWING_DEG = 4, TAIL_SWING_MS = 900;
+  function swayTails(svg, dir) {
+    if (reduced()) return;
+    const el = svg.querySelector('.bow-tails');
+    if (!el) return;
+    const d = TAIL_SWING_DEG * (dir < 0 ? 1 : -1);   // tails lag behind: they swing away from where the weight went
+    el.getAnimations().forEach(a => a.cancel());
+    el.style.transformBox = 'view-box';
+    el.style.transformOrigin = '0 0';
+    el.animate([0, d, -.5 * d, .2 * d, 0].map(a => ({transform: `rotate(${a}deg)`})), {duration: TAIL_SWING_MS, easing: 'ease-out'});
+  }
+
+  window.stageMotion = {before, after, rollIfChanged, bumpSteppers, tweenViewBox, setViewBox, sway, swayTails};
 })();

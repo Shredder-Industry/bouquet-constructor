@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { headCm, headTilt, stemBow, swayMotion } = require('../js/weight.js');
+const { headCm, headTilt, stemBow, swayMotion, bouquetLoad } = require('../js/weight.js');
 
 test('a bud right above the binding stays upright', () => {
   assert.ok(Object.is(headTilt(0, 18), 0));
@@ -37,4 +37,11 @@ test('a heavier bud sways less and longer', () => {
   assert.deepEqual(swayMotion(4), { deg: 6, ms: 510 });
   assert.deepEqual(swayMotion(18), { deg: 3, ms: 720 });
   assert.deepEqual(swayMotion(0), { deg: 7, ms: 450 });
+});
+
+test('bouquet load grows with head area and is capped at 1', () => {
+  assert.equal(bouquetLoad([]), 0);
+  assert.equal(bouquetLoad([7, 7, 7, 7, 7]), .1);           // 5 roses: 245 of 2450
+  assert.equal(bouquetLoad(Array(51).fill(7)), 1);           // 51 roses and beyond
+  assert.ok(bouquetLoad([12, 12, 12]) > bouquetLoad([7, 7, 7]));
 });

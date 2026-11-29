@@ -246,15 +246,14 @@
       + `${budBody(s, t, `<g transform="rotate(${rot.toFixed(1)}) scale(${sc})">${art}</g>`)}${ringEl}</g>`;
   }
 
+  /* the bow under the scene light: the soft (top-view) light reads as satin, the strong bud light turns its far loop black */
+  const BOW_SCALE = 1.15, BOW_LIGHT_CM = 5;
   function bow(rb, y) {
-    const x = BIND.x;
-    return `<g transform="translate(${x} ${y})">`
-      + `<path d="M-4 2L-16 34L-9 32L-6 38L0 4Z" fill="${rb.color}" stroke="${rb.dark}" stroke-width="1"/>`
-      + `<path d="M4 2L14 35L8 33L4 39L0 4Z" fill="${rb.color}" stroke="${rb.dark}" stroke-width="1"/>`
-      + `<path d="M0 0C-10-16-32-14-30 0C-32 14-10 14 0 0Z" fill="${rb.color}" stroke="${rb.dark}" stroke-width="1"/>`
-      + `<path d="M0 0C10-16 32-14 30 0C32 14 10 14 0 0Z" fill="${rb.color}" stroke="${rb.dark}" stroke-width="1"/>`
-      + `<rect x="-6" y="-6" width="12" height="12" rx="3" fill="${rb.color}" stroke="${rb.dark}" stroke-width="1"/></g>`;
+    return `<g class="bow" transform="translate(${BIND.x} ${y}) scale(${BOW_SCALE})">`
+      + `<g filter="url(#${lightFilterId(BOW_LIGHT_CM, true)})">${bowSvg(rb)}</g></g>`;
   }
+  /* how heavy the bouquet is for its wrap (js/weight.js) */
+  const wrapLoad = () => bouquetLoad(state.stems.map(s => headCm(KINDS[s.kind])));
 
   function giftsScene(view) {
     const shown = Object.keys(GIFTS).filter(k => state.gifts[k])
@@ -299,16 +298,16 @@
   const GROUND_Y = 488, GROUND_SHIFT = 10;
   function sideScene() {
     const w = WRAPS[state.wrap], rb = RIBBONS[state.ribbon], e = extents();
-    const hasWrap = state.wrap !== 'none';
+    const hasWrap = state.wrap !== 'none', load = wrapLoad();
     const heads = [...state.stems].sort((a, b) => fillerFirst(a, b) || a.y - b.y);
     const has = state.stems.length > 0;
     const cx = (e.minX + e.maxX) / 2, cy = (e.minY + e.maxY) / 2, rx = (e.maxX - e.minX) / 2 + 30, ry = (e.maxY - e.minY) / 2 + 26;
     return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (has ? groundShadow(BIND.x + GROUND_SHIFT, GROUND_Y) : '')
-      + (hasWrap ? wrapBackSvg(w, e, BIND) : '')
+      + (hasWrap ? wrapBackSvg(w, e, BIND, load) : '')
       + state.stems.map(stemPath).join('')
       + (has ? greeneryBed(cx, cy, rx, ry, BIND.x, BIND.y) : '')
       + heads.map(s => headSvg(s, e.maxY > e.minY ? (e.maxY - s.y) / (e.maxY - e.minY) : 0)).join('')
-      + (hasWrap ? `<g pointer-events="none">${wrapFrontSvg(w, e, BIND)}</g>` : '')
+      + (hasWrap ? `<g pointer-events="none">${wrapFrontSvg(w, e, BIND, load)}</g>` : '')
       + `<g pointer-events="none">${bow(rb, hasWrap ? 438 : BIND.y)}</g>` + giftsScene('side') + emptyNote(210);
   }
 
@@ -362,7 +361,9 @@
   /* the bud just put down rocks towards the edge it leans to */
   function swayStem(id) {
     const s = state.stems.find(x => x.id === id);
-    if (s) window.stageMotion?.sway(svg, id, headCm(KINDS[s.kind]), Math.sign(s.x - BIND.x));
+    if (!s) return;
+    window.stageMotion?.sway(svg, id, headCm(KINDS[s.kind]), Math.sign(s.x - BIND.x));
+    window.stageMotion?.swayTails(svg, Math.sign(s.x - BIND.x));   // the bouquet shifts, the ribbon tails swing after it
   }
   /* a jump also stops a glide still running from the other view */
   const setFrame = f => window.stageMotion ? window.stageMotion.setViewBox(svg, f) : svg.setAttribute('viewBox', frameToViewBox(f));

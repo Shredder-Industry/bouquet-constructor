@@ -40,3 +40,37 @@ test('top view wrap is a grained ring of soft sheets around the centre', () => {
   assert.match(top, /url\(#wrapTex\)/);
   assert.ok(top.match(/<path /g).length >= 10, 'several sheets around the bouquet');
 });
+
+const spanOf = svg => { const xs = [...svg.matchAll(/[MLQC ](-?[\d.]+) -?[\d.]+/g)].map(m => Number(m[1])); return Math.max(...xs) - Math.min(...xs); };
+
+test('a heavy bouquet opens the wrap wider than a light one', () => {
+  assert.ok(spanOf(wrapBackSvg(kraft, extents, bind, 1)) > spanOf(wrapBackSvg(kraft, extents, bind, 0)) + 10);
+  assert.ok(spanOf(wrapFrontSvg(kraft, extents, bind, 1)) > spanOf(wrapFrontSvg(kraft, extents, bind, 0)) + 10);
+});
+
+test('without a load argument the wrap is as before', () => {
+  const plain = s => s.replace(/wrapClip\d+/g, 'wrapClip');
+  assert.equal(plain(wrapBackSvg(kraft, extents, bind)), plain(wrapBackSvg(kraft, extents, bind, 0)));
+  assert.equal(plain(wrapFrontSvg(kraft, extents, bind)), plain(wrapFrontSvg(kraft, extents, bind, 0)));
+});
+
+const reliefOf = (defs, id) => Number(new RegExp(String.raw`id="${id}"[\s\S]*?surfaceScale="([\d.]+)"`).exec(defs)[1]);
+
+test('paper is lit from the same top-left light as the flowers, each layer crumpled differently', () => {
+  const defs = wrapDefs(kraft);
+  for (const id of ['paperLitBack', 'paperLitFront', 'paperLitTop']) assert.match(defs, new RegExp(`id="${id}"`));
+  assert.equal(defs.match(/azimuth="225"/g).length, 3);
+  const seeds = [...defs.matchAll(/<feTurbulence type="turbulence"[^>]*seed="(\d+)"/g)].map(m => m[1]);
+  assert.equal(new Set(seeds).size, 3);
+});
+
+test('felt is softer than kraft, smooth paper in between', () => {
+  const r = t => reliefOf(wrapDefs({ ...kraft, texture: t }), 'paperLitFront');
+  assert.ok(r('felt') < r('paper') && r('paper') < r('kraft'));
+});
+
+test('every wrap layer uses its paper light', () => {
+  assert.match(wrapBackSvg(kraft, extents, bind), /filter="url\(#paperLitBack\)"/);
+  assert.match(wrapFrontSvg(kraft, extents, bind), /filter="url\(#paperLitFront\)"/);
+  assert.match(wrapTopSvg(kraft, 150), /filter="url\(#paperLitTop\)"/);
+});
