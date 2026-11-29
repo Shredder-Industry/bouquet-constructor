@@ -92,5 +92,22 @@
     lastCounts.clear(); now.forEach((v, k) => lastCounts.set(k, v)); primed = true;
   }
 
-  window.stageMotion = {before, after, rollIfChanged, bumpSteppers};
+  /* the stage frame glides to a new viewBox; a newer call takes over from the running one */
+  const FRAME_MS = 450;
+  const easeOut = t => 1 - (1 - t) ** 3;   // close to EASE, which the CSS animations use
+  let frameTween = 0;
+  function tweenViewBox(svg, to, ms = FRAME_MS) {
+    cancelAnimationFrame(frameTween);
+    if (reduced()) { svg.setAttribute('viewBox', frameToViewBox(to)); return; }
+    const from = parseViewBox(svg.getAttribute('viewBox')), start = performance.now();
+    const step = now => {
+      const k = easeOut(Math.min(1, (now - start) / ms));
+      const at = key => +(from[key] + (to[key] - from[key]) * k).toFixed(2);
+      svg.setAttribute('viewBox', frameToViewBox({x: at('x'), y: at('y'), w: at('w'), h: at('h')}));
+      if (k < 1) frameTween = requestAnimationFrame(step);
+    };
+    frameTween = requestAnimationFrame(step);
+  }
+
+  window.stageMotion = {before, after, rollIfChanged, bumpSteppers, tweenViewBox};
 })();

@@ -309,12 +309,48 @@
       + giftsScene('top') + emptyNote(TOP_CY);
   }
 
+  /* the frame follows the drawn bouquet; it stays put while a bud is dragged and catches up on release */
+  const SIDE_BASE = {w:400, h:510}, TOP_BASE = {w:400, h:TOP_H};
+  /* what the eye sees as the bouquet: drawn shapes (wrap, stems, bow, gifts) plus each head at its real size.
+     Not svg.getBBox(): the paper grain is an 800×900 clipped rect and the flower photos have wide transparent margins. */
+  const SHAPES = 'path, ellipse, polygon, circle:not([fill="transparent"]):not([stroke-dasharray])';
+  function sceneBox() {
+    const toRoot = svg.getScreenCTM()?.inverse();
+    // not laid out (hidden), or no flowers yet (the empty wrap is a placeholder): the base frame
+    if (!toRoot || !state.stems.length) return {x:0, y:0, width:0, height:0};
+    const shapes = [...svg.querySelectorAll(SHAPES)].filter(el => !el.closest('defs, clipPath, .head')).map(el => {
+      const b = el.getBBox(), m = toRoot.multiply(el.getScreenCTM());
+      const pts = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]
+        .map(([x, y]) => new DOMPoint(x, y).matrixTransform(m));
+      const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+      return {x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys)};
+    });
+    const headScale = isTop() ? TOP_HEAD_SCALE / PHOTO_HEAD_SCALE : 1;
+    const heads = state.stems.map(s => {
+      const p = toView(s), r = headSize(s.kind) * headScale / 2;
+      return {x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r};
+    });
+    return unionBox([...shapes, ...heads]);
+  }
+
+  let framedView = null, frameTarget = null;   // frameTarget: where the frame is or is gliding to
   function renderStage(quiet) {
     const snap = quiet ? null : window.stageMotion?.before(svg);
-    svg.setAttribute('viewBox', isTop() ? `0 0 400 ${TOP_H}` : '0 0 400 510');
+    const base = isTop() ? TOP_BASE : SIDE_BASE, jump = framedView !== state.view;
+    if (jump) {
+      frameTarget = {x:0, y:0, ...base};
+      svg.setAttribute('viewBox', frameToViewBox(frameTarget));
+    }
+    framedView = state.view;
     svg.setAttribute('aria-label', isTop() ? 'Букет, вид сверху' : 'Букет, вид сбоку');
     svg.innerHTML = isTop() ? topScene() : sideScene();
-    window.stageMotion?.after(svg, snap);
+    // measured before after(): heads that float away are appended there and must not widen the frame
+    const next = drag ? null : fitFrame(sceneBox(), base);
+    window.stageMotion?.after(svg, snap);   // still the old viewBox, so new heads grow in
+    if (!next || sameFrame(next, frameTarget)) return;
+    frameTarget = next;
+    if (jump || !window.stageMotion) svg.setAttribute('viewBox', frameToViewBox(next));
+    else window.stageMotion.tweenViewBox(svg, next);
   }
 
   /* drag & select */
@@ -342,7 +378,12 @@
     svg.querySelector(`.head[data-id="${drag.id}"]`)?.classList.add('dragging');
   });
   /* a moved stem changes the layout link inside the order message */
-  const endDrag = () => { if (drag?.moved) { save(); renderOrderLinks(orderLines()); } drag = null; };
+  const endDrag = () => {
+    const moved = drag?.moved;
+    if (moved) { save(); renderOrderLinks(orderLines()); }
+    drag = null;
+    if (moved) renderStage(true);   // the frame was frozen during the drag
+  };
   svg.addEventListener('pointerup', endDrag);
   svg.addEventListener('pointercancel', endDrag);
 

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { fitFrame, sameFrame, frameToViewBox, parseViewBox } = require('../js/frame.js');
+const { fitFrame, sameFrame, frameToViewBox, parseViewBox, unionBox } = require('../js/frame.js');
 
 const SIDE = { w: 400, h: 510 };
 
@@ -36,4 +36,13 @@ test('sameFrame ignores jitter under 4 units', () => {
 
 test('viewBox strings round-trip', () => {
   assert.deepEqual(parseViewBox(frameToViewBox({ x: -5, y: 12, w: 250, h: 319 })), { x: -5, y: 12, w: 250, h: 319 });
+});
+
+test('unionBox covers every box and skips empty ones', () => {
+  assert.deepEqual(unionBox([{ x: 10, y: 20, width: 30, height: 40 }, { x: -5, y: 50, width: 10, height: 30 }, { x: 0, y: 0, width: 0, height: 0 }]),
+    { x: -5, y: 20, width: 45, height: 60 });
+});
+
+test('unionBox of nothing is an empty box', () => {
+  assert.deepEqual(unionBox([]), { x: 0, y: 0, width: 0, height: 0 });
 });

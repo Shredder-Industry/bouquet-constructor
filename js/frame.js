@@ -35,4 +35,16 @@ function parseViewBox(s) {
   return { x, y, w, h };
 }
 
-if (typeof module !== 'undefined') module.exports = { fitFrame, sameFrame, frameToViewBox, parseViewBox };
+/** smallest box around all non-empty boxes; {0,0,0,0} when there are none */
+function unionBox(boxes) {
+  const real = boxes.filter(b => b.width > 0 || b.height > 0);
+  if (!real.length) return { x: 0, y: 0, width: 0, height: 0 };
+  const x = Math.min(...real.map(b => b.x)), y = Math.min(...real.map(b => b.y));
+  return {
+    x, y,
+    width: Math.max(...real.map(b => b.x + b.width)) - x,
+    height: Math.max(...real.map(b => b.y + b.height)) - y,
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { fitFrame, sameFrame, frameToViewBox, parseViewBox, unionBox };
