@@ -576,6 +576,7 @@
 
     $('countPill').innerHTML = `${icon('stem')}${all >= MAX_STEMS ? `${all} из ${MAX_STEMS}` : stemsText(all)}`;
     $('emptyNote').hidden = all > 0;
+    renderSizePill();
     $('shuffle').disabled = $('clear').disabled = !all && !giftCount();
     realPhoto.setEnabled(all > 0);
     const sel = selected && state.stems.find(s => s.id === selected);
@@ -583,6 +584,16 @@
     if (sel) $('selName').textContent = KINDS[sel.kind].name;
     $('tabFlowersN').textContent = all || '';
     $('tabGiftsN').textContent = giftCount() || '';
+  }
+
+  /* rough bouquet size from typical flower sizes (js/library.js), the shop may correct them in js/shop.js.
+     Only the wrap margin is converted from the drawing, at the library rose's scale. */
+  const REF_ROSE = LIBRARY.flowers.rose_red;
+  const WRAP_PAD_CM = WRAP_PAD * REF_ROSE.cm.head / (REF_ROSE.photo.size * PHOTO_HEAD_SCALE);
+  function renderSizePill() {
+    const size = bouquetSizeCm(state.stems.map(s => KINDS[s.kind]), state.wrap === 'none' ? 0 : WRAP_PAD_CM);
+    $('sizePill').hidden = !size;
+    if (size) $('sizePill').textContent = `≈ ${size.height} см · Ø ${size.diameter} см`;
   }
 
   function render() {
