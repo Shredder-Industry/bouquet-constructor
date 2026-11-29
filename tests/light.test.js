@@ -11,8 +11,8 @@ test('each bud uses the filter of the nearest weight group', () => {
 });
 
 test('shadow size follows the bud, its darkness is capped', () => {
-  assert.deepEqual(headShadow(18), { blur: 11.9, dx: 10, dy: 18.2, opacity: .55 });
-  assert.deepEqual(headShadow(2), { blur: 3.1, dx: 2, dy: 3.8, opacity: .38 });
+  assert.deepEqual(headShadow(18), { blur: 17.85, dx: 10, dy: 18.2, opacity: .6 });
+  assert.deepEqual(headShadow(2), { blur: 4.65, dx: 2, dy: 3.8, opacity: .42 });
 });
 
 test('a bigger bud casts a wider and longer shadow', () => {
@@ -20,10 +20,9 @@ test('a bigger bud casts a wider and longer shadow', () => {
   assert.ok(headShadow(12).dy > headShadow(4).dy);
 });
 
-test('defs hold one lit filter per weight group plus the ground blur, all lit from the top left', () => {
+test('defs hold one shadow filter per weight group plus the ground blur', () => {
   const defs = lightDefs();
   for (const id of ['lit2', 'lit5', 'lit8', 'lit12', 'lit18', 'groundBlur']) assert.match(defs, new RegExp(`id="${id}"`));
-  assert.match(defs, /azimuth="225"/);
   assert.equal(defs.match(/<filter id="lit\d/g).length, 5);
 });
 
@@ -33,9 +32,14 @@ test('the ground shadow is marked so the stage frame can skip it', () => {
   assert.match(g, /cx="210"/);
 });
 
-test('seen from above the light is softer and shadows are shorter', () => {
+test('the photos keep their own studio light: no relief light that rims every bud in dark', () => {
+  assert.doesNotMatch(lightDefs(), /feDiffuseLighting|feDistantLight/);
+  assert.match(lightDefs(), /<feMergeNode in="SourceGraphic"\/>/);
+});
+
+test('seen from above shadows are shorter and lighter', () => {
   assert.equal(lightFilterId(12, true), 'litTop12');
-  assert.deepEqual(headShadow(18, true), { blur: 7.14, dx: 4.5, dy: 8.19, opacity: .44 });
+  assert.deepEqual(headShadow(18, true), { blur: 10.71, dx: 4.5, dy: 8.19, opacity: .48 });
   const defs = lightDefs();
   assert.match(defs, /id="litTop2"/);
   assert.match(defs, /id="litTop18"/);
