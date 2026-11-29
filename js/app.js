@@ -47,7 +47,8 @@
   function load() {
     try {
       const clean = sanitize(JSON.parse(localStorage.getItem(STORE_KEY)));
-      if (clean) { state = {...state, ...clean}; return true; }
+      // a bouquet saved before buds made room for each other settles now; hand-placed buds stay where they were put
+      if (clean) { state = {...state, ...clean, stems: settle(clean.stems)}; return true; }
     } catch (e) { /* storage unavailable: start from a preset */ }
     return false;
   }
@@ -81,7 +82,19 @@
       ...main.map((s, i) => [s.id, place(radii[i], i * GOLDEN + offset)]),
       ...fillers.map((s, i) => [s.id, place(FILLER_RING + r() * FILLER_RING_SPREAD, offset + (i + .5) * Math.PI * 2 / fillers.length)]),
     ]);
-    return stems.map(s => placed.has(s.id) ? {...s, ...placed.get(s.id)} : s);
+    return settle(stems.map(s => placed.has(s.id) ? {...s, ...placed.get(s.id)} : s));
+  }
+
+  /* buds settle so none hides another (js/layout.js relaxHeads). On arranging, buds the customer placed by hand stay put;
+     after a drop or a nudge only the bud just moved stays put, its neighbours make room. Heavier buds move less. */
+  function settle(stems, movedId = null) {
+    const heads = stems.map(s => ({x: s.x, y: s.y, r: headSize(s.kind) / 2, mass: headCm(KINDS[s.kind]) ** 2}));
+    const bounds = relaxBounds(heads.map(h => h.r * 2));   // a big bouquet gets room, the frame zooms out for it
+    const moved = stems.findIndex(s => s.id === movedId);
+    const free = new Set(moved < 0 ? [] : nearHeads(heads, moved));
+    const fixed = (s, i) => moved < 0 ? s.manual : i === moved || !free.has(i);
+    const out = relaxHeads(heads.map((h, i) => ({...h, fixed: fixed(stems[i], i)})), {bounds});
+    return stems.map((s, i) => out[i].x === s.x && out[i].y === s.y ? s : {...s, x: out[i].x, y: out[i].y});
   }
 
   function update(next, {rearrange = true} = {}) {
@@ -354,9 +367,19 @@
   /* arrow-key nudges hold the frame like a drag does; it catches up once the keys rest */
   const NUDGE_SETTLE_MS = 500;
   let nudgeHold = 0;
-  function holdFrameForNudge() {
+  function holdFrameForNudge(id) {
     clearTimeout(nudgeHold);
-    nudgeHold = setTimeout(() => { nudgeHold = 0; renderStage(true); swayStem(selected); }, NUDGE_SETTLE_MS);
+    nudgeHold = setTimeout(() => { nudgeHold = 0; putDown(id); }, NUDGE_SETTLE_MS);
+  }
+  /* a bud put down by hand: its neighbours make room and glide aside (js/motion.js), the frame catches up, the bud sways */
+  function putDown(id) {
+    if (state.stems.some(s => s.id === id)) {
+      state = {...state, stems: settle(state.stems, id)};
+      save();
+      renderOrderLinks(orderLines());
+    }
+    renderStage();
+    swayStem(id);
   }
   /* the bud just put down rocks towards the edge it leans to */
   function swayStem(id) {
@@ -413,11 +436,8 @@
   /* a moved stem changes the layout link inside the order message */
   const endDrag = () => {
     const moved = drag?.moved, id = drag?.id;
-    if (moved) { save(); renderOrderLinks(orderLines()); }
     drag = null;
-    if (!moved) return;
-    renderStage(true);   // the frame was frozen during the drag
-    swayStem(id);
+    if (moved) putDown(id);   // the frame was frozen during the drag
   };
   svg.addEventListener('pointerup', endDrag);
   svg.addEventListener('pointercancel', endDrag);
@@ -774,7 +794,7 @@
       x: clamp(s.x + dir[0] * step, BOUNDS.x0, BOUNDS.x1), y: clamp(s.y + dir[1] * step, BOUNDS.y0, BOUNDS.y1)})};
     save();
     renderOrderLinks(orderLines());
-    holdFrameForNudge();
+    holdFrameForNudge(selected);
     renderStage();
   });
   $('shuffle').addEventListener('click', () =>

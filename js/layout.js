@@ -37,4 +37,87 @@ function bedSprigs(radius, seed) {
   }));
 }
 
-if (typeof module !== 'undefined') module.exports = { packRadius, spiralRadii, bedSprigs };
+
+/* Heads pushed apart after the spiral: a florist's bouquet is dense, buds overlap a little, but none hides another.
+   Two heads may overlap by RELAX_OVERLAP of the smaller one's diameter (so a sprig of gypsophila is not swallowed by
+   a peony; equal heads get (rA + rB) × (1 − RELAX_OVERLAP)). Closer pairs are pushed apart along the line between them; the push is
+   shared by weight (a heavy peony moves less than a light rose) and a fixed head (the one just dropped) does not move.
+   Deterministic: the same bouquet always settles the same way, so the florist sees the customer's layout. */
+const RELAX_OVERLAP = .25;     // neighbours may overlap by this share of the smaller one's diameter
+const RELAX_ROUNDS = 120;
+const RELAX_GOLDEN = Math.PI * (3 - Math.sqrt(5));   // direction for two heads on exactly the same spot
+
+/**
+ * @param {Array<{x: number, y: number, r: number, mass: number, fixed?: boolean}>} heads side-view centres and visible radii
+ * @param {{bounds: {x0: number, x1: number, y0: number, y1: number}, overlap?: number}} opts
+ * @returns {Array<object>} the same heads, x and y moved (whole units); the input is not changed
+ */
+function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP }) {
+  const pos = heads.map(h => ({ x: h.x, y: h.y }));
+  const give = heads.map(h => (h.fixed ? 0 : 1 / Math.max(1e-6, h.mass)));
+  const keepIn = p => {
+    p.x = Math.min(bounds.x1, Math.max(bounds.x0, p.x));
+    p.y = Math.min(bounds.y1, Math.max(bounds.y0, p.y));
+  };
+  for (let round = 0; round < RELAX_ROUNDS; round++) {
+    let moved = false;
+    for (let i = 0; i < heads.length; i++) {
+      for (let j = i + 1; j < heads.length; j++) {
+        const share = give[i] + give[j];
+        if (!share) continue;
+        const a = pos[i], b = pos[j], min = heads[i].r + heads[j].r - 2 * overlap * Math.min(heads[i].r, heads[j].r);
+        let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        if (d >= min) continue;
+        if (d < 1e-6) { dx = Math.cos(j * RELAX_GOLDEN); dy = Math.sin(j * RELAX_GOLDEN); d = 1; }
+        const push = (min - d) / d;
+        a.x -= dx * push * give[i] / share; a.y -= dy * push * give[i] / share;
+        b.x += dx * push * give[j] / share; b.y += dy * push * give[j] / share;
+        keepIn(a); keepIn(b);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return heads.map((h, i) => ({ ...h, x: Math.round(pos[i].x), y: Math.round(pos[i].y) }));
+}
+
+/**
+ * Share of head i not covered by heads drawn in front of it (a larger y is nearer the viewer, drawn later).
+ * Sampled on rings across the head. @returns {number} 0..1, rounded to 0.01
+ */
+function visibleShare(heads, i) {
+  const h = heads[i];
+  const front = heads.filter((o, j) => j !== i && (o.y > h.y || (o.y === h.y && j > i)));
+  const points = [{ x: h.x, y: h.y }];
+  for (const f of [.35, .7, .95]) for (let a = 0; a < 24; a++) {
+    points.push({ x: h.x + Math.cos(a * Math.PI / 12) * h.r * f, y: h.y + Math.sin(a * Math.PI / 12) * h.r * f });
+  }
+  const seen = points.filter(p => !front.some(o => Math.hypot(p.x - o.x, p.y - o.y) < o.r)).length;
+  return Math.round(seen / points.length * 100) / 100;
+}
+
+/* After a drop only the dropped bud's neighbours make room: freeing the whole bouquet let one push travel through
+   a dense dome and shuffle buds the customer never touched */
+const NEAR_REACH = 1.6;   // a neighbour: centres closer than this many times the two radii
+
+/** @returns {number[]} indices of heads near head i, i itself included, in order */
+function nearHeads(heads, i, reach = NEAR_REACH) {
+  const h = heads[i];
+  return heads.map((o, j) => (Math.hypot(o.x - h.x, o.y - h.y) < (o.r + h.r) * reach ? j : -1)).filter(j => j >= 0);
+}
+
+/* Where heads may settle (side view). An everyday bouquet keeps the canvas dome; a big one gets room in proportion to
+   its flowers, widening sideways (the stage frame zooms out, js/frame.js), never lower than the front of the wrap.
+   A fixed box piled a heavy 51-stem bouquet up against its edges, where buds hid each other completely. */
+const RELAX_CENTRE_X = 200, RELAX_FLOOR = 345, RELAX_MIN_HALF = 190, RELAX_MIN_HEIGHT = 355, RELAX_ROOM = .6;
+
+/** @param {number[]} sizes head widths in scene units @returns {{x0: number, x1: number, y0: number, y1: number}} */
+function relaxBounds(sizes) {
+  const half = Math.max(RELAX_MIN_HALF, Math.sqrt(sizes.reduce((sum, d) => sum + d * d, 0)) * RELAX_ROOM);
+  return {
+    x0: Math.round(RELAX_CENTRE_X - half), x1: Math.round(RELAX_CENTRE_X + half),
+    y0: Math.round(RELAX_FLOOR - Math.max(RELAX_MIN_HEIGHT, half)), y1: RELAX_FLOOR,
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds };
