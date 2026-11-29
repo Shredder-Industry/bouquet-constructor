@@ -339,12 +339,14 @@
   }
 
   let framedView = null, frameTarget = null;   // frameTarget: where the frame is or is gliding to
+  /* a jump also stops a glide still running from the other view */
+  const setFrame = f => window.stageMotion ? window.stageMotion.setViewBox(svg, f) : svg.setAttribute('viewBox', frameToViewBox(f));
   function renderStage(quiet) {
     const snap = quiet ? null : window.stageMotion?.before(svg);
     const base = isTop() ? TOP_BASE : SIDE_BASE, jump = framedView !== state.view;
     if (jump) {
       frameTarget = {x:0, y:0, ...base};
-      svg.setAttribute('viewBox', frameToViewBox(frameTarget));
+      setFrame(frameTarget);
     }
     framedView = state.view;
     svg.setAttribute('aria-label', isTop() ? 'Букет, вид сверху' : 'Букет, вид сбоку');
@@ -354,7 +356,7 @@
     window.stageMotion?.after(svg, snap);   // still the old viewBox, so new heads grow in
     if (!next || sameFrame(next, frameTarget)) return;
     frameTarget = next;
-    if (jump || !window.stageMotion) svg.setAttribute('viewBox', frameToViewBox(next));
+    if (jump || !window.stageMotion) setFrame(next);
     else window.stageMotion.tweenViewBox(svg, next);
   }
 

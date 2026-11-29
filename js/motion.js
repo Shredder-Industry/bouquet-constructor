@@ -97,8 +97,8 @@
   const easeOut = t => 1 - (1 - t) ** 3;   // close to EASE, which the CSS animations use
   let frameTween = 0;
   function tweenViewBox(svg, to, ms = FRAME_MS) {
+    if (reduced()) { setViewBox(svg, to); return; }
     cancelAnimationFrame(frameTween);
-    if (reduced()) { svg.setAttribute('viewBox', frameToViewBox(to)); return; }
     const from = parseViewBox(svg.getAttribute('viewBox')), start = performance.now();
     const step = now => {
       const k = easeOut(Math.min(1, (now - start) / ms));
@@ -109,5 +109,12 @@
     frameTween = requestAnimationFrame(step);
   }
 
-  window.stageMotion = {before, after, rollIfChanged, bumpSteppers, tweenViewBox};
+  /* jump straight to a frame (view switch, first paint): a glide still running would drag it back */
+  function setViewBox(svg, to) {
+    cancelAnimationFrame(frameTween);
+    frameTween = 0;
+    svg.setAttribute('viewBox', frameToViewBox(to));
+  }
+
+  window.stageMotion = {before, after, rollIfChanged, bumpSteppers, tweenViewBox, setViewBox};
 })();

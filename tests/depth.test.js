@@ -14,7 +14,7 @@ test('depth outside 0..1 is clamped', () => {
 });
 
 test('stems run straight to the binding and fan out below it', () => {
-  const c = stemCurve({ x: 300, y: 150 }, { x: 200, y: 400 }, 496);
+  const c = stemCurve({ x: 300, y: 150 }, { x: 200, y: 400 });
   assert.equal(c.bindX, 205);
   assert.deepEqual(c.ctrl, { x: 252.5, y: 275 });
   assert.equal(c.endX, 165);
