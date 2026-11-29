@@ -357,7 +357,12 @@
   let nudgeHold = 0;
   function holdFrameForNudge() {
     clearTimeout(nudgeHold);
-    nudgeHold = setTimeout(() => { nudgeHold = 0; renderStage(true); }, NUDGE_SETTLE_MS);
+    nudgeHold = setTimeout(() => { nudgeHold = 0; renderStage(true); swayStem(selected); }, NUDGE_SETTLE_MS);
+  }
+  /* the bud just put down rocks towards the edge it leans to */
+  function swayStem(id) {
+    const s = state.stems.find(x => x.id === id);
+    if (s) window.stageMotion?.sway(svg, id, headCm(KINDS[s.kind]), Math.sign(s.x - BIND.x));
   }
   /* a jump also stops a glide still running from the other view */
   const setFrame = f => window.stageMotion ? window.stageMotion.setViewBox(svg, f) : svg.setAttribute('viewBox', frameToViewBox(f));
@@ -406,10 +411,12 @@
   });
   /* a moved stem changes the layout link inside the order message */
   const endDrag = () => {
-    const moved = drag?.moved;
+    const moved = drag?.moved, id = drag?.id;
     if (moved) { save(); renderOrderLinks(orderLines()); }
     drag = null;
-    if (moved) renderStage(true);   // the frame was frozen during the drag
+    if (!moved) return;
+    renderStage(true);   // the frame was frozen during the drag
+    swayStem(id);
   };
   svg.addEventListener('pointerup', endDrag);
   svg.addEventListener('pointercancel', endDrag);

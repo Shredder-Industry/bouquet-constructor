@@ -116,5 +116,18 @@
     svg.setAttribute('viewBox', frameToViewBox(to));
   }
 
-  window.stageMotion = {before, after, rollIfChanged, bumpSteppers, tweenViewBox, setViewBox};
+  /* a dropped bud rocks on its stem and settles; heavier buds swing less and longer (js/weight.js).
+     Only the inner .sway group moves: .head keeps its plain translate, so dragging and the stage frame do not notice */
+  function sway(svg, id, cm, dir) {
+    if (reduced()) return;
+    const el = svg.querySelector(`.head[data-id="${id}"] .sway`);
+    if (!el) return;
+    const {deg, ms} = swayMotion(cm), d = deg * (dir < 0 ? -1 : 1);
+    el.getAnimations().forEach(a => a.cancel());
+    el.style.transformBox = 'fill-box';
+    el.style.transformOrigin = 'center';
+    el.animate([0, d, -.45 * d, .18 * d, 0].map(a => ({transform: `rotate(${a}deg)`})), {duration: ms, easing: 'ease-out'});
+  }
+
+  window.stageMotion = {before, after, rollIfChanged, bumpSteppers, tweenViewBox, setViewBox, sway};
 })();
