@@ -85,7 +85,8 @@
     return settle(stems.map(s => placed.has(s.id) ? {...s, ...placed.get(s.id)} : s));
   }
 
-  /* buds settle so none hides another (js/layout.js relaxHeads). On arranging, buds the customer placed by hand stay put;
+  /* buds settle so none hides another (js/layout.js relaxHeads). On arranging, the buds close up into a dome with no gaps
+     between them and buds the customer placed by hand stay put;
      after a drop or a nudge only the bud just moved stays put, its neighbours make room. Heavier buds move less. */
   function settle(stems, movedId = null) {
     const heads = stems.map(s => ({x: s.x, y: s.y, r: headSize(s.kind) / 2, mass: headCm(KINDS[s.kind]) ** 2}));
@@ -94,7 +95,10 @@
     const moved = stems.findIndex(s => s.id === movedId);
     const free = new Set(moved < 0 ? [] : nearHeads(heads, moved));
     const fixed = (s, i) => moved < 0 ? s.manual : i === moved || !free.has(i);
-    const out = relaxHeads(heads.map((h, i) => ({...h, fixed: fixed(stems[i], i)})), {bounds, overlap});
+    // greenery is drawn in too, so it hugs the flowers instead of floating at the old rim; drawn first, it stays behind them
+    const gather = moved < 0 && heads.length
+      ? {x: BIND.x, y: heads.reduce((sum, h) => sum + h.y, 0) / heads.length, squash: SQUASH} : null;
+    const out = relaxHeads(heads.map((h, i) => ({...h, fixed: fixed(stems[i], i)})), {bounds, overlap, gather});
     return stems.map((s, i) => out[i].x === s.x && out[i].y === s.y ? s : {...s, x: out[i].x, y: out[i].y});
   }
 

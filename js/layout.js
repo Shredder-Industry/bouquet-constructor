@@ -48,21 +48,31 @@ const RELAX_OVERLAP = .25;     // neighbours may overlap by this share of the sm
    nothing moves, and runs only when the bouquet changes, never while a bud is dragged (about 85 ms at worst) */
 const RELAX_ROUNDS = 800;
 const RELAX_GOLDEN = Math.PI * (3 - Math.sqrt(5));   // direction for two heads on exactly the same spot
+/* gather: for the first rounds every free head is drawn towards the bouquet's centre, a little less each round, while
+   the pushes keep neighbours from overlapping more than allowed; the buds close up like a florist's hand-tied dome.
+   Without it the spiral's gaps stayed (pushes only ever move buds apart). Greenery (pull: false) stays at the rim. */
+const GATHER_ROUNDS = 200, GATHER_PULL = .08;
 
 /**
  * @param {Array<{x: number, y: number, r: number, mass: number, fixed?: boolean}>} heads side-view centres and visible radii
- * @param {{bounds: {x0: number, x1: number, y0: number, y1: number}, overlap?: number}} opts
+ * @param {{bounds: {x0: number, x1: number, y0: number, y1: number}, overlap?: number, gather?: {x: number, y: number, squash?: number}}} opts
+ *   gather: draw the free heads (not fixed, pull !== false) together towards this point first;
+ *   squash (dome height / width, as in the side view) pulls harder vertically, so they close into a dome, not a column
  * @returns {Array<object>} the same heads, x and y moved (whole units); the input is not changed
  */
-function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP }) {
+function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP, gather = null }) {
   const pos = heads.map(h => ({ x: h.x, y: h.y }));
   const give = heads.map(h => (h.fixed ? 0 : 1 / Math.max(1e-6, h.mass)));
   const keepIn = p => {
     p.x = Math.min(bounds.x1, Math.max(bounds.x0, p.x));
     p.y = Math.min(bounds.y1, Math.max(bounds.y0, p.y));
   };
+  const pulled = heads.map((h, i) => Boolean(gather) && give[i] > 0 && h.pull !== false);
   for (let round = 0; round < RELAX_ROUNDS; round++) {
-    let moved = false;
+    const pull = gather && round < GATHER_ROUNDS ? GATHER_PULL * (1 - round / GATHER_ROUNDS) : 0;
+    let moved = pull > 0;   // still gathering: keep going even if no pair overlaps yet
+    const pullY = Math.min(.5, pull / (gather && gather.squash || 1));
+    if (pull) pos.forEach((p, i) => { if (pulled[i]) { p.x += (gather.x - p.x) * pull; p.y += (gather.y - p.y) * pullY; } });
     for (let i = 0; i < heads.length; i++) {
       for (let j = i + 1; j < heads.length; j++) {
         const share = give[i] + give[j];

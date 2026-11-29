@@ -166,3 +166,35 @@ test('a real heavy 51-stem bouquet that once got stuck (gypsophila under a rose)
   const out = relaxHeads(heads, { bounds: relaxBounds(sizes), overlap: relaxOverlap(sizes) });
   assert.ok(worstVisible(out) >= .45, String(worstVisible(out)));
 });
+
+/* how many neighbours a head touches: closer than the allowed touch distance plus a tenth of its radius */
+const touching = (heads, i, overlap = .25) => heads.filter((o, j) => j !== i
+  && Math.hypot(o.x - heads[i].x, o.y - heads[i].y) <= o.r + heads[i].r - 2 * overlap * Math.min(o.r, heads[i].r) + heads[i].r * .1).length;
+const looseRing = n => Array.from({ length: n }, (_, i) => ({ x: 200 + Math.cos(i * 2 * Math.PI / n) * 130, y: 200 + Math.sin(i * 2 * Math.PI / n) * 80, r: 43, mass: 49 }));
+
+test('gather: loose buds of a small bouquet close up until each touches at least two neighbours', () => {
+  for (const n of [4, 7, 11]) {
+    const out = relaxHeads(looseRing(n), { bounds: BOUNDS, gather: { x: 200, y: 200 } });
+    out.forEach((_, i) => assert.ok(touching(out, i) >= 2, n + ' buds, bud ' + i + ' touches ' + touching(out, i)));
+    assert.ok(worstVisible(out) >= .5, String(worstVisible(out)));   // close, but still not on top of each other
+  }
+});
+
+test('gather leaves fixed buds and greenery (pull: false) where they are', () => {
+  const heads = [...looseRing(5), { x: 380, y: 200, r: 30, mass: 25, pull: false }, { x: 30, y: 200, r: 43, mass: 49, fixed: true }];
+  const out = relaxHeads(heads, { bounds: BOUNDS, gather: { x: 200, y: 200 } });
+  assert.deepEqual([out[5].x, out[5].y], [380, 200]);
+  assert.deepEqual([out[6].x, out[6].y], [30, 200]);
+});
+
+test('without gather nothing pulls the buds together (drops only push neighbours away)', () => {
+  const out = relaxHeads(looseRing(7), { bounds: BOUNDS });
+  assert.deepEqual(out.map(h => [h.x, h.y]), looseRing(7).map(h => [Math.round(h.x), Math.round(h.y)]));
+});
+
+test('gather with a squash closes the buds into a dome wider than it is tall, as seen from the side', () => {
+  const out = relaxHeads(looseRing(9), { bounds: BOUNDS, gather: { x: 200, y: 200, squash: .62 } });
+  const span = k => Math.max(...out.map(h => h[k])) - Math.min(...out.map(h => h[k]));
+  assert.ok(span('x') > span('y') * 1.2, span('x') + ' x ' + span('y'));
+  assert.ok(worstVisible(out) >= .5);
+});
