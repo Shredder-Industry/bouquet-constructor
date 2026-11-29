@@ -198,3 +198,11 @@ test('gather with a squash closes the buds into a dome wider than it is tall, as
   assert.ok(span('x') > span('y') * 1.2, span('x') + ' x ' + span('y'));
   assert.ok(worstVisible(out) >= .5);
 });
+
+test('radius: buds drawn smaller where they stand (edge, depth) are laid out at that size, so no gap shows between them', () => {
+  const pair = [{ x: 150, y: 200, r: 40, mass: 1 }, { x: 260, y: 200, r: 40, mass: 1 }];
+  const shrink = (i, x) => 40 * (1 - Math.min(1, Math.abs(x - 200) / 150) * .2);   // like the side view's edge shrink
+  const out = relaxHeads(pair, { bounds: BOUNDS, gather: { x: 200, y: 200 }, radius: shrink });
+  const drawn = out.map((h, i) => shrink(i, h.x)), d = Math.hypot(out[0].x - out[1].x, out[0].y - out[1].y);
+  assert.ok(d <= drawn[0] + drawn[1] - .5 * Math.min(...drawn) + 2, 'they touch as drawn: ' + d + ' vs ' + drawn);
+});

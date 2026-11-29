@@ -85,6 +85,18 @@
     return settle(stems.map(s => placed.has(s.id) ? {...s, ...placed.get(s.id)} : s));
   }
 
+  /* how big a bud is actually drawn where it stands in the side view: photo heads shrink towards the edge (photoHead),
+     flowers shrink with depth (deep). Depth is read against the bouquet's height before it settles: close enough. */
+  function drawnRadius(stems, heads) {
+    const ys = stems.map(s => s.y), top = Math.min(...ys), bottom = Math.max(...ys);
+    return (i, x, y) => {
+      const k = KINDS[stems[i].kind];
+      const edge = k.photo ? 1 - Math.min(1, Math.abs(x - BIND.x) / PHOTO_HALF_SPAN) * PHOTO_EDGE_SHRINK : 1;
+      const depth = k.filler || bottom <= top ? 1 : depthStyle((bottom - y) / (bottom - top)).scale;
+      return heads[i].r * edge * depth;
+    };
+  }
+
   /* buds settle so none hides another (js/layout.js relaxHeads). On arranging, the buds close up into a dome with no gaps
      between them and buds the customer placed by hand stay put;
      after a drop or a nudge only the bud just moved stays put, its neighbours make room. Heavier buds move less. */
@@ -98,7 +110,8 @@
     // greenery is drawn in too, so it hugs the flowers instead of floating at the old rim; drawn first, it stays behind them
     const gather = moved < 0 && heads.length
       ? {x: BIND.x, y: heads.reduce((sum, h) => sum + h.y, 0) / heads.length, squash: SQUASH} : null;
-    const out = relaxHeads(heads.map((h, i) => ({...h, fixed: fixed(stems[i], i)})), {bounds, overlap, gather});
+    const out = relaxHeads(heads.map((h, i) => ({...h, fixed: fixed(stems[i], i)})), {bounds, overlap, gather,
+      radius: drawnRadius(stems, heads)});
     return stems.map((s, i) => out[i].x === s.x && out[i].y === s.y ? s : {...s, x: out[i].x, y: out[i].y});
   }
 

@@ -58,9 +58,11 @@ const GATHER_ROUNDS = 200, GATHER_PULL = .08;
  * @param {{bounds: {x0: number, x1: number, y0: number, y1: number}, overlap?: number, gather?: {x: number, y: number, squash?: number}}} opts
  *   gather: draw the free heads (not fixed, pull !== false) together towards this point first;
  *   squash (dome height / width, as in the side view) pulls harder vertically, so they close into a dome, not a column
+ *   radius(i, x, y): the head's drawn radius where it stands now (the side view draws edge and deep buds smaller);
+ *   laid out at its full size such a bud left a visible gap around it. Defaults to the head's r
  * @returns {Array<object>} the same heads, x and y moved (whole units); the input is not changed
  */
-function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP, gather = null }) {
+function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP, gather = null, radius = null }) {
   const pos = heads.map(h => ({ x: h.x, y: h.y }));
   const give = heads.map(h => (h.fixed ? 0 : 1 / Math.max(1e-6, h.mass)));
   const keepIn = p => {
@@ -77,7 +79,9 @@ function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP, gather = null }) {
       for (let j = i + 1; j < heads.length; j++) {
         const share = give[i] + give[j];
         if (!share) continue;
-        const a = pos[i], b = pos[j], min = heads[i].r + heads[j].r - 2 * overlap * Math.min(heads[i].r, heads[j].r);
+        const a = pos[i], b = pos[j];
+        const ri = radius ? radius(i, a.x, a.y) : heads[i].r, rj = radius ? radius(j, b.x, b.y) : heads[j].r;
+        const min = ri + rj - 2 * overlap * Math.min(ri, rj);
         let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
         if (d >= min) continue;
         if (d < 1e-6) { dx = Math.cos(j * RELAX_GOLDEN); dy = Math.sin(j * RELAX_GOLDEN); d = 1; }
