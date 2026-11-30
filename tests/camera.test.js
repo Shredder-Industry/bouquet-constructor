@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { domeDir, domeHead } = require('../js/dome.js');
-const { camProject, camFacing, camScreenToDome, camVisibleShares, CAM_ELEV } = require('../js/camera.js');
+const { camProject, camFacing, camFrontHalf, camScreenToDome, camVisibleShares, CAM_ELEV } = require('../js/camera.js');
 
 const round1 = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, Math.round(v * 10) / 10 + 0]));
 const angleGap = (a, b) => {
@@ -31,6 +31,13 @@ test('camFacing: a stem pointing at the camera faces it, one pointing away does 
   assert.ok(camFacing({ az: 90, tilt: 60 }, 'side') > 0);
   assert.ok(camFacing({ az: 270, tilt: 70 }, 'side') < 0);
   assert.equal(Math.round(camFacing({ az: 0, tilt: 0 }, 'top') * 1000) / 1000, 1);
+});
+
+test('camFrontHalf: the half of the dome nearer the side camera, the very top counting as front', () => {
+  assert.equal(camFrontHalf({ az: 90, tilt: 40 }), true);
+  assert.equal(camFrontHalf({ az: 0, tilt: 0 }), true);
+  assert.equal(camFrontHalf({ az: 299, tilt: 25 }), false, 'a near-upright head at the back faces the raised camera, but is behind');
+  assert.equal(camFrontHalf({ az: 180, tilt: 60 }), true, 'exactly at the side');
 });
 
 test('camScreenToDome inverts the projection on the visible half, both views', () => {

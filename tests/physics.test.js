@@ -55,6 +55,14 @@ test('gather closes the dome: heads end nearer the axis than they started', () =
   assert.ok(spread(out) < spread(start));
 });
 
+test('a head on a shorter stem is not left standing under a taller neighbour (seen from above they do not stack)', () => {
+  // a sunflower 33 units above a tulip and 20 to the side: as balls they barely touch, from above the tulip is gone
+  const tulip = { x: 120, y: 190, z: 0, r: 23, len: Math.hypot(120, 190) };
+  const over = { x: 140, y: 223, z: 0, r: 19, len: Math.hypot(140, 223) };
+  const [a, b] = physSolve([tulip, over], { gather: false });
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= a.r + b.r - .3 * Math.min(a.r, b.r) - .5, `plan gap ${Math.hypot(a.x - b.x, a.z - b.z)}`);
+});
+
 test('physNear lists the body itself and its close neighbours, in order', () => {
   const bs = [{ x: 0, y: 250, z: 0, r: 40 }, { x: 90, y: 250, z: 0, r: 40 }, { x: 400, y: 250, z: 0, r: 40 }];
   assert.deepEqual(physNear(bs, 0), [0, 1]);

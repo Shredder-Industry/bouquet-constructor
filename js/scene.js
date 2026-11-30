@@ -110,14 +110,27 @@
       return {minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys)};
     }
 
-    /* the top view reuses the side layout: undo the dome's squash and lift to get a round plan */
-    const toView = (s, view) => view === 'top'
+    /* the top view reuses the side layout: undo the dome's squash and lift to get a round plan.
+       A stem from the 3D bouquet (js/scene3d.js) carries its own screen place and depth in each view */
+    const toView = (s, view) => s.screen ? s.screen[view] : view === 'top'
       ? {x: s.x, y: clamp(TOP_CY + (s.y + (s.lift || 0) - 205) / SQUASH, 20, TOP_H - 20)}
       : {x: s.x, y: s.y};
     const viewPoint = toView;   // the drawing's own toView reads the view from the state
     const fromView = (x, y, s, view) => view === 'top'
       ? {x, y: 205 + (clamp(y, 30, TOP_H - 30) - TOP_CY) * SQUASH - (s.lift || 0)}
       : {x, y};
+
+    /* a bud moved by hand to a point of the view (finger) or by a step on screen (arrow keys): it stays where it is put.
+       Its neighbours make room when it is put down (settle), not on every move */
+    const moveTo = (s, x, y, view) => {
+      const pos = fromView(x, y, s, view);
+      return {...s, manual: true, x: clamp(Math.round(pos.x), BOUNDS.x0, BOUNDS.x1), y: clamp(Math.round(pos.y), BOUNDS.y0, BOUNDS.y1)};
+    };
+    const drag = (stems, id, x, y, view) => stems.map(s => s.id === id ? moveTo(s, x, y, view) : s);
+    const nudge = (stems, id, dx, dy) => stems.map(s => s.id !== id ? s : {...s, manual: true,
+      x: clamp(s.x + dx, BOUNDS.x0, BOUNDS.x1), y: clamp(s.y + dy, BOUNDS.y0, BOUNDS.y1)});
+    /** @returns {number} how far right of the binding the bud stands (the way it sways) */
+    const lean = s => s.x - BIND.x;
 
 
     /* ---------- drawing ---------- */
@@ -316,7 +329,13 @@
       function sideScene() {
         const w = wraps[state.wrap], rb = ribbons[state.ribbon], e = extents(state.stems);
         const hasWrap = state.wrap !== 'none', load = wrapLoad();
-        const heads = [...state.stems].sort((a, b) => fillerFirst(a, b) || a.y - b.y);
+        // far to near: by depth along the camera for 3D stems, by height on screen for the flat layout
+        const heads = [...state.stems].sort((a, b) => fillerFirst(a, b)
+          || (a.screen && b.screen ? a.screen.side.z - b.screen.side.z : a.y - b.y));
+        const zs = state.stems.filter(s => s.screen).map(s => s.screen.side.z);
+        const zMin = Math.min(...zs), zMax = Math.max(...zs);
+        const depthOf = s => s.screen ? (zMax > zMin ? (zMax - s.screen.side.z) / (zMax - zMin) : 0)
+          : e.maxY > e.minY ? (e.maxY - s.y) / (e.maxY - e.minY) : 0;
         const has = state.stems.length > 0;
         const cx = (e.minX + e.maxX) / 2, cy = (e.minY + e.maxY) / 2, rx = (e.maxX - e.minX) / 2 + 30, ry = (e.maxY - e.minY) / 2 + 26;
         const bind = has ? wrapBinding(e) : BIND;
@@ -324,7 +343,7 @@
           + (hasWrap ? wrapBackSvg(w, e, bind, load) : '')
           + (has ? stemsSvg(e, bind) : '') + (has && !hasWrap ? underHeadsShade(e) : '')
           + (has ? greeneryBed(cx, cy, rx, ry, bind.x, bind.y) : '')
-          + heads.map(s => headSvg(s, e.maxY > e.minY ? (e.maxY - s.y) / (e.maxY - e.minY) : 0)).join('')
+          + heads.map(s => headSvg(s, depthOf(s))).join('')
           + (hasWrap ? `<g pointer-events="none">${wrapFrontSvg(w, e, bind, load)}</g>` : '')
           + `<g pointer-events="none">${bow(rb, hasWrap ? bind.y + BOW_WRAPPED_DY : bind.y, hasWrap ? 0 : bundleHalf(state.stems.length) * 2)}</g>`
           + giftsScene('side', bouquetOutline(e, bind, hasWrap, load)) + emptyNote(210);
@@ -340,7 +359,8 @@
         const TOP_BED_INSET = .78, TOP_BED_SPRIG = .5;   // seen from above the greenery only peeks out from under the heads
         const bed = greeneryBed(200, TOP_CY, reach * TOP_BED_INSET + 10, reach * TOP_BED_INSET + 10, 200, TOP_CY, TOP_BED_SPRIG);
         // outer heads sit lower in the dome, so they are drawn first and the centre ends up on top
-        const heads = [...state.stems].sort((a, b) => fillerFirst(a, b) || dist(b) - dist(a));
+        const heads = [...state.stems].sort((a, b) => fillerFirst(a, b)
+          || (a.screen && b.screen ? a.screen.top.z - b.screen.top.z : dist(b) - dist(a)));
         return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + paper + (state.stems.length ? bed : '') + heads.map(s => headSvg(s, dist(s) / reach)).join('')
           + giftsScene('top') + emptyNote(TOP_CY);
       }
@@ -365,7 +385,7 @@
       });
     }
 
-    return {arrange, settle, drawnRadius, bloomAspect, toView, fromView, extents, headSize, drawHead, drawGift, render, headBoxes,
+    return {arrange, settle, drawnRadius, bloomAspect, toView, fromView, drag, nudge, lean, extents, headSize, drawHead, drawGift, render, headBoxes,
       BIND, BOUNDS, TOP_H, TOP_CY, GIFT_SLOTS, PHOTO_HEAD_SCALE};
   }
 

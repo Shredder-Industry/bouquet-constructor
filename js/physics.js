@@ -64,13 +64,15 @@ function physSolve(bodies, opts = {}) {
       for (let j = i + 1; j < P.length; j++) {
         const a = P[i], b = P[j];
         if (a.filler && b.filler) continue;
+        /* measured across, not in 3D: heads are columns, so one on a shorter stem cannot hide under a taller one
+           (as balls on different stem lengths they stacked, and from above the lower one vanished) */
         const min = physMinGap(a, b);
-        let dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz);
+        let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
         if (d >= min) continue;
-        if (d < 1e-6) { dx = Math.cos(j); dy = 0; dz = Math.sin(j); d = 1; }
+        if (d < 1e-6) { dx = Math.cos(j); dz = Math.sin(j); d = 1; }
         const push = (min - d) / d, [ga, gb] = physShares(a, b);
-        a.x -= dx * push * ga; a.y -= dy * push * ga; a.z -= dz * push * ga;
-        b.x += dx * push * gb; b.y += dy * push * gb; b.z += dz * push * gb;
+        a.x -= dx * push * ga; a.z -= dz * push * ga;
+        b.x += dx * push * gb; b.z += dz * push * gb;
       }
     }
     for (const p of P) if (!p.fixed) physHold(p, p.len);

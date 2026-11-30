@@ -1,0 +1,110 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { LIBRARY } = require('../js/library.js');
+const { SHOP } = require('../js/shop.js');
+const { applyShop } = require('../js/catalog.js');
+const { camVisibleShares, camFrontHalf } = require('../js/camera.js');
+const { createScene3d } = require('../js/scene3d.js');
+
+const catalog = applyShop(LIBRARY, SHOP);
+const scene3d = createScene3d({ ...catalog, library: LIBRARY });
+const kinds = Object.keys(catalog.kinds);
+const stems = n => Array.from({ length: n }, (_, i) => ({ id: i + 1, kind: kinds[i % kinds.length], rot: (i * 7) % 30, manual: false }));
+/* a preset's stems, one per flower in its items */
+const stemsOf = p => Object.entries(p.items).flatMap(([kind, n]) => Array.from({ length: n }, () => kind))
+  .map((kind, i) => ({ id: i + 1, kind, rot: (i * 7) % 30, manual: false }));
+const baseState = { gifts: {}, wrap: 'kraft', ribbon: 'sage', seed: 3, view: 'side' };
+const isFiller = s => Boolean(catalog.kinds[s.kind].filler);
+
+/* the visibility rule (spec, goal 3): from above every flower head at least `top`; from the side, heads on the front half of the dome
+   at least `side`. Greenery does not count, but it does not cover flowers either: it sits under them */
+function assertVisibility(list, { top, side }) {
+  for (const view of ['top', 'side']) {
+    const flowers = list.filter(s => !isFiller(s));
+    // measured in the shape drawn: from the side an open rose or peony is a flat ellipse, a tulip a tall cup (scene.bloomAspect)
+    const heads = flowers.map(s => ({ ...scene3d.toView(s, view), r: scene3d.headSize(s.kind) / 2,
+      aspect: view === 'side' ? scene3d.bloomAspect(s.kind) : 1 }));
+    const shares = camVisibleShares(heads);
+    flowers.forEach((s, i) => {
+      if (view === 'side' && !camFrontHalf(s)) return;
+      const min = view === 'top' ? top : side;
+      assert.ok(shares[i] >= min, `${view}: ${s.kind} #${s.id} seen ${shares[i]}, needs ${min}`);
+    });
+  }
+}
+
+test('createScene3d offers everything app.js uses from createScene', () => {
+  for (const name of ['arrange', 'settle', 'render', 'headBoxes', 'toView', 'extents', 'headSize', 'drag', 'nudge', 'lean', 'fromLegacy'])
+    assert.equal(typeof scene3d[name], 'function', name);
+  for (const name of ['BIND', 'BOUNDS', 'GIFT_SLOTS']) assert.ok(scene3d[name], name);
+});
+
+test('arrange is repeatable and keeps hand-placed stems where they were', () => {
+  const input = [...stems(10), { id: 99, kind: 'rose_red', rot: 0, manual: true, az: 100, tilt: 30 }];
+  const a = scene3d.arrange(input, 5);
+  assert.deepEqual(a, scene3d.arrange(input, 5));
+  assert.deepEqual([a.at(-1).az, a.at(-1).tilt], [100, 30]);
+  assert.ok(a.every(s => Number.isFinite(s.az) && Number.isFinite(s.tilt)));
+  assert.ok(a.every(s => s.screen === undefined && s.x === undefined), 'screen places are not stored in the state');
+});
+
+for (const p of catalog.presets) {
+  test(`preset "${p.name}": the visibility rule holds in both views`, () => {
+    assertVisibility(scene3d.arrange(stemsOf(p), 1), { top: .6, side: .5 });
+  });
+}
+
+test('51 stems: the visibility rule holds with the big-bouquet threshold', () => {
+  assertVisibility(scene3d.arrange(stems(51), 3), { top: .5, side: .5 });
+});
+
+test('arranging 51 stems takes under 100 ms', () => {
+  scene3d.arrange(stems(51), 4);   // warm up the JIT
+  const t = process.hrtime.bigint();
+  scene3d.arrange(stems(51), 3);
+  assert.ok(Number(process.hrtime.bigint() - t) / 1e6 < 100);
+});
+
+test('one drag step with 25 stems settles in under 4 ms', () => {
+  const s = scene3d.arrange(stems(25), 2), p = scene3d.toView(s[0], 'side');
+  scene3d.drag(s, s[0].id, p.x + 4, p.y, 'side');   // warm up
+  const t = process.hrtime.bigint();
+  scene3d.drag(s, s[0].id, p.x + 8, p.y, 'side');
+  assert.ok(Number(process.hrtime.bigint() - t) / 1e6 < 4);
+});
+
+test('drag marks the stem manual and moves it under the finger', () => {
+  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top');
+  const out = scene3d.drag(s, s[0].id, p.x + 20, p.y, 'top'), moved = out.find(x => x.id === s[0].id);
+  assert.equal(moved.manual, true);
+  assert.ok(Math.abs(scene3d.toView(moved, 'top').x - (p.x + 20)) < 1.5);
+});
+
+test('nudge moves the stem a step on screen without settling the others', () => {
+  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top');
+  const out = scene3d.nudge(s, s[0].id, 6, 0, 'top');
+  assert.ok(Math.abs(scene3d.toView(out[0], 'top').x - (p.x + 6)) < 1.5);
+  assert.equal(out[0].manual, true);
+  assert.deepEqual(out.slice(1), s.slice(1));
+});
+
+test('stems without az/tilt (old saves, v1 links) are converted, not drawn at the origin', () => {
+  const out = scene3d.fromLegacy([{ id: 1, kind: 'rose_red', x: 260, y: 200, lift: 0, rot: 0, manual: true },
+    ...stems(4).map(s => ({ ...s, id: s.id + 1, x: 200, y: 200 }))]);
+  assert.ok(out.every(s => Number.isFinite(s.az) && Number.isFinite(s.tilt)));
+  assert.equal(out[0].manual, true);
+  assert.ok(scene3d.toView(out[0], 'side').x > 200, 'a bud right of centre stays on the right');
+});
+
+test('lean says which side of the binding a bud stands on', () => {
+  assert.ok(scene3d.lean({ id: 1, kind: 'rose_red', az: 0, tilt: 40 }) > 0);
+  assert.ok(scene3d.lean({ id: 1, kind: 'rose_red', az: 180, tilt: 40 }) < 0);
+});
+
+test('render draws one head per stem in both views', () => {
+  const s = scene3d.arrange(stems(9), 4);
+  for (const view of ['side', 'top']) {
+    const { markup } = scene3d.render({ ...baseState, view, stems: s }, null);
+    assert.equal((markup.match(/class="head"/g) || []).length, 9, view);
+  }
+});

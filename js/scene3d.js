@@ -1,0 +1,140 @@
+/* The 3D bouquet stage: the same interface as createScene (js/scene.js), with the layout in 3D. Each stem is a direction
+   from the binding (az, tilt in degrees, js/dome.js); heads settle by js/physics.js; js/camera.js projects them for the
+   side and the top view. Drawing stays with createScene: each stem is handed over with its screen place and depth in both
+   views (s.screen), so the two views are always one bouquet. The state keeps only {id, kind, rot, manual, az, tilt}.
+   Classic script in an IIFE (its helpers stay private, see tests/scripts.test.js); module.exports in Node tests. */
+
+(function (root, globals) {
+  const inNode = !globals;
+  const { domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camVisibleShares, CAM_BIND,
+    physSolve, physNear, interleave, spiralRadii, createScene } = globals
+    || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'),
+      createScene: require('./scene.js').createScene };
+  const { rng } = root.ART;   // js/art.js; in Node it is loaded by js/scene.js above
+
+  const DEG = 180 / Math.PI, GOLDEN = Math.PI * (3 - Math.sqrt(5));
+  const START_TILT = 62;       // the outermost flower's lean on the starting spiral, before the dome closes up
+  const FILLER_TILT = 66;      // greenery starts just outside the flowers; physics tucks it under their outer ring
+  /* visibility rule (spec, goal 3): from above every flower head this much, a big bouquet less; from the side only the
+     heads on the front half of the dome (js/camera.js camFrontHalf): the back of a round dome is behind it, as in a real
+     bouquet. Measured in the shape drawn (createScene bloomAspect) */
+  const SEEN_TOP = .6, SEEN_TOP_BIG = .5, SEEN_SIDE = .5, BIG_BOUQUET = 25;
+  const PULLS = [1, .6, .3];   // a dome too tight to show every flower is gathered less hard
+  const LOCAL_ROUNDS = 60;
+  /* old flat layout → direction (js/scene.js: dome centre 200,205, squash .62, plan radius up to about 150) */
+  const LEGACY_CX = 200, LEGACY_CY = 205, LEGACY_SQUASH = .62, LEGACY_REACH = 150;
+
+  const round1 = v => Math.round(v * 10) / 10 + 0;
+  const hasAngles = s => Number.isFinite(s.az) && Number.isFinite(s.tilt);
+
+  function createScene3d(catalog) {
+    const inner = createScene(catalog);
+    const { kinds } = catalog;
+    const headR = s => inner.headSize(s.kind) / 2;
+    const lenOf = s => domeStemLength(kinds[s.kind]);
+
+    /* a stem from the old flat layout gets the direction of its place in plan */
+    function legacyAngles(s) {
+      const px = (Number.isFinite(s.x) ? s.x : LEGACY_CX) - LEGACY_CX;
+      const pz = ((Number.isFinite(s.y) ? s.y : LEGACY_CY) + (s.lift || 0) - LEGACY_CY) / LEGACY_SQUASH;
+      const r = Math.min(1, Math.hypot(px, pz) / LEGACY_REACH);
+      return { az: r ? round1((Math.atan2(pz, px) * DEG + 360) % 360) : 0, tilt: round1(START_TILT * r) };
+    }
+    /* the state's stem: its direction, nothing drawn */
+    function clean(s) {
+      const { x, y, lift, screen, ...rest } = s;
+      return hasAngles(s) ? rest : { ...rest, ...legacyAngles(s) };
+    }
+    const place = (s, view) => camProject(domeHead(s, kinds[s.kind]), view);
+    function withScreen(s) {
+      const c = clean(s), side = place(c, 'side'), top = place(c, 'top');
+      return { ...c, x: Math.round(side.x), y: Math.round(side.y), lift: 0, screen: { side, top } };
+    }
+
+    const bodyOf = (s, fixed) => ({ ...domeHead(s, kinds[s.kind]), r: headR(s), len: lenOf(s), filler: Boolean(kinds[s.kind].filler), fixed });
+    /* solved bodies back to stems; a stem whose direction did not change stays the same object */
+    function fromBodies(list, out) {
+      return list.map((s, i) => {
+        const a = domeAngles(out[i]), az = round1(a.az), tilt = round1(a.tilt);
+        return az === s.az && tilt === s.tilt ? s : { ...s, az, tilt };
+      });
+    }
+
+    function seenEnough(list) {
+      const flowers = list.filter(s => !kinds[s.kind].filler);
+      const top = list.length > BIG_BOUQUET ? SEEN_TOP_BIG : SEEN_TOP;
+      return ['top', 'side'].every(view => {
+        // in the shape drawn: from the side an open rose is a flat ellipse, a tulip a tall cup (createScene bloomAspect)
+        const shares = camVisibleShares(flowers.map(s => ({ ...place(s, view), r: headR(s),
+          aspect: view === 'side' ? inner.bloomAspect(s.kind) : 1 })));
+        return flowers.every((s, i) => (view === 'top' ? shares[i] >= top : !camFrontHalf(s) || shares[i] >= SEEN_SIDE));
+      });
+    }
+
+    /* the whole dome settles (hand-placed buds stay); after a drop only the moved bud's neighbours make room */
+    function settle(stems, movedId = null) {
+      const list = stems.map(clean);
+      const moved = list.findIndex(s => s.id === movedId);
+      if (moved < 0) {
+        let out = list;
+        for (const pull of PULLS) {
+          out = fromBodies(list, physSolve(list.map(s => bodyOf(s, s.manual)), { gather: true, pull }));
+          if (seenEnough(out)) break;
+        }
+        return out;
+      }
+      const bodies = list.map(s => bodyOf(s, false)), near = new Set(physNear(bodies, moved));
+      const solved = physSolve(bodies.map((b, i) => ({ ...b, fixed: i === moved || !near.has(i) })), { gather: false, rounds: LOCAL_ROUNDS });
+      return fromBodies(list, solved);
+    }
+
+    /* flowers on a golden-angle spiral, each kind mixed through the dome (js/layout.js interleave), big heads in the centre;
+       greenery evenly round the rim; then the dome closes up */
+    function arrange(stems, seed) {
+      const r = rng(seed * 9973), offset = r() * Math.PI * 2;
+      const list = stems.map(clean);
+      const free = list.filter(s => !s.manual);
+      const flowers = free.filter(s => !kinds[s.kind].filler), fillers = free.filter(s => kinds[s.kind].filler);
+      const order = interleave(flowers.map(s => s.kind), seed).map(i => flowers[i]);
+      const radii = spiralRadii(order.map(s => inner.headSize(s.kind)));
+      const placed = new Map([
+        ...order.map((s, i) => [s.id, { az: round1(((i * GOLDEN + offset) * DEG) % 360), tilt: round1(START_TILT * radii[i]) }]),
+        ...fillers.map((s, i) => [s.id, { az: round1(((offset + (i + .5) * 2 * Math.PI / fillers.length) * DEG) % 360), tilt: FILLER_TILT }]),
+      ]);
+      return settle(list.map(s => (placed.has(s.id) ? { ...s, ...placed.get(s.id) } : s)));
+    }
+
+    /* a bud under the finger: on the dome shell, hand-placed, its neighbours make room at once */
+    function drag(stems, id, x, y, view) {
+      const s = stems.find(t => t.id === id);
+      if (!s) return stems;
+      const a = camScreenToDome(x, y, view, lenOf(s));
+      const list = stems.map(t => (t.id === id ? { ...clean(t), az: round1(a.az), tilt: round1(a.tilt), manual: true } : t));
+      return settle(list, id);
+    }
+    /* an arrow-key step on screen; neighbours make room when the keys rest (settle) */
+    function nudge(stems, id, dx, dy, view) {
+      const s = stems.find(t => t.id === id);
+      if (!s) return stems;
+      const p = place(clean(s), view), a = camScreenToDome(p.x + dx, p.y + dy, view, lenOf(s));
+      return stems.map(t => (t.id === id ? { ...clean(t), az: round1(a.az), tilt: round1(a.tilt), manual: true } : t));
+    }
+
+    return {
+      ...inner,
+      arrange, settle, drag, nudge,
+      fromLegacy: stems => settle(stems.map(clean)),
+      toView: (s, view) => place(clean(s), view),
+      lean: s => place(clean(s), 'side').x - CAM_BIND.x,
+      render: (state, selected) => inner.render({ ...state, stems: state.stems.map(withScreen) }, selected),
+      headBoxes: (stems, view) => inner.headBoxes(stems.map(withScreen), view),
+      extents: stems => inner.extents(stems.map(withScreen)),
+    };
+  }
+
+  root.createScene3d = createScene3d;
+  if (inNode) module.exports = { createScene3d };
+})(typeof window !== 'undefined' ? window : globalThis,
+  typeof module !== 'undefined' && module.exports ? null
+    : { domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camVisibleShares, CAM_BIND,
+      physSolve, physNear, interleave, spiralRadii, createScene });

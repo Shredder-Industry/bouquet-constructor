@@ -25,9 +25,11 @@ test('domeAngles of a vertical vector gives az 0, and works for vectors that are
   assert.ok(Math.abs(back.az - 90) < 1e-9 && Math.abs(back.tilt - 90) < 1e-9);
 });
 
-test('stem length grows with the square root of the height; greenery is shorter', () => {
+test('every flower is cut to the same dome length whatever its natural height; greenery is shorter', () => {
+  // a 55 cm sunflower left long stood over the 40 cm daisies and hid them: a florist cuts all stems to the dome
   assert.equal(domeStemLength({ cm: { height: 50 } }), 250);
-  assert.equal(Math.round(domeStemLength({ cm: { height: 200 } })), 500);
+  assert.equal(domeStemLength({ cm: { height: 40 } }), 250);
+  assert.equal(domeStemLength({ cm: { height: 55 } }), 250);
   assert.equal(domeStemLength({ cm: { height: 50 }, filler: true }), 200);
   assert.equal(domeStemLength({}), 250);
 });

@@ -4,7 +4,7 @@
 
 const CAM_ELEV = 40;                         // degrees the side camera looks down
 const CAM_BIND = { x: 200, y: 400 };         // the binding on the side-view canvas (BIND in js/scene.js)
-const CAM_TOP = { x: 200, y: 220, scale: .8 };   // the binding seen from above (TOP_CY in js/scene.js) and the plan scale
+const CAM_TOP = { x: 200, y: 220, scale: 1 };   // the binding seen from above (TOP_CY in js/scene.js); plan at full size, heads keep their real size there
 const CAM_RAD = Math.PI / 180;
 const CAM_E = CAM_ELEV * CAM_RAD, CAM_COS = Math.cos(CAM_E), CAM_SIN = Math.sin(CAM_E);
 /* a bloom's visibility is sampled on its centre and three rings; a nearer bloom covers a little less than its full disc */
@@ -29,6 +29,14 @@ function camToward(view) {
 function camFacing(stem, view) {
   const d = camDomeDir(stem.az, stem.tilt), c = camToward(view);
   return d.x * c.x + d.y * c.y + d.z * c.z;
+}
+
+/* the half of the dome nearer the side camera (the head no further back than the binding); the visibility rule from the
+   side applies only there: from a raised camera even a near-upright head at the back "faces" it, yet stands behind the dome */
+const CAM_FRONT_SLACK = 1e-9;
+/** @param {{az: number, tilt: number}} stem @returns {boolean} */
+function camFrontHalf(stem) {
+  return camDomeDir(stem.az, stem.tilt).z >= -CAM_FRONT_SLACK;
 }
 
 /* an angle past the cone keeps its azimuth and stops at the limit */
@@ -78,4 +86,4 @@ function camVisibleShares(heads) {
   });
 }
 
-if (typeof module !== 'undefined') module.exports = { CAM_ELEV, CAM_BIND, CAM_TOP, camProject, camToward, camFacing, camScreenToDome, camVisibleShares };
+if (typeof module !== 'undefined') module.exports = { CAM_ELEV, CAM_BIND, CAM_TOP, camProject, camToward, camFacing, camFrontHalf, camScreenToDome, camVisibleShares };
