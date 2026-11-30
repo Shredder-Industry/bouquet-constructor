@@ -1,0 +1,38 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { domeDir, domeAngles, domeStemLength, domeHead } = require('../js/dome.js');
+
+const round3 = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, Math.round(v * 1000) / 1000 + 0]));
+
+test('a stem standing straight up points along Y', () => {
+  assert.deepEqual(round3(domeDir(0, 0)), { x: 0, y: 1, z: 0 });
+});
+
+test('az 90 at tilt 90 points at the side camera (+Z)', () => {
+  assert.deepEqual(round3(domeDir(90, 90)), { x: 0, y: 0, z: 1 });
+});
+
+test('domeAngles inverts domeDir', () => {
+  for (const [az, tilt] of [[0, 30], [135, 60], [270, 75], [359, 5]]) {
+    const back = domeAngles(domeDir(az, tilt));
+    assert.ok(Math.abs(back.az - az) < 1e-6 && Math.abs(back.tilt - tilt) < 1e-6, `${az},${tilt} → ${back.az},${back.tilt}`);
+  }
+});
+
+test('domeAngles of a vertical vector gives az 0, and works for vectors that are not unit length', () => {
+  assert.deepEqual(domeAngles({ x: 0, y: 7, z: 0 }), { az: 0, tilt: 0 });
+  const back = domeAngles({ x: 0, y: 0, z: 250 });
+  assert.ok(Math.abs(back.az - 90) < 1e-9 && Math.abs(back.tilt - 90) < 1e-9);
+});
+
+test('stem length grows with the square root of the height; greenery is shorter', () => {
+  assert.equal(domeStemLength({ cm: { height: 50 } }), 250);
+  assert.equal(Math.round(domeStemLength({ cm: { height: 200 } })), 500);
+  assert.equal(domeStemLength({ cm: { height: 50 }, filler: true }), 200);
+  assert.equal(domeStemLength({}), 250);
+});
+
+test('domeHead is the direction times the stem length', () => {
+  const p = domeHead({ az: 0, tilt: 90 }, { cm: { height: 50 } });
+  assert.deepEqual(round3(p), { x: 250, y: 0, z: 0 });
+});
