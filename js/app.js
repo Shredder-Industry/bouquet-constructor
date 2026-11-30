@@ -216,15 +216,8 @@
   /* top view from side photos: a flower shows its head, cut round; greenery shows the whole sprig pointing outwards */
   const TOP_HEAD_SCALE = 1.25, TOP_SPRIG_BASE = .75, TOP_SPRIG_SCALE = .6;
   /* flowers with an overhead photo in assets/flowers/top/ (tools/gen_flowers.py --top); the rest fall back to the side photo */
-  /* SPIKE: ?top=vecteezy | gen | side picks the overhead photo source to compare them (vecteezy files are local-only) */
-  const TOP_SOURCES = {
-    gen: {dir: 'assets/flowers/top', kinds: ['rose_red', 'rose_cream']},
-    vecteezy: {dir: 'assets/flowers/top-vecteezy', kinds: ['rose_red', 'rose_powder', 'rose_cream', 'peony_pink', 'peony_white',
-      'hydrangea_blue', 'tulip_yellow', 'chrysanthemum']},
-    side: {dir: '', kinds: []},
-  };
-  const TOP_SRC = TOP_SOURCES[new URLSearchParams(location.search).get('top')] || TOP_SOURCES.gen;
-  const TOP_PHOTOS = new Set(TOP_SRC.kinds);
+  const TOP_PHOTO_DIR = 'assets/flowers/top';
+  const TOP_PHOTOS = new Set(['rose_red', 'rose_cream', 'rose_powder', 'rose_spray', 'rose_white']);
   const TOP_PHOTO_FILL = 1.05, TOP_SPIN = 6;   // rot is ±30°, spun up to ±180° from above
   const TOP_HEAD_ASPECT = .62;   // a side-view head is about this tall for its width; stretched back to round from above
   function photoTopHead(s, k, p) {
@@ -237,7 +230,7 @@
     const head = ph.size * PHOTO_HEAD_SCALE * TOP_HEAD_SCALE;
     if (TOP_PHOTOS.has(s.kind)) {   // a real overhead photo: tight square cutout, the bloom fills it; spun so copies differ
       const d = (head * TOP_PHOTO_FILL).toFixed(1), half = (head * TOP_PHOTO_FILL / 2).toFixed(1);
-      return `<g transform="rotate(${(s.rot * TOP_SPIN).toFixed(1)})"><image href="${TOP_SRC.dir}/${s.kind}.png"`
+      return `<g transform="rotate(${(s.rot * TOP_SPIN).toFixed(1)})"><image href="${TOP_PHOTO_DIR}/${s.kind}.png"`
         + ` x="-${half}" y="-${half}" width="${d}" height="${d}" pointer-events="none"/></g>`;
     }
     const w = head / ph.w, clip = `topHead${s.id}`;
