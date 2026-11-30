@@ -1,8 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { shouldShowSplash, easeOut, swipeTarget, settleTarget, stepProgress, bloomOf, departOf, SPLASH_FLOWERS, SPLASH_BLOOM_END }
+const { shouldShowSplash, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, SPLASH_LEAVE_AT }
   = require('../js/splash.js');
-const { FLOWER_MODELS } = require('../js/splash-flowers.js');
 
 test('splash shows on the first visit only', () => {
   assert.equal(shouldShowSplash({seen: false, hash: '', search: ''}), true);
@@ -30,22 +29,9 @@ test('swipe up raises the target in proportion to the distance and clamps it to 
   assert.equal(swipeTarget(0, 300, 500, 520), 0);
 });
 
-test('scrolling first opens the flowers, then carries the splash away', () => {
-  assert.equal(bloomOf(0), 0);
-  assert.equal(bloomOf(SPLASH_BLOOM_END / 2), .5);
-  assert.equal(bloomOf(SPLASH_BLOOM_END), 1);
-  assert.equal(departOf(SPLASH_BLOOM_END), 0);
-  assert.equal(departOf(1), 1);
-  assert.ok(departOf((1 + SPLASH_BLOOM_END) / 2) > 0);
-});
-
-test('a release while blooming keeps the flowers as open as they are', () => {
-  assert.equal(settleTarget(.2), .2);
-});
-
-test('a release after blooming finishes past the threshold and falls back to fully open below it', () => {
-  assert.equal(settleTarget(.8), 1);
-  assert.equal(settleTarget(SPLASH_BLOOM_END + .05), SPLASH_BLOOM_END);
+test('a release past the threshold leaves, a short one springs back', () => {
+  assert.equal(settleTarget(SPLASH_LEAVE_AT + .05), 1);
+  assert.equal(settleTarget(SPLASH_LEAVE_AT - .05), 0);
 });
 
 test('progress eases towards the target and snaps when close', () => {
@@ -54,10 +40,25 @@ test('progress eases towards the target and snaps when close', () => {
   assert.equal(stepProgress(.9995, 1, .16), 1);
 });
 
-test('every scene flower uses a known model and sits inside the screen grid', () => {
-  for (const [model, x, y, size] of SPLASH_FLOWERS) {
-    assert.ok(FLOWER_MODELS.includes(model), model);
-    assert.ok(x >= 0 && x <= 100 && y >= 0 && y <= 100, model);
-    assert.ok(size > 0, model);
-  }
+test('the name rises letter by letter: one slot per line, delays grow across both lines', () => {
+  const { html, done } = nameMarkup(['Ab', 'C']);
+  assert.equal((html.match(/class="sp-line"/g) || []).length, 2);
+  const delays = [...html.matchAll(/--i:([\d.]+)s/g)].map(m => +m[1]);
+  assert.equal(delays.length, 3);
+  assert.ok(delays[0] < delays[1] && delays[1] < delays[2]);
+  assert.equal(done.toFixed(3), delays[2].toFixed(3));
+});
+
+test('the departure eases in and out and lands exactly on 1', () => {
+  assert.equal(easeInOut(0), 0);
+  assert.equal(easeInOut(.5), .5);
+  assert.equal(easeInOut(1), 1);
+  assert.ok(easeInOut(.1) < .1);                       // starts gently
+  assert.equal(leaveProgress(0, 5000, 1900), 1);
+});
+
+test('a departure starts from where the finger let go and never jumps back', () => {
+  assert.equal(leaveProgress(.4, 0, 1900), .4);
+  assert.ok(leaveProgress(.4, 300, 1900) > .4);
+  assert.ok(leaveProgress(.8, 900, 1900) === 1);         // little way left, shorter trip
 });
