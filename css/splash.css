@@ -1,13 +1,15 @@
 /* Intro splash (js/splash.js): a studio flower photograph on a wine backdrop, the name in a large serif among the flowers.
    Depth in layers, back to front: photo, name, the same flowers cut out, then tagline and button.
-   --sp-e (on body) = how far the splash has left 0..1; --mx / --my (on #splash) = pointer offset from the centre.
+   js/splash.js writes the departure and the pointer drift straight onto #splash, the four .sp-layer and the two .sp-stack
+   (translate / scale / opacity), so a frame restyles seven elements, not every letter of the name.
    Only transform, translate, scale and opacity move, so it stays on the compositor. */
-body{--sp-e:0}
-body.splash-on{overflow:hidden}
-/* the departure in three beats over --sp-e 0..1: the name lifts and melts (0-.45), the layers carry the stems up at
-   different speeds (0-1), then the whole splash rises like a curtain (.4-1) and the constructor fades in under its edge.
-   Opacity only on the constructor, so its fixed order bar keeps its place */
-body.splash-on > :not(#splash){opacity:clamp(0, (var(--sp-e) - .35) / .5, 1)}
+body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
+/* the departure in three beats over its progress 0..1: the name lifts and melts (0-.45), the layers carry the stems up at
+   different speeds (0-1), then the whole splash rises like a curtain (.4-1) and the constructor shows under its edge
+   as the veil (the page colour, over everything but the splash) fades out; its opacity is set from js/splash.js */
+#splash-veil{position:fixed;inset:0;z-index:99;background-color:inherit;pointer-events:none;will-change:opacity}
+/* petals (js/petal-fall.js) drift over everything, the splash and the text included, and never take a click */
+.petal-fall{position:fixed;inset:0;width:100%;height:100%;z-index:102;pointer-events:none}
 
 /* framing shared by the photo layers and the name: --pw = rendered photo width, --vis = height of the original frame per
    unit of width, --bloom = share of that frame from the top of the flowers down to its bottom edge (where the orchids peak).
@@ -19,19 +21,31 @@ body.splash-on > :not(#splash){opacity:clamp(0, (var(--sp-e) - .35) / .5, 1)}
   --name-drop:1.16;          /* name top = flowers line - this many font sizes: a bit less than the fit, so the foot of
                                 "Flowers" slips just behind the first orchid petals */
   --name-size:min(clamp(80px, min(21vw, 29vh), 340px), (var(--top-flowers) - var(--name-room)) / var(--name-fit));
-  --wine:#3A0E14;--cream:#FBF3EC;--sp-ease:cubic-bezier(.22,1,.36,1);--sp-soft:cubic-bezier(.16,1,.3,1);--mx:0;--my:0;
-  position:fixed;inset:0;z-index:100;overflow:hidden;touch-action:none;cursor:grab;contain:strict;overscroll-behavior:none;
+  --wine:#3A0E14;--cream:#FBF3EC;--sp-ease:cubic-bezier(.22,1,.36,1);--sp-soft:cubic-bezier(.16,1,.3,1);
+  /* the curtain runs on --feather below the screen, where .sp-hem dissolves it into the page along a blurred, uneven
+     line, so as it rises there is no edge to see, only the flowers thinning out. The hem sits below the screen line,
+     so at rest the whole screen is solid splash */
+  position:fixed;left:0;right:0;top:0;height:calc(100dvh + var(--feather) - var(--fade));z-index:100;
+  --hem:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='none'><filter id='b' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='24'/></filter><path filter='url(%23b)' fill='white' d='M-100 -100H1100V830C1040 905 975 815 900 862S760 975 680 905S545 810 470 880S330 985 250 912S120 818 50 872S-40 930 -100 880Z'/></svg>");
+  overflow:hidden;touch-action:none;cursor:grab;contain:strict;overscroll-behavior:none;
+  /* the wine stops above the fade band at the very foot, so the band lets the page through instead of ending on a line */
   background:var(--wine);color:var(--cream);
-  translate:0 calc(clamp(0, (var(--sp-e) - .4) / .6, 1) * -100%);box-shadow:0 24px 70px rgba(40,10,16,calc(.35 * var(--sp-e)))}
+  will-change:translate}
 #splash.sp-grabbing{cursor:grabbing}
 
-/* layers: --d = depth (how far it drifts with the pointer), --lift = how far it rises as the splash leaves */
-.sp-layer{position:absolute;inset:0;pointer-events:none;will-change:transform;
-  translate:calc(var(--mx) * var(--d) * -1px) calc(var(--my) * var(--d) * -.6px - var(--sp-e) * var(--lift))}
-.sp-back{--d:10;--lift:46dvh}
-.sp-mid{--d:22;--lift:30dvh}
-.sp-fore{--d:44;--lift:68dvh}
-.sp-front{--d:22;--lift:30dvh}
+/* layers: depth and lift live in SPLASH_LAYERS (js/splash.js) */
+/* the soft hem, in two parts at the foot of the curtain: an uneven, blurred line of the page colour rising over the
+   bottom of the photo (.sp-hem, the last --feather of the splash less the band), then, just below the splash,
+   #splash-fade, a band (--fade) where that colour thins out to nothing top to bottom, so the curtain never ends on an
+   edge. Both have no content: painted once, they simply move with the curtain (a mask over the whole splash would make
+   the browser render it into an extra full-size texture every frame) */
+/* the second mask layer keeps the hem's foot solid: the blur thins the very last rows of the wave image */
+.sp-hem{position:absolute;left:0;right:0;bottom:0;height:calc(var(--feather) - var(--fade));background:var(--bg);
+  pointer-events:none;-webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='none'><filter id='b' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='24 84'/></filter><path filter='url(%23b)' fill='white' d='M1100 1100V405C1040 668 975 353 900 517S760 948 680 703S545 336 470 580S330 948 250 692S120 364 50 552S-40 759 -100 580V1100Z'/></svg>") 0 0/100% 100% no-repeat,linear-gradient(transparent 70%,#000);mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='none'><filter id='b' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='24 84'/></filter><path filter='url(%23b)' fill='white' d='M1100 1100V405C1040 668 975 353 900 517S760 948 680 703S545 336 470 580S330 948 250 692S120 364 50 552S-40 759 -100 580V1100Z'/></svg>") 0 0/100% 100% no-repeat,linear-gradient(transparent 70%,#000)}
+/* it overlaps the foot of the curtain by 2 px, so no seam of wine shows between them at fractional positions */
+#splash-fade{position:fixed;left:0;right:0;top:calc(100dvh + var(--feather) - var(--fade) - 2px);height:calc(var(--fade) + 2px);z-index:100;
+  pointer-events:none;will-change:translate;background:linear-gradient(var(--bg), transparent)}
+.sp-layer{position:absolute;inset:0;pointer-events:none;will-change:translate}
 
 /* back = the backdrop with the flowers painted out (a clean plate), fore = the flowers cut out: the layers can drift apart
    without showing a second copy of any flower. The photo is wider/taller than the screen and runs on below it (stems and leaves, generated as an extension of the shot):
@@ -57,23 +71,28 @@ body.splash-on > :not(#splash){opacity:clamp(0, (var(--sp-e) - .35) / .5, 1)}
 
 /* the name and the block under it; mid and front stacks are laid out identically (the front repeats the name invisibly) */
 .sp-stack{position:absolute;left:0;right:0;top:max(var(--name-room), var(--top-flowers) - var(--name-size) * var(--name-drop));display:grid;justify-items:center;text-align:center;padding:0 16px}
-.sp-mid .sp-stack,.sp-front .sp-stack{scale:calc(1 - var(--sp-e) * .06);opacity:clamp(0, 1 - var(--sp-e) / .45, 1)}
 .sp-ghost{visibility:hidden}
+/* the name and the button shrink and melt as the splash leaves (js/splash.js); on their own layers that is a composite,
+   not a repaint of the huge lettering and its wide soft shadow every frame */
+.sp-mid .sp-stack,.sp-front .sp-stack{will-change:scale,opacity}
 .sp-name{margin:0;font:600 var(--name-size)/.84 var(--f-head);letter-spacing:-.02em;color:var(--cream);
   font-feature-settings:"liga","kern";text-shadow:0 2px 50px rgba(28,6,10,.4)}
 .sp-line{display:block}
 .sp-line + .sp-line{margin-top:-.04em}
-/* each letter floats up out of a soft haze; slow, overlapping, so the word assembles rather than pops */
-.sp-ch{display:inline-block;opacity:0;transform:translateY(.32em) scale(.97);filter:blur(10px)}
+/* each letter floats up and fades in; slow, overlapping, so the word assembles rather than pops */
+.sp-ch{display:inline-block;opacity:0;transform:translateY(.32em) scale(.97)}
 .sp-go .sp-ch{animation:sp-letter var(--sp-rise, 2s) var(--sp-soft) var(--i) forwards}
-@keyframes sp-letter{40%{filter:blur(0)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes sp-letter{to{opacity:1;transform:none}}   /* no haze: blurring the huge letters was the costliest part of the intro */
+/* a landed letter drops its animation (js/splash.js marks it): a finished animation would otherwise hold blur(0) on every
+   letter, a filter the browser keeps rendering for as long as the splash is up */
+.sp-ch.sp-landed{animation:none;opacity:1;transform:none}
 
 .sp-tag{margin:clamp(14px,2.6vh,30px) 0 0;font:italic 500 clamp(18px,2vw,26px)/1.35 var(--f-head);color:color-mix(in oklab,var(--cream) 88%,transparent);
   text-shadow:0 1px 18px rgba(28,6,10,.85);opacity:0}
 .sp-go .sp-tag{animation:sp-rise-in 1.4s var(--sp-soft) var(--sp-written, 2s) forwards}
 .sp-cta{pointer-events:auto;display:inline-block;margin-top:clamp(18px,3vh,32px);border:1px solid rgba(251,243,236,.32);border-radius:999px;padding:14px 32px;
-  font:500 17px/1 var(--f-head);letter-spacing:.06em;color:var(--cream);background:rgba(110,26,38,.5);
-  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);cursor:pointer;opacity:0;transition:background .3s,border-color .3s}
+  font:500 17px/1 var(--f-head);letter-spacing:.06em;color:var(--cream);background:rgba(110,26,38,.72);
+  cursor:pointer;opacity:0;transition:background .3s,border-color .3s}
 .sp-go .sp-cta{animation:sp-rise-in 1.4s var(--sp-soft) calc(var(--sp-written, 2s) + .25s) forwards}
 .sp-cta:hover{background:rgba(140,36,50,.62);border-color:rgba(251,243,236,.55)}
 .sp-cta:focus-visible,.sp-skip:focus-visible{outline:2px solid var(--cream);outline-offset:3px}
@@ -83,7 +102,7 @@ body.splash-on > :not(#splash){opacity:clamp(0, (var(--sp-e) - .35) / .5, 1)}
   font:500 13px/1 var(--f-head);letter-spacing:.55em;text-indent:.55em;text-transform:uppercase;color:var(--cream);opacity:0}
 .sp-go .sp-logo{animation:sp-rise-in 1.6s var(--sp-soft) .3s forwards}
 
-.sp-hint{position:absolute;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));translate:-50% 0;display:grid;justify-items:center;gap:10px;
+.sp-hint{position:absolute;left:50%;bottom:calc(var(--feather) - var(--fade) + 22px + env(safe-area-inset-bottom));translate:-50% 0;display:grid;justify-items:center;gap:10px;
   font:500 11px/1 var(--f-ui);letter-spacing:.3em;text-transform:uppercase;color:rgba(251,243,236,.8);pointer-events:none;
   text-shadow:0 1px 10px rgba(28,6,10,.9);opacity:0}
 .sp-go .sp-hint{animation:sp-hint-in 1.2s var(--sp-ease) calc(var(--sp-written, 2s) + .9s) forwards}
