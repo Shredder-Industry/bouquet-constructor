@@ -111,15 +111,18 @@ body.returning .intro{display:none}
 /* banners: even number, limit, gifts */
 .banners{display:flex;flex-direction:column;gap:6px}
 .banners:empty{display:none}
-.banner{display:flex;align-items:center;gap:var(--s-2);padding:8px 10px 8px 12px;border-radius:var(--r-sm);font-size:13px;font-weight:600;line-height:18px}
+/* every banner is as tall as two lines of text (a phone wraps the even-number warning beside its button): when an added
+   flower swaps one banner for another, the list below must not jump up and down */
+.banner{display:flex;align-items:center;gap:var(--s-2);min-height:52px;box-sizing:border-box;padding:8px 10px 8px 12px;border-radius:var(--r-sm);font-size:13px;font-weight:600;line-height:18px}
 .banner .ic{width:18px;height:18px}
 .banner.warn{background:var(--warn-bg);color:var(--warn)}
 .banner.err{background:var(--err-bg);color:var(--err)}
 .banner.ok{background:var(--ok-bg);color:var(--ok)}
 .banner.info{background:var(--surface2);color:var(--text2)}
 .banner button{margin-left:auto;min-height:32px;padding:0 10px;border-radius:var(--r-pill);border:1px solid currentColor;background:transparent;color:inherit;font-weight:700;font-size:13px;white-space:nowrap}
-.banner.ok.m-hide{display:none}
-.compact .banner.ok,.mini .banners{display:none}
+/* the odd-number banner stays on screen everywhere (also on phones and while scrolling): hiding it while the even-number
+   warning shows made every added flower move the whole list by a banner's height */
+.mini .banners{display:none}
 
 /* ---------- tabs ---------- */
 .panel{display:flex;flex-direction:column;min-width:0}
@@ -271,7 +274,6 @@ body.ordering .shop,body.ordering .builder{display:none}
   .compact .pill{display:inline-flex}
   .expand{display:none}
   .sel-bar{left:auto;right:16px;bottom:16px;width:360px}
-  .banner.ok.m-hide,.compact .banner.ok{display:flex}
   .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);min-height:calc(100vh - 160px);position:relative}
   .tabs{top:0;border-radius:var(--r-xl) var(--r-xl) 0 0;background:var(--surface);padding:0 var(--s-4)}
   .tabpanel{padding:var(--s-4) var(--s-5) var(--s-6);flex:1}
