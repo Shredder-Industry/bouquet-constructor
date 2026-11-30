@@ -92,5 +92,56 @@
     lastCounts.clear(); now.forEach((v, k) => lastCounts.set(k, v)); primed = true;
   }
 
-  window.stageMotion = {before, after, rollIfChanged, bumpSteppers};
+  /* the stage frame glides to a new viewBox; a newer call takes over from the running one */
+  const FRAME_MS = 450;
+  const easeOut = t => 1 - (1 - t) ** 3;   // close to EASE, which the CSS animations use
+  let frameTween = 0;
+  function tweenViewBox(svg, to, ms = FRAME_MS) {
+    if (reduced()) { setViewBox(svg, to); return; }
+    cancelAnimationFrame(frameTween);
+    const from = parseViewBox(svg.getAttribute('viewBox')), start = performance.now();
+    const step = now => {
+      const k = easeOut(Math.min(1, (now - start) / ms));
+      const at = key => +(from[key] + (to[key] - from[key]) * k).toFixed(2);
+      svg.setAttribute('viewBox', frameToViewBox({x: at('x'), y: at('y'), w: at('w'), h: at('h')}));
+      if (k < 1) frameTween = requestAnimationFrame(step);
+    };
+    frameTween = requestAnimationFrame(step);
+  }
+
+  /* jump straight to a frame (view switch, first paint): a glide still running would drag it back */
+  function setViewBox(svg, to) {
+    cancelAnimationFrame(frameTween);
+    frameTween = 0;
+    svg.setAttribute('viewBox', frameToViewBox(to));
+  }
+
+  /* a dropped bud rocks on its stem and settles; heavier buds swing less and longer (js/weight.js).
+     Only the inner .sway group moves: .head keeps its plain translate, so dragging and the stage frame do not notice */
+  function sway(svg, id, cm, dir) {
+    if (reduced()) return;
+    const el = svg.querySelector(`.head[data-id="${id}"] .sway`);
+    if (!el) return;
+    const {deg, ms} = swayMotion(cm), d = deg * (dir < 0 ? -1 : 1);
+    el.getAnimations().forEach(a => a.cancel());
+    // pivot on the bud's own centre (the .head origin), not the middle of the photo with its transparent margins
+    el.style.transformBox = 'view-box';
+    el.style.transformOrigin = '0 0';
+    el.animate([0, d, -.45 * d, .18 * d, 0].map(a => ({transform: `rotate(${a}deg)`})), {duration: ms, easing: 'ease-out'});
+  }
+
+  /* the ribbon tails hang from the knot and swing a little after the bouquet moves; pivot at the knot (0, 0) */
+  const TAIL_SWING_DEG = 4, TAIL_SWING_MS = 900;
+  function swayTails(svg, dir) {
+    if (reduced()) return;
+    const el = svg.querySelector('.bow-tails');
+    if (!el) return;
+    const d = TAIL_SWING_DEG * (dir < 0 ? 1 : -1);   // tails lag behind: they swing away from where the weight went
+    el.getAnimations().forEach(a => a.cancel());
+    el.style.transformBox = 'view-box';
+    el.style.transformOrigin = '0 0';
+    el.animate([0, d, -.5 * d, .2 * d, 0].map(a => ({transform: `rotate(${a}deg)`})), {duration: TAIL_SWING_MS, easing: 'ease-out'});
+  }
+
+  window.stageMotion = {before, after, rollIfChanged, bumpSteppers, tweenViewBox, setViewBox, sway, swayTails};
 })();

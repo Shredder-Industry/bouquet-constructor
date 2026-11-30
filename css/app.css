@@ -97,6 +97,7 @@ body.returning .intro{display:none}
 .stage-tools{position:absolute;right:10px;top:10px;display:flex;gap:6px}
 .pill{position:absolute;left:12px;bottom:10px;height:28px;padding:0 10px;border-radius:var(--r-pill);background:var(--surface);box-shadow:var(--sh-sm);
   font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.size-pill{left:auto;right:12px;font-weight:500}
 .sel-bar{position:absolute;left:10px;right:10px;bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);
   padding:6px 6px 6px 14px;border-radius:var(--r-pill);background:var(--surface);box-shadow:var(--sh-md);font-size:13px;line-height:16px}
 .sel-bar span{display:flex;flex-direction:column;min-width:0}
@@ -266,6 +267,7 @@ body.ordering .shop,body.ordering .builder{display:none}
   .stage .seg{left:16px;top:16px}
   .stage-tools{right:16px;top:16px}
   .pill{left:16px;bottom:16px}
+  .size-pill{left:auto;right:16px}
   .compact .pill{display:inline-flex}
   .expand{display:none}
   .sel-bar{left:auto;right:16px;bottom:16px;width:360px}

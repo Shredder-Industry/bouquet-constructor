@@ -1,0 +1,48 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { fitFrame, sameFrame, frameToViewBox, parseViewBox, unionBox } = require('../js/frame.js');
+
+const SIDE = { w: 400, h: 510 };
+
+test('a small bouquet is zoomed in no more than x1.6', () => {
+  assert.deepEqual(fitFrame({ x: 150, y: 150, width: 100, height: 100 }, SIDE), { x: 75, y: 51, w: 250, h: 319 });
+});
+
+test('a tall bouquet fills 80% of the height, centred, bottom margin larger', () => {
+  const f = fitFrame({ x: 100, y: 60, width: 200, height: 400 }, SIDE);
+  assert.equal(f.h, 500);
+  assert.equal(f.x + f.w / 2, 200);
+  assert.ok((f.y + f.h) - 460 > 60 - f.y);
+});
+
+test('a huge bouquet gets a frame larger than the base, nothing cut', () => {
+  const f = fitFrame({ x: -20, y: 0, width: 440, height: 600 }, SIDE);
+  assert.ok(f.x <= -20 && f.x + f.w >= 420 && f.y <= 0 && f.y + f.h >= 600);
+});
+
+test('a wide bouquet is fitted by width with side padding', () => {
+  const f = fitFrame({ x: 0, y: 200, width: 400, height: 100 }, SIDE);
+  assert.ok(f.w >= 400 / .88 - 1);
+});
+
+test('empty bbox gives the base frame', () => {
+  assert.deepEqual(fitFrame({ x: 0, y: 0, width: 0, height: 0 }, SIDE), { x: 0, y: 0, w: 400, h: 510 });
+});
+
+test('sameFrame ignores jitter under 4 units', () => {
+  assert.ok(sameFrame({ x: 0, y: 0, w: 300, h: 382 }, { x: 3, y: -2, w: 303, h: 385 }));
+  assert.ok(!sameFrame({ x: 0, y: 0, w: 300, h: 382 }, { x: 0, y: 0, w: 310, h: 395 }));
+});
+
+test('viewBox strings round-trip', () => {
+  assert.deepEqual(parseViewBox(frameToViewBox({ x: -5, y: 12, w: 250, h: 319 })), { x: -5, y: 12, w: 250, h: 319 });
+});
+
+test('unionBox covers every box and skips empty ones', () => {
+  assert.deepEqual(unionBox([{ x: 10, y: 20, width: 30, height: 40 }, { x: -5, y: 50, width: 10, height: 30 }, { x: 0, y: 0, width: 0, height: 0 }]),
+    { x: -5, y: 20, width: 45, height: 60 });
+});
+
+test('unionBox of nothing is an empty box', () => {
+  assert.deepEqual(unionBox([]), { x: 0, y: 0, width: 0, height: 0 });
+});

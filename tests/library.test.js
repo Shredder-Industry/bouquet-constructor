@@ -24,3 +24,9 @@ test('each photo file exists when assets are present', t => {
   if (!fs.existsSync(path.join(root, 'assets/flowers'))) return t.skip('assets/flowers not checked out');
   for (const [key, { photo }] of withPhoto) assert.ok(fs.existsSync(path.join(root, photo.src)), `${key}: ${photo.src} missing`);
 });
+
+test('every flower has typical sizes in cm', () => {
+  for (const [key, f] of Object.entries(LIBRARY.flowers)) {
+    assert.ok(f.cm && f.cm.head > 0 && f.cm.height >= 30 && f.cm.height <= 80, key);
+  }
+});
