@@ -219,7 +219,7 @@
   const preview = kind => KINDS[kind].photo
     ? `<img src="${KINDS[kind].photo.src}" alt="" loading="lazy" width="96" height="96">`
     : `<svg viewBox="-34 -46 68 92" aria-hidden="true"><path d="M0 ${ATTACH[KINDS[kind].type] || 0}V46" stroke="#5C8A4C" stroke-width="2.3"/>${drawHead(kind)}</svg>`;
-  const giftPreview = key => `<svg viewBox="-36 -86 72 90" aria-hidden="true">${drawGift(key)}</svg>`;
+  const giftPreview = key => `<svg viewBox="-36 -86 72 90" aria-hidden="true">${drawGift(key, 'list')}</svg>`;
 
   /* one catalog row: "Добавить" until picked, then a stepper */
   function rowItem({attr, key, name, price, n, art, canAdd}) {
@@ -361,7 +361,8 @@
     if (all >= MAX_STEMS) out.push(banner('err', `Максимум — ${MAX_STEMS} стебель. Чтобы добавить другой цветок, уберите один`));
     else if (n && n % 2 === 0) out.push(banner('warn', 'Чётное число дарят на траурных церемониях',
       `<button type="button" data-plus="${leadKind()}">+1 цветок</button>`));
-    else if (n) out.push(banner('ok m-hide', `${n} — нечётное число, подходит для подарка. Максимум — ${MAX_STEMS} стебель`));
+    // one line on a phone too, so it is as tall as the even-number warning it alternates with
+    else if (n) out.push(banner('ok', `${n} — нечётное число, подходит для подарка<span class="d-only">. Максимум — ${MAX_STEMS} стебель</span>`));
     else if (!all) out.push(banner('info', 'Для подарка выбирайте нечётное число стеблей'));
     const giftKinds = Object.keys(state.gifts).length, slots = GIFT_SLOTS.side.length;
     if (giftKinds > slots) out.push(banner('info', `На макете ${slots} подарка из ${giftKinds}, в заказе все`));

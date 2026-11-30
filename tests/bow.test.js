@@ -25,6 +25,25 @@ test('tails hang below the knot and end in a dovetail cut', () => {
   }
 });
 
+test('on bare stems the ribbon wraps the bundle as wide as it is; over a wrap there is no band', () => {
+  const svg = bowSvg(sage, 30);
+  assert.equal(svg.match(/class="bow-band"/g).length, 1);
+  assert.match(svg, /M-15 /, 'the band starts at the bundle edge');
+  assert.doesNotMatch(bowSvg(sage), /class="bow-band"/);
+  assert.doesNotMatch(bowSvg(sage, 30), /NaN|undefined/);
+});
+
+test('a tail twists once: below the twist it shows the ribbon back, darker', () => {
+  const svg = bowSvg(sage);
+  assert.equal(svg.match(/url\(#bowTailBack/g).length, 2);
+  assert.match(svg, new RegExp(`id="bowTailBack"[^>]*><stop offset="0" stop-color="${shade(sage.color, -.18)}"`));
+});
+
+test('loops are pinched at the knot: each has creases running into it', () => {
+  const loops = bowSvg(sage).match(/<g class="bow-loop"[\s\S]*?<\/g>/g);
+  loops.forEach(l => assert.ok((l.match(/class="bow-crease"/g) || []).length >= 2));
+});
+
 test('satin has a sheen, matte jute does not', () => {
   assert.match(bowSvg(sage), /class="bow-sheen"/);
   assert.doesNotMatch(bowSvg(jute), /class="bow-sheen"/);

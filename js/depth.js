@@ -3,7 +3,7 @@
 
 const DEPTH_SHRINK = .08;   // the deepest bud is this much smaller...
 const DEPTH_DIM = .1;       // ...and this much darker; small enough that a powder rose stays powder
-const STEM_BIND_SPREAD = .05, STEM_TAIL_SPREAD = .35;   // how far apart stems meet at the binding and leave it below
+const STEM_BIND_SPREAD = .05, STEM_TAIL_SPREAD = .2;   // how far apart stems meet at the binding and leave it below
 
 const round3 = v => Math.round(v * 1000) / 1000;
 
@@ -17,17 +17,18 @@ function depthStyle(t) {
 }
 
 /**
- * A stem runs straight from its head to the binding, then carries on past it to the other side.
+ * A stem runs straight from its head to the binding, then carries on past it to the other side, as in a spiral bouquet.
  * @param {{x: number, y: number}} head where the stem leaves the head
  * @param {{x: number, y: number}} bind the binding point
+ * @param {number} [spread] share of the head's offset kept at the binding: the bundle's thickness there
  * @returns {{ctrl: {x: number, y: number}, bindX: number, endX: number}} quadratic control point, x at the binding, x of the cut end
  */
-function stemCurve(head, bind) {
-  const dx = head.x - bind.x, bindX = bind.x + dx * STEM_BIND_SPREAD;
+function stemCurve(head, bind, spread = STEM_BIND_SPREAD) {
+  const dx = head.x - bind.x, bindX = bind.x + dx * spread;
   return {
     ctrl: { x: (head.x + bindX) / 2, y: (head.y + bind.y) / 2 },
     bindX,
-    endX: bind.x - dx * STEM_TAIL_SPREAD,
+    endX: bindX - dx * STEM_TAIL_SPREAD,
   };
 }
 

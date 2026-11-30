@@ -28,8 +28,9 @@ test('arrange is repeatable for the same seed', () => {
 });
 
 /* relaxHeads measures each bud at the size it is drawn where it stands (scene.drawnRadius), with depth read against the
-   bouquet's height before it settled; measured here against the settled height, and rounded to whole units, two buds may
-   come out a few per cent closer than the rule */
+   bouquet's height before it settled; flat blooms are ellipses (scene.bloomAspect: y stretched by 1 / the pair's average
+   aspect) and a lifted bud is measured with its lift taken off. Measured here against the settled height, and rounded to
+   whole units, two buds may come out a few per cent closer than the rule */
 const SETTLE_SLACK = .95;
 test('settle leaves no two flower heads overlapping after arranging 51 stems', () => {
   const out = scene.arrange(stems(51), 3);
@@ -39,7 +40,8 @@ test('settle leaves no two flower heads overlapping after arranging 51 stems', (
     for (let j = i + 1; j < out.length; j++) {
       if (isFiller(out[i]) || isFiller(out[j])) continue;
       const ri = radius(i, out[i].x, out[i].y), rj = radius(j, out[j].x, out[j].y);
-      const d = Math.hypot(out[i].x - out[j].x, out[i].y - out[j].y);
+      const k = (scene.bloomAspect(out[i].kind) + scene.bloomAspect(out[j].kind)) / 2;
+      const d = Math.hypot(out[i].x - out[j].x, (out[j].y + (out[j].lift || 0) - out[i].y - (out[i].lift || 0)) / k);
       assert.ok(d >= (ri + rj - 2 * overlap * Math.min(ri, rj)) * SETTLE_SLACK, `stems ${out[i].id} and ${out[j].id}: ${d.toFixed(1)}`);
     }
   }
@@ -140,4 +142,25 @@ test('head boxes are centred on each head and bigger from above', () => {
 test('deeper buds are drawn smaller and darker, greenery is not', () => {
   const out = scene.render(baseState(15), null).markup;
   assert.match(out, /style="filter:brightness\(0\.9\d*\)"/);
+});
+
+test('open roses and peonies settle as flat ellipses, tulips as tall cups, greenery as round', () => {
+  assert.equal(scene.bloomAspect('rose_red'), .62);
+  assert.equal(scene.bloomAspect('peony_pink'), .62);
+  assert.equal(scene.bloomAspect('tulip_yellow'), 1.2);
+  assert.equal(scene.bloomAspect('eucalyptus'), 1);
+});
+
+test('a bare bouquet shows its stems shaded under the heads; a wrap hides them', () => {
+  assert.match(scene.render({ ...baseState(5), wrap: 'none' }, null).markup, /filter="url\(#stemShade\)"/);
+  assert.doesNotMatch(scene.render(baseState(5), null).markup, /filter="url\(#stemShade\)"/);
+});
+
+test('side-view gifts stand beside the bouquet sized to it; from above they take the corner slots', () => {
+  const state = { ...baseState(11), gifts: { bear_small: 1 } };
+  const side = scene.render(state, null).markup, top = scene.render({ ...state, view: 'top' }, null).markup;
+  const slot = scene.GIFT_SLOTS.side[0], corner = scene.GIFT_SLOTS.top[0];
+  assert.match(side, /id="stage-side-bear_small-/, 'ids scoped to the side stage');
+  assert.doesNotMatch(side, new RegExp(`translate\\(${slot.x} ${slot.y}\\)`), 'not the fixed slot');
+  assert.match(top, new RegExp(`<g transform="translate\\(${corner.x} ${corner.y}\\)"><g transform="scale\\(`));
 });
