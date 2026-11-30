@@ -46,11 +46,12 @@ function camWithinCone(a) {
 
 /**
  * The stem direction that puts a head of a stem `len` long under a point of the screen.
- * Side: the camera ray through the point meets the dome shell on its near side; a ray that misses takes the shell's
- * nearest point. Top: the point is the head's place in plan.
+ * Side: the camera ray through the point meets the dome shell on its near side, or on its far side when `far` (a bud
+ * that stands at the back stays at the back: the near side would pull it through the dome); a ray that misses takes the
+ * shell's nearest point. Top: the point is the head's place in plan.
  * @returns {{az: number, tilt: number}} degrees, tilt at most DOME_TILT_MAX
  */
-function camScreenToDome(x, y, view, len) {
+function camScreenToDome(x, y, view, len, far = false) {
   if (view === 'top') {
     let px = (x - CAM_TOP.x) / CAM_TOP.scale, pz = (y - CAM_TOP.y) / CAM_TOP.scale;
     const flat = Math.hypot(px, pz), reach = len * Math.sin(camTiltMax * CAM_RAD);
@@ -62,7 +63,7 @@ function camScreenToDome(x, y, view, len) {
   let across = x - CAM_BIND.x, up = CAM_BIND.y - y;
   const flat = Math.hypot(across, up);
   if (flat > len) { across *= len / flat; up *= len / flat; }
-  const depth = Math.sqrt(Math.max(0, len * len - across * across - up * up));
+  const depth = Math.sqrt(Math.max(0, len * len - across * across - up * up)) * (far ? -1 : 1);
   const p = { x: across, y: up * CAM_COS + depth * CAM_SIN, z: -up * CAM_SIN + depth * CAM_COS };
   return camWithinCone(camDomeAngles(p));
 }

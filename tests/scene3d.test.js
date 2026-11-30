@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { LIBRARY } = require('../js/library.js');
 const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
-const { camVisibleShares, camFrontHalf } = require('../js/camera.js');
+const { camVisibleShares, camFrontHalf, camFacing } = require('../js/camera.js');
 const { createScene3d } = require('../js/scene3d.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
@@ -86,6 +86,20 @@ test('nudge moves the stem a step on screen without settling the others', () => 
   assert.ok(Math.abs(scene3d.toView(out[0], 'top').x - (p.x + 6)) < 1.5);
   assert.equal(out[0].manual, true);
   assert.deepEqual(out.slice(1), s.slice(1));
+});
+
+test('a bud on the far side of the dome stays there when nudged or dragged in the side view', () => {
+  const s = scene3d.arrange(stems(51), 3), back = s.filter(t => camFacing(t, 'side') < -.1);
+  assert.ok(back.length > 0, 'the 51-stem dome has buds on its far side');
+  const gap = (a, b) => Math.hypot(a.az - b.az, a.tilt - b.tilt);
+  for (const t of back) {
+    const still = scene3d.nudge(s, t.id, 0, 0, 'side').find(x => x.id === t.id);
+    assert.ok(gap(still, t) < 1, `${t.kind} #${t.id} moved by a zero nudge: ${t.az},${t.tilt} → ${still.az},${still.tilt}`);
+    const step = scene3d.nudge(s, t.id, 1, 0, 'side').find(x => x.id === t.id);
+    assert.ok(camFacing(step, 'side') < 0, `${t.kind} #${t.id} jumped to the front`);
+    const p = scene3d.toView(t, 'side'), dragged = scene3d.drag(s, t.id, p.x + 1, p.y, 'side').find(x => x.id === t.id);
+    assert.ok(camFacing(dragged, 'side') < 0, `${t.kind} #${t.id} dragged through to the front`);
+  }
 });
 
 test('stems without az/tilt (old saves, v1 links) are converted, not drawn at the origin', () => {

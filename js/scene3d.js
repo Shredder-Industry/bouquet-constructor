@@ -6,7 +6,7 @@
 
 (function (root, globals) {
   const inNode = !globals;
-  const { domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camVisibleShares, CAM_BIND,
+  const { domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
     physSolve, physNear, interleave, spiralRadii, createScene } = globals
     || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'),
       createScene: require('./scene.js').createScene };
@@ -104,11 +104,16 @@
       return settle(list.map(s => (placed.has(s.id) ? { ...s, ...placed.get(s.id) } : s)));
     }
 
+    /* the side of the dome a bud stands on, seen from the side: one at the back is moved over the back, not pulled
+       through the dome to the front (camScreenToDome's near side) */
+    const atBack = (s, view) => view === 'side' && camFacing(s, 'side') < 0;
+    const underPoint = (s, x, y, view) => camScreenToDome(x, y, view, lenOf(s), atBack(s, view));
+
     /* a bud under the finger: on the dome shell, hand-placed, its neighbours make room at once */
     function drag(stems, id, x, y, view) {
       const s = stems.find(t => t.id === id);
       if (!s) return stems;
-      const a = camScreenToDome(x, y, view, lenOf(s));
+      const a = underPoint(clean(s), x, y, view);
       const list = stems.map(t => (t.id === id ? { ...clean(t), az: round1(a.az), tilt: round1(a.tilt), manual: true } : t));
       return settle(list, id);
     }
@@ -116,7 +121,7 @@
     function nudge(stems, id, dx, dy, view) {
       const s = stems.find(t => t.id === id);
       if (!s) return stems;
-      const p = place(clean(s), view), a = camScreenToDome(p.x + dx, p.y + dy, view, lenOf(s));
+      const c = clean(s), p = place(c, view), a = underPoint(c, p.x + dx, p.y + dy, view);
       return stems.map(t => (t.id === id ? { ...clean(t), az: round1(a.az), tilt: round1(a.tilt), manual: true } : t));
     }
 
@@ -137,5 +142,5 @@
   if (inNode) module.exports = { createScene3d };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null
-    : { domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camVisibleShares, CAM_BIND,
+    : { domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
       physSolve, physNear, interleave, spiralRadii, createScene });
