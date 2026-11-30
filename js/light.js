@@ -50,10 +50,26 @@ function litFilter(cm, top) {
     + '<feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
 }
 
-/** @returns {string} filter defs for every weight group in both views and the ground shadow blur */
+/** @returns {string} filter defs for every weight group in both views (the bow still uses them), the ground shadow
+ *  blur and the soft gradient bud shadows are filled with */
 function lightDefs() {
   return [false, true].map(top => LIGHT_BUCKETS.map(cm => litFilter(cm, top)).join('')).join('')
-    + `<filter id="groundBlur" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="${GROUND.blur}"/></filter>`;
+    + `<filter id="groundBlur" x="-50%" y="-300%" width="200%" height="700%"><feGaussianBlur stdDeviation="${GROUND.blur}"/></filter>`
+    + `<radialGradient id="budShadow"><stop offset="0" stop-color="${SHADOW_COLOR}"/><stop offset=".5" stop-color="${SHADOW_COLOR}" stop-opacity=".7"/>`
+    + `<stop offset="1" stop-color="${SHADOW_COLOR}" stop-opacity="0"/></radialGradient>`;
+}
+
+/* a bud's shadow as a soft ellipse: as wide as the bud plus the blur it was cast with, flatter seen from the side.
+   A blur filter on every bud cast a shadow of its exact outline, but was re-rendered on every frame the stage moved */
+const BUD_SHADOW_SPREAD = .9, BUD_SHADOW_FLAT = .72;
+/**
+ * @param {number} cm head diameter @param {number} r the bud's drawn half-width @param {boolean} [top] seen from above
+ * @returns {string} SVG ellipse, drawn under the bud
+ */
+function budShadow(cm, r, top = false) {
+  const s = headShadow(cm, top), rx = r + s.blur * BUD_SHADOW_SPREAD, ry = (top ? r : r * BUD_SHADOW_FLAT) + s.blur * BUD_SHADOW_SPREAD;
+  return `<ellipse class="bud-shadow" cx="${s.dx}" cy="${s.dy}" rx="${round2(rx)}" ry="${round2(ry)}" fill="url(#budShadow)"`
+    + ` opacity="${s.opacity}" pointer-events="none"/>`;
 }
 
 /** soft shadow on the table under the bouquet, as wide as what stands on it (rx); class "ground" keeps it out of the stage frame */
@@ -63,17 +79,16 @@ function groundShadow(cx, cy, rx = GROUND.rx) {
 }
 
 /**
- * A bud's layers, outside in: light → sway (js/motion.js rocks it) → lean under its weight → the bud's own art.
- * SVG filters work in the filtered element's own coordinates: on anything rotated, the light and the shadow
- * would turn with the bud. So the light goes on the outermost, never-rotated group.
+ * A bud's layers, outside in: its shadow → sway (js/motion.js rocks it) → lean under its weight → the bud's own art.
+ * The shadow sits outside the leaning and swaying groups, so it never turns or rocks with the bud.
  * @param {string} art the bud as drawn, with its own spin and scale
- * @param {string|null} filterId light filter, null for no light
+ * @param {string|null} shadow the bud's shadow (budShadow), null for none
  * @param {number} tilt lean in degrees, 0 for upright
  */
-function litBud(art, filterId, tilt) {
+function litBud(art, shadow, tilt) {
   const leaning = tilt ? `<g transform="rotate(${tilt})">${art}</g>` : art;
   const body = `<g class="sway">${leaning}</g>`;
-  return filterId ? `<g filter="url(#${filterId})">${body}</g>` : body;
+  return shadow ? `<g>${shadow}${body}</g>` : body;
 }
 
-if (typeof module !== 'undefined') module.exports = { LIGHT_BUCKETS, lightBucket, lightFilterId, headShadow, lightDefs, groundShadow, litBud };
+if (typeof module !== 'undefined') module.exports = { LIGHT_BUCKETS, lightBucket, lightFilterId, headShadow, lightDefs, groundShadow, litBud, budShadow };

@@ -1,6 +1,37 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { fitFrame, sameFrame, frameToViewBox, parseViewBox, unionBox } = require('../js/frame.js');
+const { fitFrame, sameFrame, frameToViewBox, parseViewBox, unionBox, frameFlip } = require('../js/frame.js');
+
+/* where a scene point shows on screen: the svg box (w, h) fits the frame centred (preserveAspectRatio meet); then a CSS
+   scale k and translate (tx, ty) about the box's centre */
+function onScreen(p, f, box, t = { k: 1, tx: 0, ty: 0 }) {
+  const s = Math.min(box.w / f.w, box.h / f.h);
+  const q = { x: (box.w - f.w * s) / 2 + (p.x - f.x) * s, y: (box.h - f.h * s) / 2 + (p.y - f.y) * s };
+  return { x: t.k * (q.x - box.w / 2) + box.w / 2 + t.tx, y: t.k * (q.y - box.h / 2) + box.h / 2 + t.ty };
+}
+const close = (a, b) => Math.abs(a.x - b.x) < .01 && Math.abs(a.y - b.y) < .01;   // a hundredth of a pixel
+
+/* performance: gliding the viewBox re-rasterised the whole stage every frame of the glide (~45 fps after each change).
+   The new frame is drawn once and a CSS scale + translate on the stage's own layer glides from the old look to it */
+test('frameFlip: the new frame, scaled and moved, shows every point where the old frame showed it', () => {
+  const box = { w: 560, h: 380 }, from = { x: 0, y: 0, w: 400, h: 510 }, to = { x: -60, y: -40, w: 520, h: 663 };
+  const flip = frameFlip(from, to, box);
+  for (const p of [{ x: 0, y: 0 }, { x: 200, y: 300 }, { x: 380, y: 90 }]) {
+    assert.ok(close(onScreen(p, to, box, flip), onScreen(p, from, box)), JSON.stringify(p));
+  }
+});
+
+test('frameFlip: a glide still running is taken over from where it shows now, without a jump', () => {
+  const box = { w: 560, h: 380 }, a = { x: 0, y: 0, w: 400, h: 510 }, b = { x: -60, y: -40, w: 520, h: 663 }, c = { x: 20, y: 10, w: 360, h: 459 };
+  const midway = { k: .9, tx: 12, ty: -5 };   // b shown part way through its glide
+  const flip = frameFlip(b, c, box, midway);
+  for (const p of [{ x: 0, y: 0 }, { x: 250, y: 200 }]) assert.ok(close(onScreen(p, c, box, flip), onScreen(p, b, box, midway)));
+});
+
+test('frameFlip: the same frame needs no move', () => {
+  const f = { x: 10, y: 20, w: 400, h: 510 };
+  assert.deepEqual(frameFlip(f, f, { w: 560, h: 380 }), { k: 1, tx: 0, ty: 0 });
+});
 
 const SIDE = { w: 400, h: 510 };
 

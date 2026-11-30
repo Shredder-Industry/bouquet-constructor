@@ -68,10 +68,11 @@
     if (changed) restart(svg, 'breathe');
   }
 
+  /* restarts a CSS animation: the class comes off now and back on the next frame. Reading the layout to force the
+     restart (getBoundingClientRect) recalculated the whole page right after the stage was redrawn: ~10 ms a change */
   function restart(el, cls) {
     el.classList.remove(cls);
-    void el.getBoundingClientRect();
-    el.classList.add(cls);
+    requestAnimationFrame(() => el.classList.add(cls));
   }
 
   /* price roll + stepper bump: only when the value really changed */
@@ -93,27 +94,41 @@
     lastCounts.clear(); now.forEach((v, k) => lastCounts.set(k, v)); primed = true;
   }
 
-  /* the stage frame glides to a new viewBox; a newer call takes over from the running one */
+  /* the stage frame glides to a new viewBox. The new frame is set at once and the stage's own layer (#stage has
+     will-change, css/boutique.css) glides from the old look to it with a CSS scale + translate (js/frame.js frameFlip):
+     the compositor moves one bitmap. Gliding the viewBox itself re-rasterised the whole bouquet, photos and paper, on
+     every frame of the glide. A newer call takes over from where the running glide shows the stage */
   const FRAME_MS = 450;
-  const easeOut = t => 1 - (1 - t) ** 3;   // close to EASE, which the CSS animations use
-  let frameTween = 0;
+  let flip = null, box = null, observed = null;
+  /* the stage's size on screen, kept by a ResizeObserver: measuring it on each change would force a layout */
+  function boxOf(svg) {
+    if (observed !== svg && typeof ResizeObserver !== 'undefined') {
+      observed = svg;
+      new ResizeObserver(([e]) => { box = {w: e.contentRect.width, h: e.contentRect.height}; }).observe(svg);
+    }
+    return box && box.w > 0 && box.h > 0 ? box : null;
+  }
+  /* the scale and translate the stage shows now: part way through a running glide, or none */
+  function shownTransform(svg) {
+    if (!flip || flip.playState !== 'running') return {k: 1, tx: 0, ty: 0};
+    const cs = getComputedStyle(svg), [tx = 0, ty = 0] = (cs.translate === 'none' ? '' : cs.translate).split(' ').map(parseFloat);
+    return {k: cs.scale === 'none' ? 1 : parseFloat(cs.scale) || 1, tx: tx || 0, ty: ty || 0};
+  }
   function tweenViewBox(svg, to, ms = FRAME_MS) {
-    if (reduced()) { setViewBox(svg, to); return; }
-    cancelAnimationFrame(frameTween);
-    const from = parseViewBox(svg.getAttribute('viewBox')), start = performance.now();
-    const step = now => {
-      const k = easeOut(Math.min(1, (now - start) / ms));
-      const at = key => +(from[key] + (to[key] - from[key]) * k).toFixed(2);
-      svg.setAttribute('viewBox', frameToViewBox({x: at('x'), y: at('y'), w: at('w'), h: at('h')}));
-      if (k < 1) frameTween = requestAnimationFrame(step);
-    };
-    frameTween = requestAnimationFrame(step);
+    const size = boxOf(svg);
+    if (reduced() || !size || !svg.animate) { setViewBox(svg, to); return; }
+    const from = parseViewBox(svg.getAttribute('viewBox')), now = shownTransform(svg);
+    if (flip) flip.cancel();
+    svg.setAttribute('viewBox', frameToViewBox(to));
+    const f = frameFlip(from, to, size, now);
+    flip = svg.animate([{translate: `${f.tx}px ${f.ty}px`, scale: String(f.k)}, {translate: '0px 0px', scale: '1'}],
+      {duration: ms, easing: EASE});
   }
 
   /* jump straight to a frame (view switch, first paint): a glide still running would drag it back */
   function setViewBox(svg, to) {
-    cancelAnimationFrame(frameTween);
-    frameTween = 0;
+    boxOf(svg);   // starts watching the stage's size, so the first glide already knows it
+    if (flip) { flip.cancel(); flip = null; }
     svg.setAttribute('viewBox', frameToViewBox(to));
   }
 

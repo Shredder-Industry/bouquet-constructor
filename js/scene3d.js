@@ -6,7 +6,7 @@
 
 (function (root, globals) {
   const inNode = !globals;
-  const { domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
+  const { DOME_TILT_MAX, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
     physSolve, physNear, interleave, spiralRadii, createScene } = globals
     || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'),
       createScene: require('./scene.js').createScene };
@@ -104,6 +104,35 @@
       return settle(list.map(s => (placed.has(s.id) ? { ...s, ...placed.get(s.id) } : s)));
     }
 
+    /* one flower in or out changes the bouquet as it stands, not a re-arranged dome (as createScene insert/remove) */
+    const RIM_SHARE = .6;       // stems leaning at least this share of the outermost one form the rim
+    const GAP_PULL = .5;        // the buds round a gap are gathered this hard to close it
+    const rimTilt = list => Math.max(START_TILT / 2, ...list.filter(s => !kinds[s.kind].filler).map(s => s.tilt));
+    /* the middle of the widest gap between the rim's stems, going round */
+    function widestGap(list, rim) {
+      const azs = list.filter(s => s.tilt >= rim * RIM_SHARE).map(s => s.az).sort((a, b) => a - b);
+      if (!azs.length) return 0;
+      let best = { from: azs.at(-1), size: azs[0] + 360 - azs.at(-1) };
+      azs.slice(1).forEach((az, i) => { if (az - azs[i] > best.size) best = { from: azs[i], size: az - azs[i] }; });
+      return (best.from + best.size / 2) % 360;
+    }
+    /* a new flower at the rim, in its widest gap; only its neighbours make room */
+    function insert(stems, stem) {
+      if (!stems.length) return arrange([stem], 1);
+      const list = stems.map(clean), rim = rimTilt(list), filler = kinds[stem.kind].filler;
+      const placed = { ...clean(stem), az: round1(widestGap(list, rim)), tilt: round1(filler ? Math.min(DOME_TILT_MAX, rim + 6) : rim) };
+      return settle([...list, placed], placed.id);
+    }
+    /* a flower taken out: the buds around the gap lean in to close it, the rest of the bouquet stays as it was */
+    function remove(stems, id) {
+      const gone = stems.find(s => s.id === id), rest = stems.filter(s => s.id !== id).map(clean);
+      if (!gone || !rest.length) return rest;
+      const all = [...rest, clean(gone)].map(s => bodyOf(s, false));
+      const near = new Set(physNear(all, rest.length));
+      const bodies = rest.map((s, i) => ({ ...all[i], fixed: s.manual || !near.has(i) }));
+      return fromBodies(rest, physSolve(bodies, { gather: true, pull: GAP_PULL, rounds: LOCAL_ROUNDS }));
+    }
+
     /* the side of the dome a bud stands on, seen from the side: one at the back is moved over the back, not pulled
        through the dome to the front (camScreenToDome's near side) */
     const atBack = (s, view) => view === 'side' && camFacing(s, 'side') < 0;
@@ -127,7 +156,7 @@
 
     return {
       ...inner,
-      arrange, settle, drag, nudge,
+      arrange, settle, insert, remove, drag, nudge,
       /* only a bouquet with old flat stems settles; one already in 3D is the customer's layout as it was */
       fromLegacy: stems => (stems.every(hasAngles) ? stems.map(clean) : settle(stems.map(clean))),
       toView: (s, view) => place(clean(s), view),
@@ -142,5 +171,5 @@
   if (inNode) module.exports = { createScene3d };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null
-    : { domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
+    : { DOME_TILT_MAX, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
       physSolve, physNear, interleave, spiralRadii, createScene });

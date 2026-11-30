@@ -28,8 +28,10 @@
   function load() {
     try {
       const clean = sanitize(JSON.parse(localStorage.getItem(STORE_KEY)));
-      // a bouquet saved before buds made room for each other settles now; hand-placed buds stay where they were put
-      if (clean) { state = {...state, ...clean, stems: ENGINE_3D ? inScene(clean.stems) : SCENE.settle(clean.stems)}; return true; }
+      /* a bouquet saved before buds made room for each other settles now; hand-placed buds stay where they were put.
+         No gathering: the saved dome is gathered already, and re-gathering it cost ~60 ms behind the splash.
+         The 3D scene keeps a 3D save as it was and only turns old flat stems into directions */
+      if (clean) { state = {...state, ...clean, stems: ENGINE_3D ? inScene(clean.stems) : SCENE.settle(clean.stems, null, false)}; return true; }
     } catch (e) { /* storage unavailable: start from a preset */ }
     return false;
   }
@@ -50,14 +52,16 @@
   const countOf = kind => state.stems.filter(s => s.kind === kind).length;
 
   function setCount(kind, delta) {
+    /* one flower in or out changes the bouquet as it stands (js/scene.js insert / remove): only its neighbours move.
+       Re-arranging the whole dome for it sent a third of the buds flying across the bouquet, each one gliding */
     if (delta > 0) {
       if (state.stems.length >= MAX_STEMS) return;
-      update({stems: [...state.stems, newStem(kind, rng(state.nextId * 31))]});
+      update({stems: SCENE.insert(state.stems, newStem(kind, rng(state.nextId * 31)))}, {rearrange:false});
       return;
     }
     const idx = state.stems.map(s => s.kind).lastIndexOf(kind);
     if (idx < 0) return;
-    update({stems: state.stems.filter((_, i) => i !== idx)});
+    update({stems: SCENE.remove(state.stems, state.stems[idx].id)}, {rearrange:false});
   }
 
   function setGift(key, delta) {
@@ -149,8 +153,11 @@
   }
   /* a jump also stops a glide still running from the other view */
   const setFrame = f => window.stageMotion ? window.stageMotion.setViewBox(svg, f) : svg.setAttribute('viewBox', frameToViewBox(f));
+  /* the first paint is still: under the splash every bud used to grow in and every stem draw itself (~290 animations),
+     each frame repainting the whole stage behind the splash, which stuttered on it */
+  let stageStill = true;
   function renderStage(quiet) {
-    const snap = quiet ? null : window.stageMotion?.before(svg);
+    const snap = quiet || stageStill ? null : window.stageMotion?.before(svg);
     const {base, label, markup} = SCENE.render(state, selected), jump = framedView !== state.view;
     if (jump) {
       frameTarget = {x:0, y:0, ...base};
@@ -250,6 +257,7 @@
       `<button type="button" data-filter="${c.key}" aria-pressed="${c.key === flowerFilter}">${c.label}${c.n ? `<span class="badge">${c.n}</span>` : ''}</button>`).join('');
   }
 
+  let renderedGifts = null;
   function renderCatalog() {
     const full = state.stems.length >= MAX_STEMS;
     const shown = Object.keys(KINDS).filter(kind => matchesFilter(kind, flowerFilter));
@@ -262,10 +270,15 @@
       ? `<p class="list-empty">В букете пока нет цветов. <button type="button" class="link" data-filter="all">Показать все</button></p>`
       : (picked.length ? `<p class="list-label">В букете · ${picked.length}</p>${picked.map(row).join('')}<p class="list-label">Ещё цветы</p>` : '')
         + rest.map(row).join('');
-    $('gifts').innerHTML = Object.entries(GIFTS).map(([key, g]) => {
-      const n = state.gifts[key] || 0;
-      return rowItem({attr:'gift', key, name:g.name, price:g.price, n, art:giftPreview(key), canAdd: n < GIFT_MAX});
-    }).join('');
+    // the gift list (shaded drawings, ~40 KB of markup) is rebuilt only when the gifts change, not on every added flower
+    const giftsKey = JSON.stringify(state.gifts);
+    if (giftsKey !== renderedGifts) {
+      renderedGifts = giftsKey;
+      $('gifts').innerHTML = Object.entries(GIFTS).map(([key, g]) => {
+        const n = state.gifts[key] || 0;
+        return rowItem({attr:'gift', key, name:g.name, price:g.price, n, art:giftPreview(key), canAdd: n < GIFT_MAX});
+      }).join('');
+    }
     window.stageMotion?.bumpSteppers($('builder'));
   }
 
@@ -475,13 +488,15 @@
   /* ---------- stage size: full → compact while scrolling the list → mini while typing the card ---------- */
   const stageCol = document.querySelector('.stage-col');
   const COMPACT_AFTER = 24;
-  let mini = false, expanded = false;
+  let mini = false, expanded = false, lastTabsTop = '';
   function layoutStage() {
     const scrolled = window.scrollY > tabsAnchor() + COMPACT_AFTER - stageCol.offsetHeight;
     stageCol.classList.toggle('mini', mini && !expanded);
     stageCol.classList.toggle('compact', !mini && scrolled && !expanded);
     $('expand').hidden = !(mini || scrolled) || expanded;
-    document.documentElement.style.setProperty('--tabs-top', `${stageCol.offsetHeight}px`);
+    // runs on every scroll event: the root's style is touched only when the value changes, or the whole page restyles
+    const tabsTop = `${stageCol.offsetHeight}px`;
+    if (tabsTop !== lastTabsTop) { lastTabsTop = tabsTop; document.documentElement.style.setProperty('--tabs-top', tabsTop); }
   }
   addEventListener('scroll', () => { if (expanded && window.scrollY < 4) expanded = false; layoutStage(); }, {passive:true});
   addEventListener('resize', layoutStage);
@@ -518,7 +533,7 @@
     if (b) update({view: b.dataset.view}, {rearrange:false});
   });
 
-  const removeSelected = () => { if (selected) update({stems: state.stems.filter(s => s.id !== selected)}); };
+  const removeSelected = () => { if (selected) update({stems: SCENE.remove(state.stems, selected)}, {rearrange:false}); };
   $('removeSel').addEventListener('click', removeSelected);
   const NUDGE = {ArrowLeft:[-1, 0], ArrowRight:[1, 0], ArrowUp:[0, -1], ArrowDown:[0, 1]};
   const NUDGE_STEP = 6, NUDGE_STEP_FAST = 18;
@@ -581,4 +596,5 @@
       openOrder();
     }
   }
+  stageStill = false;   // from here on, changes the customer makes move on the stage
 })();

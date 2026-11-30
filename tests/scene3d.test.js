@@ -102,6 +102,28 @@ test('a bud on the far side of the dome stays there when nudged or dragged in th
   }
 });
 
+/* one flower in or out changes the bouquet as it stands (app.js uses insert/remove for the + and − buttons) */
+const moved = (before, after) => before.filter(b => { const a = after.find(x => x.id === b.id); return a && (a.az !== b.az || a.tilt !== b.tilt); });
+
+test('insert puts a new flower (as app.js makes it, flat x/y) at the rim and leaves most of the dome as it was', () => {
+  const s = scene3d.arrange(stems(15), 2), fresh = { id: 99, kind: 'rose_red', x: 200, y: 200, rot: 3, manual: false };
+  const out = scene3d.insert(s, fresh), added = out.find(x => x.id === 99);
+  assert.equal(out.length, 16);
+  assert.ok(Number.isFinite(added.az) && Number.isFinite(added.tilt) && added.x === undefined);
+  assert.ok(added.tilt >= Math.max(...s.map(x => x.tilt)) - 15, `at the rim: tilt ${added.tilt}`);
+  assert.ok(moved(s, out).length <= 6, `${moved(s, out).length} buds moved`);
+  assert.deepEqual(scene3d.insert([], fresh).map(x => x.id), [99]);
+});
+
+test('remove takes one flower out; only the buds around the gap move', () => {
+  const s = scene3d.arrange(stems(15), 2), out = scene3d.remove(s, s[3].id);
+  assert.equal(out.length, 14);
+  assert.ok(!out.some(x => x.id === s[3].id));
+  assert.ok(out.every(x => x.x === undefined && x.y === undefined && Number.isFinite(x.az) && Number.isFinite(x.tilt)), 'stems stay in 3D shape');
+  assert.ok(moved(s, out).length <= 6, `${moved(s, out).length} buds moved`);
+  assert.deepEqual(scene3d.remove([s[0]], s[0].id), []);
+});
+
 test('stems without az/tilt (old saves, v1 links) are converted, not drawn at the origin', () => {
   const out = scene3d.fromLegacy([{ id: 1, kind: 'rose_red', x: 260, y: 200, lift: 0, rot: 0, manual: true },
     ...stems(4).map(s => ({ ...s, id: s.id + 1, x: 200, y: 200 }))]);
