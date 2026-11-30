@@ -65,6 +65,54 @@ test('settle after a drop keeps the dropped bud and moves only its neighbours', 
   out.forEach((s, i) => { if (!near.has(i)) assert.deepEqual(s, dropped[i], `stem ${s.id} is not a neighbour`); });
 });
 
+/* adding or removing one flower must not re-arrange the whole dome: re-arranging sent ~15 of 49 buds flying 40+ units
+   across it, every one of them gliding (and repainting the stage) for half a second */
+const moves = (before, after) => after.filter(s => before.some(b => b.id === s.id)).map(s => {
+  const b = before.find(o => o.id === s.id); return Math.hypot(s.x - b.x, s.y - b.y);
+});
+
+test('insert adds a flower at the edge; only its neighbours make room, none jumps across the dome', () => {
+  const settled = scene.arrange(stems(40), 6);
+  const added = { id: 500, kind: 'rose_red', x: 200, y: 200, rot: 0, manual: false };
+  const out = scene.insert(settled, added);
+  assert.equal(out.length, 41);
+  assert.ok(out.some(s => s.id === 500));
+  const d = moves(settled, out), all = moves(settled, scene.arrange([...settled, added], 6));
+  assert.ok(d.filter(x => x >= 10).length <= 6, 'few buds move visibly: ' + d.filter(x => x >= 10).length);
+  assert.ok(Math.max(...d) < 40, 'none jumps across: ' + Math.max(...d).toFixed(0));
+  assert.ok(all.filter(x => x >= 10).length > 20, 'where re-arranging moved most of them');
+  // the new bud is not tucked under its neighbours: they made room for it
+  const sizes = out.map(s => scene.headSize(s.kind)), overlap = relaxOverlap(sizes);
+  const radius = scene.drawnRadius(out, out.map(s => ({ r: scene.headSize(s.kind) / 2 })));
+  const i = out.findIndex(s => s.id === 500);
+  out.forEach((o, j) => {
+    if (j === i || isFiller(o)) return;
+    const ri = radius(i, out[i].x, out[i].y), rj = radius(j, o.x, o.y);
+    const k = (scene.bloomAspect(out[i].kind) + scene.bloomAspect(o.kind)) / 2;
+    const d = Math.hypot(out[i].x - o.x, (o.y + (o.lift || 0) - out[i].y - (out[i].lift || 0)) / k);
+    assert.ok(d >= (ri + rj - 2 * overlap * Math.min(ri, rj)) * SETTLE_SLACK, `new bud on stem ${o.id}: ${d.toFixed(1)}`);
+  });
+});
+
+test('insert into an empty bouquet places the first flower', () => {
+  const out = scene.insert([], { id: 1, kind: 'rose_red', x: 0, y: 0, rot: 0, manual: false });
+  assert.equal(out.length, 1);
+  assert.ok(Number.isFinite(out[0].x) && Number.isFinite(out[0].y));
+});
+
+test('remove takes one flower out; its neighbours close the gap, the rest stay where they are', () => {
+  const settled = scene.arrange(stems(40), 6);
+  const gone = settled.find(s => !isFiller(s) && (s.lift || 0) > 10);   // one from inside the dome
+  const out = scene.remove(settled, gone.id);
+  assert.equal(out.length, 39);
+  assert.ok(!out.some(s => s.id === gone.id));
+  const d = moves(settled, out);
+  assert.ok(d.filter(x => x >= 10).length <= 8, 'only the neighbours move visibly: ' + d.filter(x => x >= 10).length);
+  assert.ok(d.some(x => x >= 5), 'and they do close in');
+  assert.ok(Math.max(...d) < 40, 'none jumps across: ' + Math.max(...d).toFixed(0));
+  assert.ok(out.every(s => !('near' in s)), 'no working marks left on the stems');
+});
+
 test('top view coordinates convert back to the side layout', () => {
   const s = { x: 180, y: 190, lift: 12 };
   const v = scene.toView(s, 'top');

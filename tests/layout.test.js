@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap, interleave } = require('../js/layout.js');
+const { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap, interleave, rimSpot } = require('../js/layout.js');
 
 /* a florist's mixed dome: every kind spread evenly over it, one by one, not grouped and not all big ones in the centre */
 /* where the spiral puts place i of n (unit disk), as js/app.js lays out a dome */
@@ -312,6 +312,40 @@ test('relaxHeads stops once nothing visibly moves, measuring each bud once per r
     const closest = Math.min(...drawn.flatMap((h, i) => drawn.slice(i + 1).map(o => ellipseGap(h, o))));
     assert.ok(closest >= .72, n + ' buds: closest ' + closest.toFixed(2));
   }
+});
+
+/* adding a flower to a bouquet already arranged: like a florist it goes in at the edge, where the dome has a dent and
+   its own kind is scarce; re-arranging the whole dome for one flower sent half the buds flying across it */
+const ringAt = (n, R, r, kind) => Array.from({ length: n }, (_, i) => {
+  const a = i * 2 * Math.PI / n;
+  return { x: 200 + Math.cos(a) * R, y: 200 + Math.sin(a) * R * .62, r, kind, lift: 0, aspect: .62 };
+});
+const centre = { x: 200, y: 200, squash: .62 };
+
+test('rimSpot: a new bud goes in at the edge of the dome, not on top of the others', () => {
+  const heads = [...ringAt(8, 80, 40, 'rose'), { x: 200, y: 200, r: 40, kind: 'rose', lift: 0, aspect: .62 }];
+  const spot = rimSpot(heads, 40, 'rose', centre);
+  const plan = Math.hypot(spot.x - 200, (spot.y - 200) / .62);
+  assert.ok(plan >= 80, 'outside the inner ring: ' + plan.toFixed(0));
+  assert.ok(plan <= 80 + 40 + 40, 'but tucked against the rim, not floating: ' + plan.toFixed(0));
+});
+
+test('rimSpot: it fills a dent in the dome first', () => {
+  const ring = ringAt(12, 90, 30, 'rose').filter((_, i) => i !== 3);   // one bud missing at 90° (the front)
+  const spot = rimSpot(ring, 30, 'rose', centre);
+  const angle = Math.atan2((spot.y - 200) / .62, spot.x - 200) * 180 / Math.PI;
+  assert.ok(Math.abs(angle - 90) <= 25, 'goes into the gap: ' + angle.toFixed(0));
+});
+
+test('rimSpot: it goes where its own kind is scarce, so kinds stay mixed', () => {
+  const ring = ringAt(12, 90, 30, 'rose').map((h, i) => (i < 4 ? { ...h, kind: 'peony' } : h));   // peonies on the right
+  const spot = rimSpot(ring, 30, 'peony', centre);
+  assert.ok(spot.x < 200, 'a new peony goes to the left, away from the others: ' + spot.x.toFixed(0));
+});
+
+test('rimSpot: the first bud of an empty bouquet goes in the centre', () => {
+  const spot = rimSpot([], 40, 'rose', centre);
+  assert.deepEqual([Math.round(spot.x), Math.round(spot.y)], [200, 200]);
 });
 
 test('radius: buds drawn smaller where they stand (edge, depth) are laid out at that size, so no gap shows between them', () => {

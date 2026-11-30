@@ -9,7 +9,7 @@
   const inNode = !globals;
   // art.js takes the shaded gifts from js/gift-art.js when they are loaded (in the browser they load first)
   if (inNode) { globalThis.GIFT_ART = globalThis.GIFT_ART || require('./gift-art.js').GIFT_ART; require('./art.js'); }   // sets globalThis.ART
-  const { packRadius, spiralRadii, interleave, bedSprigs, relaxHeads, nearHeads, relaxBounds, relaxOverlap, depthStyle, stemCurve,
+  const { packRadius, spiralRadii, interleave, bedSprigs, relaxHeads, nearHeads, relaxBounds, relaxOverlap, rimSpot, depthStyle, stemCurve,
     headCm, headTilt, stemBow, bouquetLoad, wrapDefs, wrapBackSvg, wrapFrontSvg, wrapTopSvg, wrapBinding, bowSvg,
     lightFilterId, lightDefs, groundShadow, litBud, budShadow, stemSvg, stemLook, stemTail, bundleHalf, giftLayout, GIFT_BOXES } = globals
     || { ...require('./layout.js'), ...require('./depth.js'), ...require('./weight.js'), ...require('./wrap.js'),
@@ -103,6 +103,48 @@
       const out = relaxHeads(heads.map((h, i) => ({...h, fixed: fixed(stems[i], i)})), {bounds, overlap, gather,
         radius: drawnRadius(stems, heads), byArea: moved < 0});
       return stems.map((s, i) => out[i].x === s.x && out[i].y === s.y ? s : {...s, x: out[i].x, y: out[i].y});
+    }
+
+    /* the stems as heads for js/layout.js, at the size they are drawn */
+    const headsOf = stems => stems.map(s => ({x: s.x, y: s.y, r: headSize(s.kind) / 2, kind: s.kind,
+      mass: headCm(kinds[s.kind]) ** 2, aspect: bloomAspect(s.kind), lift: s.lift || 0}));
+    /* the dome's centre in plan (lift taken off), where the rim is measured from */
+    const domeCentre = heads => ({x: heads.reduce((sum, h) => sum + h.x, 0) / heads.length,
+      y: heads.reduce((sum, h) => sum + h.y + h.lift, 0) / heads.length, squash: SQUASH});
+
+    /* one flower added to the bouquet as it stands, as a florist adds a stem: in at the edge where the dome has a dent and
+       its kind is scarce (js/layout.js rimSpot); only its neighbours make room. Re-arranging the whole dome for it sent a
+       third of the buds flying across the bouquet */
+    function insert(stems, stem) {
+      if (!stems.length) return arrange([stem], 1);
+      const heads = headsOf(stems), spot = rimSpot(heads, headSize(stem.kind) / 2, stem.kind, domeCentre(heads));
+      const placed = {...stem, x: Math.round(spot.x), y: Math.round(spot.y), lift: 0};
+      return settle([...stems, placed], placed.id);
+    }
+
+    /* one flower taken out: the buds around the gap lean in to close it, the rest of the bouquet stays as it was.
+       Each neighbour moves towards the gap by part of the missing bud's radius, less the further it stands, then they
+       only make room for each other (pulling them all into the gap's centre piled them up 40-80 units from home) */
+    const CLOSE_REACH = 1.8;   // a neighbour of the gap: centres closer than this many times the two radii
+    const CLOSE_IN = .7;       // the nearest neighbour moves this share of the missing bud's radius towards the gap
+    function remove(stems, id) {
+      const gone = stems.find(s => s.id === id), rest = stems.filter(s => s.id !== id);
+      if (!gone || !rest.length) return rest;
+      const r = headSize(gone.kind) / 2, holeY = gone.y + (gone.lift || 0);
+      const closed = rest.map(s => {
+        const sr = headSize(s.kind) / 2, reach = (sr + r) * CLOSE_REACH;
+        const dx = gone.x - s.x, dy = (holeY - s.y - (s.lift || 0)) / SQUASH, d = Math.hypot(dx, dy);
+        if (s.manual || d >= reach || d < 1e-6) return s;
+        const step = r * CLOSE_IN * (1 - d / reach) / d;
+        return {...s, x: Math.round(s.x + dx * step), y: Math.round(s.y + dy * SQUASH * step), near: true};
+      });
+      const heads = headsOf(closed), sizes = heads.map(h => h.r * 2);
+      const out = relaxHeads(heads.map((h, i) => ({...h, fixed: !closed[i].near})), {
+        bounds: relaxBounds(sizes), overlap: relaxOverlap(sizes), radius: drawnRadius(closed, heads), byArea: true});
+      return closed.map((s, i) => {
+        const {near, ...plain} = s;
+        return out[i].x === s.x && out[i].y === s.y ? (near ? plain : s) : {...plain, x: out[i].x, y: out[i].y};
+      });
     }
 
     function extents(stems) {
@@ -370,7 +412,7 @@
       });
     }
 
-    return {arrange, settle, drawnRadius, bloomAspect, toView, fromView, extents, headSize, drawHead, drawGift, render, headBoxes,
+    return {arrange, settle, insert, remove, drawnRadius, bloomAspect, toView, fromView, extents, headSize, drawHead, drawGift, render, headBoxes,
       BIND, BOUNDS, TOP_H, TOP_CY, GIFT_SLOTS, PHOTO_HEAD_SCALE};
   }
 
@@ -380,6 +422,6 @@
   /* in the browser the other scripts' top-level names are shared globals, read here outside the IIFE (inside it their
      names are taken by its own consts); `const`s among them are not window properties */
   typeof module !== 'undefined' && module.exports ? null
-    : { packRadius, spiralRadii, interleave, bedSprigs, relaxHeads, nearHeads, relaxBounds, relaxOverlap, depthStyle, stemCurve,
+    : { packRadius, spiralRadii, interleave, bedSprigs, relaxHeads, nearHeads, relaxBounds, relaxOverlap, rimSpot, depthStyle, stemCurve,
       headCm, headTilt, stemBow, bouquetLoad, wrapDefs, wrapBackSvg, wrapFrontSvg, wrapTopSvg, wrapBinding, bowSvg,
       lightFilterId, lightDefs, groundShadow, litBud, budShadow, stemSvg, stemLook, stemTail, bundleHalf, giftLayout, GIFT_BOXES });
