@@ -47,4 +47,30 @@ function unionBox(boxes) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { fitFrame, sameFrame, frameToViewBox, parseViewBox, unionBox };
+/* the svg box shows a frame fitted and centred (preserveAspectRatio meet): screen = off + (scene - frame corner) * s */
+function frameFit(f, box) {
+  const s = Math.min(box.w / f.w, box.h / f.h);
+  return { s, x: (box.w - f.w * s) / 2 - f.x * s, y: (box.h - f.h * s) / 2 - f.y * s };
+}
+
+/**
+ * The CSS scale and translate (about the box's centre) that make the stage, already showing frame `to`, look as it did
+ * showing frame `from` under the transform `now` (a glide part way through). Gliding these back to none moves the
+ * stage's own layer on the compositor, where gliding the viewBox re-rasterised the whole bouquet on every frame.
+ * @param {{x: number, y: number, w: number, h: number}} from @param {{x: number, y: number, w: number, h: number}} to
+ * @param {{w: number, h: number}} box the svg's size on screen
+ * @param {{k: number, tx: number, ty: number}} [now] the transform the stage shows now
+ * @returns {{k: number, tx: number, ty: number}}
+ */
+function frameFlip(from, to, box, now = { k: 1, tx: 0, ty: 0 }) {
+  const a = frameFit(from, box), b = frameFit(to, box), cx = box.w / 2, cy = box.h / 2;
+  const k = now.k * a.s / b.s;
+  const r = (v, at) => Math.round(v * at) / at + 0;   // + 0: no "-0" in the CSS
+  return {
+    k: r(k, 1e6),
+    tx: r(now.k * (a.x - cx) + now.tx - k * (b.x - cx), 1e3),
+    ty: r(now.k * (a.y - cy) + now.ty - k * (b.y - cy), 1e3),
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { fitFrame, sameFrame, frameToViewBox, parseViewBox, unionBox, frameFlip };
