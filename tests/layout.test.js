@@ -297,6 +297,23 @@ test('a dome of flat buds has no gaps and no bud on top of another', () => {
   }
 });
 
+/* performance: adding a flower re-settles the whole dome. It always ran all 800 rounds (sub-pixel nudges never stopped,
+   the drawn size shifting as buds moved) and measured each bud's size once per pair: ~200 ms per added flower */
+test('relaxHeads stops once nothing visibly moves, measuring each bud once per round', () => {
+  for (const n of [11, 49]) {
+    const heads = dome(Array(n).fill(96)).map(h => ({ ...h, aspect: FLAT }));
+    let calls = 0;
+    const radius = (i, x) => { calls++; return heads[i].r * (1 - Math.min(1, Math.abs(x - 200) / 150) * .2); };
+    const out = relaxHeads(heads, { bounds: BOUNDS, gather: { x: 200, y: 190, squash: .62 }, radius, byArea: true });
+    const rounds = calls / n;
+    assert.ok(rounds <= 400, n + ' buds: ' + rounds.toFixed(0) + ' rounds of measuring (800 rounds x every pair before)');
+    // settling early leaves no bud on another (allowed overlap .25), measured at the size each is drawn
+    const drawn = out.map((h, i) => ({ ...h, r: radius(i, h.x) }));
+    const closest = Math.min(...drawn.flatMap((h, i) => drawn.slice(i + 1).map(o => ellipseGap(h, o))));
+    assert.ok(closest >= .72, n + ' buds: closest ' + closest.toFixed(2));
+  }
+});
+
 test('radius: buds drawn smaller where they stand (edge, depth) are laid out at that size, so no gap shows between them', () => {
   const pair = [{ x: 150, y: 200, r: 40, mass: 1 }, { x: 260, y: 200, r: 40, mass: 1 }];
   const shrink = (i, x) => 40 * (1 - Math.min(1, Math.abs(x - 200) / 150) * .2);   // like the side view's edge shrink
