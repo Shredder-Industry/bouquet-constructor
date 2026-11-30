@@ -100,6 +100,9 @@ body{font:400 15px/23px var(--f-ui);letter-spacing:-.005em}
 
 /* the whole bouquet breathes a little after each change */
 #stage.breathe{animation:breathe .7s var(--ease)}
+/* the stage on a layer of its own: the breathe scales the drawn bitmap on the compositor. Without it every step of the
+   scale re-rasterised the whole bouquet, photos, paper and all */
+#stage{will-change:transform,translate,scale;transform-origin:50% 50%}   /* the frame glide too (js/motion.js tweenViewBox) */
 @keyframes breathe{40%{transform:scale(1.015)}}
 
 @media (min-width:960px){

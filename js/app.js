@@ -47,14 +47,16 @@
   const countOf = kind => state.stems.filter(s => s.kind === kind).length;
 
   function setCount(kind, delta) {
+    /* one flower in or out changes the bouquet as it stands (js/scene.js insert / remove): only its neighbours move.
+       Re-arranging the whole dome for it sent a third of the buds flying across the bouquet, each one gliding */
     if (delta > 0) {
       if (state.stems.length >= MAX_STEMS) return;
-      update({stems: [...state.stems, newStem(kind, rng(state.nextId * 31))]});
+      update({stems: SCENE.insert(state.stems, newStem(kind, rng(state.nextId * 31)))}, {rearrange:false});
       return;
     }
     const idx = state.stems.map(s => s.kind).lastIndexOf(kind);
     if (idx < 0) return;
-    update({stems: state.stems.filter((_, i) => i !== idx)});
+    update({stems: SCENE.remove(state.stems, state.stems[idx].id)}, {rearrange:false});
   }
 
   function setGift(key, delta) {
@@ -146,8 +148,11 @@
   }
   /* a jump also stops a glide still running from the other view */
   const setFrame = f => window.stageMotion ? window.stageMotion.setViewBox(svg, f) : svg.setAttribute('viewBox', frameToViewBox(f));
+  /* the first paint is still: under the splash every bud used to grow in and every stem draw itself (~290 animations),
+     each frame repainting the whole stage behind the splash, which stuttered on it */
+  let stageStill = true;
   function renderStage(quiet) {
-    const snap = quiet ? null : window.stageMotion?.before(svg);
+    const snap = quiet || stageStill ? null : window.stageMotion?.before(svg);
     const {base, label, markup} = SCENE.render(state, selected), jump = framedView !== state.view;
     if (jump) {
       frameTarget = {x:0, y:0, ...base};
@@ -523,7 +528,7 @@
     if (b) update({view: b.dataset.view}, {rearrange:false});
   });
 
-  const removeSelected = () => { if (selected) update({stems: state.stems.filter(s => s.id !== selected)}); };
+  const removeSelected = () => { if (selected) update({stems: SCENE.remove(state.stems, selected)}, {rearrange:false}); };
   $('removeSel').addEventListener('click', removeSelected);
   const NUDGE = {ArrowLeft:[-1, 0], ArrowRight:[1, 0], ArrowUp:[0, -1], ArrowDown:[0, 1]};
   const NUDGE_STEP = 6, NUDGE_STEP_FAST = 18;
@@ -587,4 +592,5 @@
       openOrder();
     }
   }
+  stageStill = false;   // from here on, changes the customer makes move on the stage
 })();

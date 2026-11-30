@@ -118,17 +118,22 @@ function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP, gather = null, rad
     p.y = Math.min(bounds.y1, Math.max(bounds.y0, p.y));
   };
   const pulled = heads.map((h, i) => Boolean(gather) && give[i] > 0 && h.pull !== false);
-  const n = heads.length, lift = heads.map(liftOf), aspect = heads.map(aspectOf), r = heads.map(h => h.r);  for (let round = 0; round < RELAX_ROUNDS; round++) {
+  const n = heads.length, lift = heads.map(liftOf), aspect = heads.map(aspectOf), r = heads.map(h => h.r);
+  /* only the free buds move: after a drop or an added flower that is a handful of the dome. Fixed buds are measured once
+     and only pairs with a free bud are checked (every pair of a 49-bud dome was checked 800 times for 5 moving buds) */
+  const free = heads.map((_, i) => i).filter(i => give[i] > 0);
+  if (radius) for (let i = 0; i < n; i++) r[i] = radius(i, pos[i].x, pos[i].y);
+  for (let round = 0; round < RELAX_ROUNDS; round++) {
     const pull = gather && round < GATHER_ROUNDS ? GATHER_PULL * (1 - round / GATHER_ROUNDS) : 0;
     let moved = pull > 0;   // still gathering: keep going even if no pair overlaps yet
     const pullY = Math.min(.5, pull / (gather && gather.squash || 1));
     if (pull) pos.forEach((p, i) => { if (pulled[i]) { p.x += (gather.x - p.x) * pull; p.y += (gather.y - p.y) * pullY; } });
-    // each bud's drawn size where it stands, once per round (it was measured again for every pair: n² calls a round)
-    if (radius) for (let i = 0; i < n; i++) r[i] = radius(i, pos[i].x, pos[i].y);
-    for (let i = 0; i < n; i++) {
-      for (let j = i + 1; j < n; j++) {
+    // each moving bud's drawn size where it stands, once per round (it was measured again for every pair)
+    if (radius) for (const i of free) r[i] = radius(i, pos[i].x, pos[i].y);
+    for (const i of free) {
+      for (let j = 0; j < n; j++) {
+        if (j === i || (j < i && give[j] > 0)) continue;   // each pair once: two free buds meet when i < j
         const share = give[i] + give[j];
-        if (!share) continue;
         const a = pos[i], b = pos[j], ri = r[i], rj = r[j];
         const min = ri + rj - 2 * overlap * Math.min(ri, rj);
         /* flat buds are ellipses: measured with y stretched by 1 / aspect they are circles again, pushed apart there.
@@ -198,4 +203,38 @@ function relaxBounds(sizes) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { packRadius, spiralRadii, interleave, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap };
+/* Where a flower added to an arranged bouquet goes: in at the edge, as a florist adds a stem, not a re-arranged dome
+   (re-arranging for one flower sent a third of the buds flying across it). Candidate places round the rim, in plan
+   (the side view's squash and the dome's lift undone); each scores for the dent it fills (a round dome) and for its
+   distance from buds of the same kind (an even mix), with a slight lean to the front, where the new flower shows. */
+const RIM_STEP_DEG = 5;
+const RIM_TUCK = .4;                 // the new bud's centre sits this share of its radius inside the rim: it touches its neighbours
+const RIM_DENT_W = 2, RIM_ROOM_W = 1, RIM_FRONT_W = .1;
+const RIM_ROOM_SPAN = 4;             // distance to the nearest bud of its kind counts up to this many radii
+/**
+ * @param {Array<{x: number, y: number, r: number, kind: string, lift?: number}>} heads the bouquet as it stands (side view)
+ * @param {number} r the new bud's radius @param {string} kind its kind
+ * @param {{x: number, y: number, squash: number}} centre the dome's centre in plan and the side view's squash
+ * @returns {{x: number, y: number}} where the new bud stands in the side view (no lift: it sits at the rim)
+ */
+function rimSpot(heads, r, kind, centre) {
+  if (!heads.length) return { x: centre.x, y: centre.y };
+  const plan = heads.map(h => ({ x: h.x - centre.x, y: (h.y + liftOf(h) - centre.y) / centre.squash, r: h.r, kind: h.kind }));
+  const same = plan.filter(h => h.kind === kind);
+  const candidates = [];
+  for (let deg = 0; deg < 360; deg += RIM_STEP_DEG) {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const reach = Math.max(...plan.map(h => h.x * c + h.y * s + h.r));   // how far the dome reaches this way
+    const d = Math.max(0, reach - r * RIM_TUCK);
+    candidates.push({ x: d * c, y: d * s, reach, front: s });
+  }
+  const widest = Math.max(...candidates.map(p => p.reach));
+  const best = candidates.reduce((top, p) => {
+    const room = same.length ? Math.min(1, Math.min(...same.map(h => Math.hypot(p.x - h.x, p.y - h.y))) / (r * RIM_ROOM_SPAN)) : 1;
+    const score = RIM_DENT_W * (widest - p.reach) / widest + RIM_ROOM_W * room + RIM_FRONT_W * p.front;
+    return score > top.score ? { ...p, score } : top;
+  }, { score: -Infinity });
+  return { x: centre.x + best.x, y: centre.y + best.y * centre.squash };
+}
+
+if (typeof module !== 'undefined') module.exports = { packRadius, spiralRadii, interleave, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap, rimSpot };
