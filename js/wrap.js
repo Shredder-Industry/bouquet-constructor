@@ -83,8 +83,6 @@ function wrapDefs(w) {
     + '<filter id="sheetShade" x="-20%" y="-20%" width="140%" height="140%">'
     + '<feDropShadow dx="3" dy="4" stdDeviation="4" flood-color="#1C140E" flood-opacity=".26"/></filter>'
     /* a cut paper edge is never ruler-straight: a faint, slow wobble (at 7 it looked torn) */
-    /* folds are soft shaded bands in real paper, never drawn lines */
-    + '<filter id="foldSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.8"/></filter>'
     /* the front sheets curve round the cone: in shade at both sides, lit a little left of the middle */
     + '<linearGradient id="coneShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1C140E" stop-opacity=".26"/>'
     + '<stop offset=".3" stop-color="#FFF8EE" stop-opacity=".12"/><stop offset=".55" stop-color="#FFF8EE" stop-opacity="0"/>'
@@ -137,11 +135,15 @@ function backSheets(e, bind, load = 0) {
   });
 }
 
-/* a fold catching the light: a broad soft valley in shade with a narrow lit ridge beside it, both blurred */
-const fold = (d, color, width = 2.5) => `<g filter="url(#foldSoft)">`
-  + `<path d="${d}" fill="none" stroke="${shade(color, -.45)}" stroke-opacity=".3" stroke-width="${f1(width * 2.4)}" stroke-linecap="round"/>`
-  + `<path d="${d}" transform="translate(${f1(width * 1.4)} 0)" fill="none" stroke="${shade(color, .45)}" stroke-opacity=".34"`
-  + ` stroke-width="${f1(width * .7)}" stroke-linecap="round"/></g>`;
+/* a fold catching the light: a broad soft valley in shade with a narrow lit ridge beside it. The softness is layered
+   strokes, wide and faint to narrow and darker: a blur filter on every fold was re-rendered on every frame the stage moved */
+const FOLD_VALLEY = [[3.4, .07], [2.2, .09], [1.1, .12]], FOLD_RIDGE = [[1.2, .12], [.55, .16]];   // [width share, opacity]
+const fold = (d, color, width = 2.5) => {
+  const line = (c, [w, op], dx = 0) => `<path d="${d}"${dx ? ` transform="translate(${f1(dx)} 0)"` : ''} fill="none" stroke="${c}"`
+    + ` stroke-opacity="${op}" stroke-width="${f1(width * w)}" stroke-linecap="round"/>`;
+  const dark = shade(color, -.45), lit = shade(color, .45);
+  return FOLD_VALLEY.map(v => line(dark, v)).join('') + FOLD_RIDGE.map(v => line(lit, v, width * 1.4)).join('');
+};
 /* a point share t of the way from p to q */
 const towards = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
 
