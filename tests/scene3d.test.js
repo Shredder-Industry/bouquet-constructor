@@ -96,6 +96,11 @@ test('stems without az/tilt (old saves, v1 links) are converted, not drawn at th
   assert.ok(scene3d.toView(out[0], 'side').x > 200, 'a bud right of centre stays on the right');
 });
 
+test('a bouquet already in 3D passes fromLegacy unchanged (the florist sees the customer layout, not a re-settled one)', () => {
+  const s = scene3d.arrange(stems(15), 6);
+  assert.deepEqual(scene3d.fromLegacy(s), s);
+});
+
 test('lean says which side of the binding a bud stands on', () => {
   assert.ok(scene3d.lean({ id: 1, kind: 'rose_red', az: 0, tilt: 40 }) > 0);
   assert.ok(scene3d.lean({ id: 1, kind: 'rose_red', az: 180, tilt: 40 }) < 0);

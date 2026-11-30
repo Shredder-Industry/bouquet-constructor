@@ -123,7 +123,8 @@
     return {
       ...inner,
       arrange, settle, drag, nudge,
-      fromLegacy: stems => settle(stems.map(clean)),
+      /* only a bouquet with old flat stems settles; one already in 3D is the customer's layout as it was */
+      fromLegacy: stems => (stems.every(hasAngles) ? stems.map(clean) : settle(stems.map(clean))),
       toView: (s, view) => place(clean(s), view),
       lean: s => place(clean(s), 'side').x - CAM_BIND.x,
       render: (state, selected) => inner.render({ ...state, stems: state.stems.map(withScreen) }, selected),
