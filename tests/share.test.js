@@ -33,9 +33,28 @@ test('a 51-stem bouquet fits in 2500 characters', () => {
 
 test('broken, truncated or foreign codes decode to null', () => {
   const good = encodeBouquet(state);
-  for (const bad of ['', '!!!', good.slice(0, good.length / 2), btoa('{"v":2,"s":[]}'), btoa('[1,2,3]')]) {
+  for (const bad of ['', '!!!', good.slice(0, good.length / 2), btoa('{"v":3,"s":[]}'), btoa('[1,2,3]')]) {
     assert.equal(decodeBouquet(bad), null, bad);
   }
+});
+
+test('a 3D bouquet round-trips as version 2', () => {
+  const s3 = { ...state, stems: [{ id: 4, kind: 'rose_red', az: 123.4, tilt: 41.26, rot: -12, manual: true }] };
+  const code = encodeBouquet(s3);
+  assert.equal(JSON.parse(Buffer.from(code, 'base64url').toString()).v, 2);
+  const b = decodeBouquet(code);
+  assert.deepEqual(b.stems.map(s => [s.id, s.kind, s.az, s.tilt, s.rot, s.manual]), [[1, 'rose_red', 123, 41.3, -12, true]]);
+});
+
+test('version 1 links still decode', () => {
+  const b = decodeBouquet(encodeBouquet(state));
+  assert.equal(b.stems[0].x, 200);
+  assert.equal(b.stems[0].az, undefined);
+});
+
+test('a 51-stem 3D bouquet still fits in 2500 characters', () => {
+  const stems = Array.from({ length: 51 }, (_, i) => ({ id: i + 1, kind: 'rose_powder', az: i * 7, tilt: 60.5, rot: -30 + i, manual: true }));
+  assert.ok(encodeBouquet({ ...state, stems }).length <= 2500);
 });
 
 test('card off encodes as no card', () => {

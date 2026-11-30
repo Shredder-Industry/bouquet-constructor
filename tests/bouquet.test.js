@@ -70,3 +70,14 @@ test('presetPrice adds flowers, wrap and gifts; presetStems counts stems', () =>
   assert.equal(presetPrice(p, catalog), 3300 + 1500 + 1250 + 4950);
   assert.equal(presetStems(p), 5);
 });
+
+test('sanitize keeps az/tilt in range and survives garbage', () => {
+  const out = sanitizeBouquet({ stems: [
+    { id: 1, kind: 'rose_red', az: 1e9 + 30, tilt: -40 }, { id: 2, kind: 'rose_red', az: 'x', tilt: 20 },
+    { id: 3, kind: 'rose_red', az: -90, tilt: 400 } ] }, catalog, limits).stems;
+  assert.ok(out[0].az >= 0 && out[0].az < 360, `az ${out[0].az}`);
+  assert.equal(out[0].tilt, 0);
+  assert.equal(out[1].az, undefined);
+  assert.equal(out[1].tilt, undefined);
+  assert.deepEqual([out[2].az, out[2].tilt], [270, 75]);
+});

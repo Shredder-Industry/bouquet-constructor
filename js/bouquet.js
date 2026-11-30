@@ -5,6 +5,11 @@ const bouquetHasKey = typeof hasKey === 'function' ? hasKey : require('./catalog
 const clampTo = (v, a, b) => Math.min(b, Math.max(a, v));
 const finiteOr0 = v => (Number.isFinite(v) ? v : 0);
 
+/* a stem of the 3D bouquet (js/scene3d.js) keeps its direction: az wrapped into 0..360, tilt within the bundle's cone */
+const STEM_TILT_MAX = 75;
+const stemDirection = s => (Number.isFinite(s.az) && Number.isFinite(s.tilt)
+  ? { az: ((s.az % 360) + 360) % 360, tilt: clampTo(s.tilt, 0, STEM_TILT_MAX) } : {});
+
 /* The one gate for any outside bouquet, from localStorage or from a link anyone could send: a clean state patch or null.
    limits = {maxStems, giftMax, cardMax, bounds: {x0, x1, y0, y1}} */
 function sanitizeBouquet(saved, catalog, limits) {
@@ -17,7 +22,7 @@ function sanitizeBouquet(saved, catalog, limits) {
   const card = { on: saved.card?.on === true, text: Array.from(String(saved.card?.text || '')).slice(0, cardMax).join('') };
   const stems = saved.stems.filter(s => s && bouquetHasKey(kinds, s.kind) && Number.isInteger(s.id)).slice(0, maxStems)
     .map(s => ({ id: s.id, kind: s.kind, rot: finiteOr0(s.rot), lift: finiteOr0(s.lift), manual: s.manual === true,
-      x: clampTo(finiteOr0(s.x), bounds.x0, bounds.x1), y: clampTo(finiteOr0(s.y), bounds.y0, bounds.y1) }));
+      x: clampTo(finiteOr0(s.x), bounds.x0, bounds.x1), y: clampTo(finiteOr0(s.y), bounds.y0, bounds.y1), ...stemDirection(s) }));
   const nextId = Math.max(Number.isInteger(saved.nextId) ? saved.nextId : 1, ...stems.map(s => s.id + 1));
   /* a wrap or ribbon the shop stopped selling falls back to its first one; the flowers stay */
   const wrap = bouquetHasKey(wraps, saved.wrap) ? saved.wrap : Object.keys(wraps)[0];
