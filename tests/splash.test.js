@@ -3,18 +3,18 @@ const assert = require('node:assert/strict');
 const { shouldShowSplash, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, SPLASH_LEAVE_AT }
   = require('../js/splash.js');
 
-test('splash shows on the first visit only', () => {
-  assert.equal(shouldShowSplash({seen: false, hash: '', search: ''}), true);
-  assert.equal(shouldShowSplash({seen: true, hash: '', search: ''}), false);
+test('splash shows on every visit, a reload included', () => {
+  assert.equal(shouldShowSplash({hash: '', search: ''}), true);
+  assert.equal(shouldShowSplash({seen: true, hash: '', search: ''}), true);
 });
 
 test('splash is skipped when someone opens a shared bouquet link', () => {
-  assert.equal(shouldShowSplash({seen: false, hash: '#b=abc', search: ''}), false);
+  assert.equal(shouldShowSplash({hash: '#b=abc', search: ''}), false);
 });
 
-test('?splash=1 forces the splash even after it was seen, ?splash=0 hides it', () => {
-  assert.equal(shouldShowSplash({seen: true, hash: '', search: '?splash=1'}), true);
-  assert.equal(shouldShowSplash({seen: false, hash: '', search: '?splash=0'}), false);
+test('?splash=1 forces the splash even on a shared link, ?splash=0 hides it', () => {
+  assert.equal(shouldShowSplash({hash: '#b=abc', search: '?splash=1'}), true);
+  assert.equal(shouldShowSplash({hash: '', search: '?splash=0'}), false);
 });
 
 test('easeOut starts fast and lands on 0 and 1', () => {
@@ -51,7 +51,7 @@ test('the name rises letter by letter: one slot per line, delays grow across bot
 
 test('the departure eases in and out and lands exactly on 1', () => {
   assert.equal(easeInOut(0), 0);
-  assert.equal(easeInOut(.5), .5);
+  assert.ok(Math.abs(easeInOut(.5) - .5) < 1e-12);
   assert.equal(easeInOut(1), 1);
   assert.ok(easeInOut(.1) < .1);                       // starts gently
   assert.equal(leaveProgress(0, 5000, 1900), 1);
@@ -61,4 +61,42 @@ test('a departure starts from where the finger let go and never jumps back', () 
   assert.equal(leaveProgress(.4, 0, 1900), .4);
   assert.ok(leaveProgress(.4, 300, 1900) > .4);
   assert.ok(leaveProgress(.8, 900, 1900) === 1);         // little way left, shorter trip
+});
+
+test('the veil over the constructor clears smoothly from a third of the way to near the end', () => {
+  const { veilOpacity } = require('../js/splash.js');
+  assert.equal(veilOpacity(0), 1);
+  assert.equal(veilOpacity(.3), 1);
+  assert.ok(Math.abs(veilOpacity(.6) - .5) < 1e-12);
+  assert.equal(veilOpacity(.9), 0);
+  assert.equal(veilOpacity(1), 0);
+  assert.ok(1 - veilOpacity(.33) < .02);                 // no sudden start
+});
+
+test('the curtain rises smoothly from a third of the way, all the way up by the end', () => {
+  const { curtainRise } = require('../js/splash.js');
+  assert.equal(curtainRise(0), 0);
+  assert.equal(curtainRise(.3), 0);
+  assert.ok(Math.abs(curtainRise(.65) - .5) < 1e-12);
+  assert.equal(curtainRise(1), 1);
+  assert.ok(curtainRise(.32) < .01);                     // no sudden start
+});
+
+test('each layer drifts against the pointer by its depth and rises by its own lift as the splash leaves', () => {
+  const { layerOffset, SPLASH_LAYERS } = require('../js/splash.js');
+  const back = SPLASH_LAYERS.back, fore = SPLASH_LAYERS.fore;
+  { const o = layerOffset(back, 0, 0, 0, 900); assert.ok(o.x === 0 && o.y === 0); }
+  const right = layerOffset(fore, .5, 0, 0, 900);
+  assert.ok(right.x < 0 && right.x === -.5 * fore.depth);           // moves away from the pointer
+  assert.ok(Math.abs(layerOffset(fore, 0, .5, 0, 900).y - -.5 * fore.depth * .6) < 1e-9);
+  assert.ok(Math.abs(layerOffset(back, 0, 0, 1, 900).y - -back.lift * 9) < 1e-9);   // lift is in % of the screen height
+  assert.ok(layerOffset(fore, 0, 0, 1, 900).y < layerOffset(back, 0, 0, 1, 900).y); // near flowers rise faster: depth
+});
+
+test('the name and the button shrink a little and melt away in the first part of the departure', () => {
+  const { stackLook } = require('../js/splash.js');
+  assert.deepEqual(stackLook(0), { scale: 1, opacity: 1 });
+  assert.equal(stackLook(.45).opacity, 0);
+  assert.ok(stackLook(.2).opacity > 0 && stackLook(.2).opacity < 1);
+  assert.ok(Math.abs(stackLook(1).scale - .94) < 1e-9);
 });
