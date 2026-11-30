@@ -1,5 +1,6 @@
 (() => {
-  const {kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, gifts: GIFTS, presets: PRESETS, problems: SHOP_PROBLEMS} = applyShop(LIBRARY, SHOP);
+  const CATALOG = applyShop(LIBRARY, SHOP);
+  const {kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, gifts: GIFTS, presets: PRESETS, problems: SHOP_PROBLEMS} = CATALOG;
   // a typo in js/shop.js must not pass unnoticed: the shop's developer sees it in the console, buyers see the library sizes
   if (SHOP_PROBLEMS.length) console.warn(`js/shop.js: пропущены неверные размеры\n${SHOP_PROBLEMS.join('\n')}`);
   const GIFT_MAX = 3;
@@ -26,24 +27,9 @@
   let state = {stems:[], gifts:{}, card:{on:false, text:''}, wrap: Object.keys(WRAPS)[0], ribbon: Object.keys(RIBBONS)[0], seed:1, nextId:1, view:'side'};
   let selected = null;
 
-  /* the one gate for any outside bouquet, from localStorage or from a link anyone could send: returns a clean state patch or null */
-  function sanitize(saved) {
-    if (!saved || typeof saved !== 'object' || !Array.isArray(saved.stems)) return null;
-    const gifts = Object.fromEntries(Object.entries(saved.gifts || {})
-      .filter(([k, n]) => hasKey(GIFTS, k) && Number.isInteger(n) && n > 0).map(([k, n]) => [k, Math.min(n, GIFT_MAX)]));
-    /* cut by code points: a half emoji would make encodeURIComponent throw on every render */
-    const card = {on: saved.card?.on === true, text: Array.from(String(saved.card?.text || '')).slice(0, CARD.maxLength).join('')};
-    const num = v => (Number.isFinite(v) ? v : 0);
-    const stems = saved.stems.filter(s => s && hasKey(KINDS, s.kind) && Number.isInteger(s.id)).slice(0, MAX_STEMS)
-      .map(s => ({id: s.id, kind: s.kind, rot: num(s.rot), lift: num(s.lift), manual: s.manual === true,
-        x: clamp(num(s.x), BOUNDS.x0, BOUNDS.x1), y: clamp(num(s.y), BOUNDS.y0, BOUNDS.y1)}));
-    const nextId = Math.max(Number.isInteger(saved.nextId) ? saved.nextId : 1, ...stems.map(s => s.id + 1));
-    /* a wrap or ribbon the shop stopped selling falls back to its first one; the flowers stay */
-    const wrap = hasKey(WRAPS, saved.wrap) ? saved.wrap : Object.keys(WRAPS)[0];
-    const ribbon = hasKey(RIBBONS, saved.ribbon) ? saved.ribbon : Object.keys(RIBBONS)[0];
-    return {stems, gifts, card, nextId, wrap, ribbon,
-      seed: Number.isInteger(saved.seed) ? saved.seed : 1, view: saved.view === 'top' ? 'top' : 'side'};
-  }
+  /* the one gate for any outside bouquet, from localStorage or from a link anyone could send (js/bouquet.js) */
+  const LIMITS = {maxStems: MAX_STEMS, giftMax: GIFT_MAX, cardMax: CARD.maxLength, bounds: BOUNDS};
+  const sanitize = saved => sanitizeBouquet(saved, CATALOG, LIMITS);
   function load() {
     try {
       const clean = sanitize(JSON.parse(localStorage.getItem(STORE_KEY)));
@@ -393,7 +379,7 @@
     if (state.stems.some(s => s.id === id)) {
       state = {...state, stems: settle(state.stems, id)};
       save();
-      renderOrderLinks(orderLines());
+      renderOrderLinks(receiptLines());
     }
     renderStage();
     swayStem(id);
@@ -537,28 +523,11 @@
       `<button type="button" class="rib" data-ribbon="${key}" aria-pressed="${key === state.ribbon}"><i style="background:${v.color}"></i>${esc(v.name)}</button>`).join('');
   }
 
-  /* label stays the message text; n/unit are for the receipt only */
-  function orderLines() {
-    const lines = Object.entries(KINDS).filter(([kind]) => countOf(kind))
-      .map(([kind, k]) => ({label: `${k.name} × ${countOf(kind)}`, name: k.name, n: countOf(kind), unit: k.price, sum: k.price * countOf(kind)}));
-    const w = WRAPS[state.wrap];
-    if (state.stems.length) lines.push({label: `Упаковка: ${w.name.toLowerCase()}`, sum: w.price});
-    if (state.stems.length) lines.push({label: `Лента: ${RIBBONS[state.ribbon].name.toLowerCase()}`, sum: 0});
-    const gifts = Object.entries(GIFTS).filter(([key]) => state.gifts[key])
-      .map(([key, g]) => ({label: `${g.name} × ${state.gifts[key]}`, name: g.name, n: state.gifts[key], unit: g.price, sum: g.price * state.gifts[key]}));
-    const card = state.card.on ? [{label: 'Открытка с текстом', sum: CARD.price, note: state.card.text.trim()}] : [];
-    return [...lines, ...gifts, ...card];
-  }
-  const orderTotal = lines => lines.reduce((a, l) => a + l.sum, 0);
-
-  /* the preset whose flowers match the bouquet exactly, for a friendlier title */
-  function matchingPreset() {
-    const counts = Object.fromEntries(Object.keys(KINDS).map(k => [k, countOf(k)]).filter(([, n]) => n));
-    return PRESETS.find(p => Object.keys(p.items).length === Object.keys(counts).length
-      && Object.entries(p.items).every(([k, n]) => counts[k] === n));
-  }
+  /* the receipt and the order message (js/bouquet.js); the preset whose flowers match exactly gives a friendlier title */
+  const receiptLines = () => orderLines(state, CATALOG, CARD.price);
+  const presetMatch = () => matchingPreset(state, CATALOG, PRESETS);
   function bouquetSummary() {
-    const g = giftCount(), p = matchingPreset();
+    const g = giftCount(), p = presetMatch();
     const base = state.stems.length ? stemsText(state.stems.length) : 'Букет пустой';
     return `${p ? `${p.name} · ` : ''}${base}${g ? ` + ${g} ${plural(g, 'подарок', 'подарка', 'подарков')}` : ''}`;
   }
@@ -582,7 +551,7 @@
         + `<span class="sum">${l.sum ? rub(l.sum) : 'бесплатно'}</span></li>`).join('')
       : `<li class="empty">Букет пока пустой</li>`;
     $('total').textContent = rub(orderTotal(lines));
-    const p = matchingPreset();
+    const p = presetMatch();
     $('orderTitle').textContent = floristMode ? 'Макет заказа' : p ? p.name : 'Ваш заказ';
     $('orderEyebrow').textContent = floristMode ? `${SHOP.name} · просмотр` : p ? 'Ваш заказ' : SHOP.name;
     $('orderLead').textContent = floristMode
@@ -596,7 +565,7 @@
   }
 
   function renderReceipt() {
-    const lines = orderLines();
+    const lines = receiptLines();
     renderBar(lines);
     renderOrderLinks(lines);
     if (!$('orderView').hidden) renderOrderView(lines);
@@ -674,9 +643,6 @@
   }
 
   /* ---------- presets ---------- */
-  const sumOf = (counts, catalog) => Object.entries(counts || {}).reduce((a, [k, n]) => a + catalog[k].price * n, 0);
-  const presetPrice = p => sumOf(p.items, KINDS) + WRAPS[p.wrap].price + sumOf(p.gifts, GIFTS);
-  const presetStems = p => Object.values(p.items).reduce((a, n) => a + n, 0);
   const PRESET_THUMBS = 3;
   /* the preset's main flowers, most numerous first, as overlapping round photos */
   const presetThumbs = p => `<span class="cthumbs" aria-hidden="true">${p.gifts ? '<span class="tag">с подарком</span>' : ''}${Object.entries(p.items)
@@ -684,7 +650,7 @@
     .map(([k]) => `<span class="ct">${preview(k)}</span>`).join('')}</span>`;
   $('presets').innerHTML = PRESETS.map((p, i) =>
     `<button type="button" class="combo" data-preset="${i}">${presetThumbs(p)}<span class="cn">${esc(p.name)}</span>`
-    + `<span class="cd">${esc(p.desc)} · ${presetStems(p)} шт</span><span class="cp">${rub(presetPrice(p))}</span></button>`).join('');
+    + `<span class="cd">${esc(p.desc)} · ${presetStems(p)} шт</span><span class="cp">${rub(presetPrice(p, CATALOG))}</span></button>`).join('');
 
   /* ---------- tabs ---------- */
   const TABS = ['presets', 'flowers', 'gifts', 'wrap', 'card'];
@@ -768,10 +734,10 @@
 
   /* ---------- order view ---------- */
   function openOrder({push = true} = {}) {
-    if (!orderLines().length && !floristMode) return;
+    if (!receiptLines().length && !floristMode) return;
     $('orderView').hidden = false;
     document.body.classList.add('ordering');
-    renderOrderView(orderLines());
+    renderOrderView(receiptLines());
     window.scrollTo({top:0});
     /* a history entry, so the phone's back button returns to the builder instead of leaving the shop */
     if (push) history.pushState({order:true}, '');
@@ -810,7 +776,7 @@
     state = {...state, stems: state.stems.map(s => s.id !== selected ? s : {...s, manual:true,
       x: clamp(s.x + dir[0] * step, BOUNDS.x0, BOUNDS.x1), y: clamp(s.y + dir[1] * step, BOUNDS.y0, BOUNDS.y1)})};
     save();
-    renderOrderLinks(orderLines());
+    renderOrderLinks(receiptLines());
     holdFrameForNudge(selected);
     renderStage();
   });
@@ -820,7 +786,7 @@
 
   const COPIED_MS = 1800;
   $('copy').addEventListener('click', () => {
-    const btn = $('copy'), text = orderText(orderLines()), fb = $('copyFallback');
+    const btn = $('copy'), text = orderText(receiptLines()), fb = $('copyFallback');
     const showFallback = () => { fb.value = text; fb.hidden = false; fb.focus(); fb.select(); };
     try {
       navigator.clipboard.writeText(text).then(() => {
