@@ -47,13 +47,14 @@ const grainStrength = w => WRAP_GRAIN[w && w.texture] ?? WRAP_GRAIN.paper;
 /* Paper under the scene light (js/light.js: from the top left): a ridged noise crumples the sheet into soft facets,
    the sheet's blurred outline rounds its edges, and the light shades both. Each layer gets its own crumple (seed),
    so overlapping sheets do not show the same creases. Felt barely creases, kraft creases most. */
-const PAPER_RELIEF = { kraft: 4, paper: 2.8, felt: 1.4 };
+/* low relief and broad facets: at 4 and a fine crumple the sheets read as hammered metal, not paper */
+const PAPER_RELIEF = { kraft: 2.8, paper: 1.9, felt: 1 };
 const PAPER_LAYERS = { paperLitBack: 3, paperLitFront: 11, paperLitTop: 17 };   // filter id: crumple seed
 const PAPER_LIGHT = { azimuth: 225, elevation: 45, color: '#FFF6EC', gain: 1.3, base: .08 };
 
 function paperLight(id, seed, relief) {
   return `<filter id="${id}" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">`
-    + `<feTurbulence type="turbulence" baseFrequency=".011 .016" numOctaves="2" seed="${seed}" result="crumple"/>`
+    + `<feTurbulence type="turbulence" baseFrequency=".007 .011" numOctaves="2" seed="${seed}" result="crumple"/>`
     + '<feGaussianBlur in="SourceAlpha" stdDeviation="5" result="edge"/>'
     + '<feComposite in="crumple" in2="edge" operator="arithmetic" k1="0" k2=".55" k3=".45" k4="0" result="bump"/>'
     + `<feDiffuseLighting in="bump" surfaceScale="${relief}" diffuseConstant="1" lighting-color="${PAPER_LIGHT.color}" result="light">`
@@ -82,6 +83,12 @@ function wrapDefs(w) {
     + '<filter id="sheetShade" x="-20%" y="-20%" width="140%" height="140%">'
     + '<feDropShadow dx="3" dy="4" stdDeviation="4" flood-color="#1C140E" flood-opacity=".26"/></filter>'
     /* a cut paper edge is never ruler-straight: a faint, slow wobble (at 7 it looked torn) */
+    /* folds are soft shaded bands in real paper, never drawn lines */
+    + '<filter id="foldSoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.8"/></filter>'
+    /* the front sheets curve round the cone: in shade at both sides, lit a little left of the middle */
+    + '<linearGradient id="coneShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1C140E" stop-opacity=".26"/>'
+    + '<stop offset=".3" stop-color="#FFF8EE" stop-opacity=".12"/><stop offset=".55" stop-color="#FFF8EE" stop-opacity="0"/>'
+    + '<stop offset=".82" stop-color="#1C140E" stop-opacity=".1"/><stop offset="1" stop-color="#1C140E" stop-opacity=".3"/></linearGradient>'
     + '<filter id="paperEdge" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".018"'
     + ` numOctaves="2" seed="5" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${PAPER_WOBBLE}"`
     + ' xChannelSelector="R" yChannelSelector="G"/></filter>';
@@ -130,24 +137,36 @@ function backSheets(e, bind, load = 0) {
   });
 }
 
-/* a fold line catching the light: a dark crease with a thin light ridge beside it */
-const fold = (d, color, width = 2.5) => `<path d="${d}" fill="none" stroke="${shade(color, -.45)}" stroke-opacity=".3" stroke-width="${width}"/>`
-  + `<path d="${d}" transform="translate(2.5 0)" fill="none" stroke="${shade(color, .42)}" stroke-opacity=".24" stroke-width="${width * .6}"/>`;
+/* a fold catching the light: a broad soft valley in shade with a narrow lit ridge beside it, both blurred */
+const fold = (d, color, width = 2.5) => `<g filter="url(#foldSoft)">`
+  + `<path d="${d}" fill="none" stroke="${shade(color, -.45)}" stroke-opacity=".3" stroke-width="${f1(width * 2.4)}" stroke-linecap="round"/>`
+  + `<path d="${d}" transform="translate(${f1(width * 1.4)} 0)" fill="none" stroke="${shade(color, .45)}" stroke-opacity=".34"`
+  + ` stroke-width="${f1(width * .7)}" stroke-linecap="round"/></g>`;
+/* a point share t of the way from p to q */
+const towards = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
 
 function wrapBackSvg(w, e, bind, load = 0) {
   const sheets = backSheets(e, bind, load), soft = w.texture === 'felt' ? 1.4 : 1;
   const bulge = (WRAP_SIDE_BULGE + load * LOAD_BULGE) * soft;
   const drawn = sheets.map((sh, i) => {
     const color = i % 2 ? w.side : w.back, { x0, x1, bx, midY, baseY, tip } = sh;
+    /* the corner of a square sheet: two almost straight cut edges meeting in a point, not a rounded cap */
+    const edgeL = `Q${f1((x0 + tip.x) / 2 - 2)} ${f1((sh.shoulderL + tip.y) / 2 - 3)} ${f1(tip.x)} ${f1(tip.y)}`;
     const d = `M${f1(bx - 10)} ${baseY}Q${f1(x0 - bulge)} ${f1(midY)} ${f1(x0)} ${f1(sh.shoulderL)}`
-      + `Q${f1((x0 + tip.x) / 2)} ${f1(tip.y - 4)} ${f1(tip.x)} ${f1(tip.y)}Q${f1((x1 + tip.x) / 2)} ${f1(tip.y - 2)} ${f1(x1)} ${f1(sh.shoulderR)}`
+      + `${edgeL}Q${f1((x1 + tip.x) / 2 + 2)} ${f1((sh.shoulderR + tip.y) / 2 - 2)} ${f1(x1)} ${f1(sh.shoulderR)}`
       + `Q${f1(x1 + bulge)} ${f1(midY)} ${f1(bx + 10)} ${baseY}Z`;
+    /* the sheet is doubled over: along one cut edge its folded layer shows as a slightly lighter band */
+    const turn = `M${f1(x0)} ${f1(sh.shoulderL)}${edgeL}L${f1(tip.x - 2)} ${f1(tip.y + 7)}`
+      + `Q${f1((x0 + tip.x) / 2)} ${f1((sh.shoulderL + tip.y) / 2 + 6)} ${f1(x0 + 3)} ${f1(sh.shoulderL + 8)}Z`;
     const diagonal = `M${f1(bx)} ${baseY}Q${f1((bx + tip.x) / 2 + 4)} ${f1(midY)} ${f1(tip.x)} ${f1(tip.y + 8)}`;
-    const pleats = [.3, .7].map(p => {
-      const px = x0 + (x1 - x0) * p;
-      return fold(`M${f1(bx + (p - .5) * 14)} ${baseY}Q${f1(px)} ${f1(midY + 10)} ${f1(px + (p - .5) * 10)} ${f1(Math.max(sh.shoulderL, sh.shoulderR) + 10)}`, color);
+    /* gathered folds rise from the binding and die out halfway up the sheet */
+    const pleats = [.3, .7].map((p, k) => {
+      const px = x0 + (x1 - x0) * p, reach = .45 + wrapHash(i * 5 + k) * .2;
+      const end = towards({ x: bx, y: baseY }, { x: px + (p - .5) * 10, y: Math.max(sh.shoulderL, sh.shoulderR) + 10 }, reach);
+      return fold(`M${f1(bx + (p - .5) * 14)} ${baseY}Q${f1((bx + end.x) / 2 + (p - .5) * 8)} ${f1((baseY + end.y) / 2)} ${f1(end.x)} ${f1(end.y)}`, color);
     }).join('');
-    return `<g filter="url(#sheetShade)"><path d="${d}" fill="url(#wrapBack${i})"/>${pleats}${fold(diagonal, color, 2)}</g>`;
+    return `<g filter="url(#sheetShade)"><path d="${d}" fill="url(#wrapBack${i})"/>`
+      + `<path d="${turn}" fill="${shade(color, .16)}" opacity=".7"/>${pleats}${fold(diagonal, color, 1.6)}</g>`;
   });
   const span = sheets.at(-1).x1 - sheets[0].x0;
   return `<defs>${sheets.map((sh, i) => sheetGradient(`wrapBack${i}`, i % 2 ? w.side : w.back, sh.light)).join('')}</defs>`
@@ -159,16 +178,19 @@ function wrapBackSvg(w, e, bind, load = 0) {
 /* one front sheet: top edge from corner a to corner b (a slanted edge: the two sheets cross in a V), gathered at the
    binding between gx0..gx1. The edge is turned out (turn ±1: which way), showing a narrow band of the paper's lighter inside */
 function frontSheet(id, color, a, b, gx0, gx1, sag, gatherY, turn) {
-  const pleats = [.2, .42, .64, .84].map(t => {
-    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, gx = gx0 + (gx1 - gx0) * t;
-    return fold(`M${f1(x)} ${f1(y + 6)}Q${f1((x + gx) / 2 + 5)} ${f1((y + gatherY) / 2)} ${f1(gx)} ${gatherY}`, color, 3);
+  /* the paper is smooth up top and gathered into folds only towards the binding: each fold starts part way down */
+  const pleats = [.18, .38, .56, .74, .9].map((t, k) => {
+    const top = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t + 6 }, g = { x: gx0 + (gx1 - gx0) * t, y: gatherY };
+    const start = towards(top, g, .22 + wrapHash(k * 7 + (turn > 0 ? 1 : 2)) * .25);
+    return fold(`M${f1(start.x)} ${f1(start.y)}Q${f1((start.x + g.x) / 2 + 4 * turn)} ${f1((start.y + g.y) / 2)} ${f1(g.x)} ${gatherY}`, color, 2.6);
   }).join('');
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 14 + sag };   // the edge sags between its corners
   const edge = `Q${f1(mid.x)} ${f1(mid.y)} ${f1(b.x)} ${f1(b.y)}`;
   const sideB = `C${f1(b.x + 2)} ${f1(b.y + 50)} ${f1(gx1 + 16)} ${gatherY - 46} ${f1(gx1)} ${gatherY}`;
   const sideA = `C${f1(gx0 - 16)} ${gatherY - 46} ${f1(a.x - 6)} ${f1(a.y + 70)} ${f1(a.x)} ${f1(a.y)}`;
   const lip = `M${f1(a.x)} ${f1(a.y)}${edge}L${f1(b.x + turn * 2)} ${f1(b.y + 9)}Q${f1(mid.x)} ${f1(mid.y + 9)} ${f1(a.x + turn * 4)} ${f1(a.y + 10)}Z`;
-  return `<path d="M${f1(a.x)} ${f1(a.y)}${edge}${sideB}L${f1(gx0)} ${gatherY}${sideA}Z" fill="url(#${id})"/>${pleats}`
+  const outline = `M${f1(a.x)} ${f1(a.y)}${edge}${sideB}L${f1(gx0)} ${gatherY}${sideA}Z`;
+  return `<path d="${outline}" fill="url(#${id})"/><path d="${outline}" fill="url(#coneShade)"/>${pleats}`
     + `<path d="${lip}" fill="${shade(color, .22)}"/>`
     + `<path class="front-edge" d="M${f1(a.x)} ${f1(a.y)}${edge}" fill="none" stroke="${shade(color, .45)}" stroke-width="1.4" opacity=".8"/>`;
 }

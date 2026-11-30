@@ -57,7 +57,8 @@
   const macaron = (x, y, c) => `<ellipse cx="${x}" cy="${y}" rx="13" ry="5" fill="${c}"/><rect x="${x - 12}" y="${y - 8}" width="24" height="4" rx="2" fill="#FFF4E4"/><ellipse cx="${x}" cy="${y - 9}" rx="13" ry="5.5" fill="${c}"/>`;
   const berry = (x, y) => `<ellipse cx="${x}" cy="${y}" rx="6" ry="7.5" fill="#C8102E"/><path d="M${x - 6} ${y}A6 7.5 0 0 1 ${x + 6} ${y}Z" fill="#4A2A1A"/>`
     + `<path d="M${x - 4} ${y - 3}l2 2l2-2l2 2" stroke="#F5EBDD" stroke-width=".9" fill="none"/>`;
-  const GIFT_DRAW = {
+  /* shaded gifts from js/gift-art.js; the flat ones below stay only as a fallback if that file is missing */
+  const GIFT_DRAW = typeof GIFT_ART !== 'undefined' ? GIFT_ART : {   // a top-level const is not on window
     bear: p => plush(p, 'bear'),
     bunny: p => plush(p, 'bunny'),
     cat: p => plush(p, 'cat'),

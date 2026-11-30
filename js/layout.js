@@ -25,6 +25,37 @@ function spiralRadii(sizes) {
   });
 }
 
+/**
+ * Order for a mixed dome: each kind spread all over it, as a florist mixes accents through the mass instead of grouping
+ * them. The spiral's places are filled one by one; each goes to the kind with the most room there (farthest from its own
+ * heads already placed), helped by how many places it still needs. Spacing a kind evenly along the spiral was not enough:
+ * every 5th or 8th place of a golden-angle spiral runs along one arm, so the kind piled up on one side.
+ * @param {string[]} kinds one per head @param {number} seed breaks ties between kinds
+ * @returns {number[]} indices into kinds, in spiral order
+ */
+const MIX_NEED = .75;   // how much a kind's remaining need counts against its room
+function interleave(kinds, seed) {
+  const n = kinds.length, groups = new Map();
+  kinds.forEach((k, i) => groups.set(k, [...(groups.get(k) || []), i]));
+  let s = (seed * 2654435761) >>> 0;
+  const tie = new Map([...groups.keys()].map(k => { s = (s * 1664525 + 1013904223) >>> 0; return [k, s / 4294967296 * 1e-6]; }));
+  const placed = new Map([...groups.keys()].map(k => [k, []]));
+  const order = [];
+  for (let i = 0; i < n; i++) {
+    const r = Math.sqrt((i + .5) / n), p = { x: r * Math.cos(i * RELAX_GOLDEN), y: r * Math.sin(i * RELAX_GOLDEN) };
+    let best = null, bestScore = -Infinity;
+    for (const [k, left] of groups) {
+      if (!left.length) continue;
+      const room = Math.min(2, ...placed.get(k).map(q => Math.hypot(p.x - q.x, p.y - q.y)));
+      const score = room + MIX_NEED * left.length / (n - i) + tie.get(k);
+      if (score > bestScore) { bestScore = score; best = k; }
+    }
+    order.push(groups.get(best).shift());
+    placed.get(best).push(p);
+  }
+  return order;
+}
+
 /* greenery tucked under the edge of the dome; angles in degrees, dist as a share of the radius */
 function bedSprigs(radius, seed) {
   const count = Math.min(BED_MAX, Math.max(BED_MIN, Math.round(radius / BED_PER_UNIT)));
@@ -53,18 +84,30 @@ const RELAX_GOLDEN = Math.PI * (3 - Math.sqrt(5));   // direction for two heads 
    Without it the spiral's gaps stayed (pushes only ever move buds apart). Greenery (pull: false) stays at the rim. */
 const GATHER_ROUNDS = 200, GATHER_PULL = .08;
 
+/* a head's height for its width as seen (aspect, default 1: round); two heads meet as if both had their average */
+const aspectOf = h => (h.aspect > 0 ? h.aspect : 1);
+const pairAspect = (a, b) => (aspectOf(a) + aspectOf(b)) / 2;
+const liftOf = h => h.lift || 0;   // how much higher the dome holds this bud than its place in plan
+
 /**
- * @param {Array<{x: number, y: number, r: number, mass: number, fixed?: boolean}>} heads side-view centres and visible radii
+ * @param {Array<{x: number, y: number, r: number, mass: number, fixed?: boolean, aspect?: number}>} heads side-view centres
+ *   and visible half-widths; aspect: height for width of the bloom as drawn (a side-view rose is about 0.6), default round;
+ *   lift: how much higher the dome holds the bud than its place in plan (the top view adds it back)
  * @param {{bounds: {x0: number, x1: number, y0: number, y1: number}, overlap?: number, gather?: {x: number, y: number, squash?: number}}} opts
  *   gather: draw the free heads (not fixed, pull !== false) together towards this point first;
  *   squash (dome height / width, as in the side view) pulls harder vertically, so they close into a dome, not a column
  *   radius(i, x, y): the head's drawn radius where it stands now (the side view draws edge and deep buds smaller);
- *   laid out at its full size such a bud left a visible gap around it. Defaults to the head's r
+ *   laid out at its full size such a bud left a visible gap around it. Defaults to the head's r;
+ *   byArea: free heads give way by their drawn area instead of their mass (arranging a whole dome keeps its mix)
  * @returns {Array<object>} the same heads, x and y moved (whole units); the input is not changed
  */
-function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP, gather = null, radius = null }) {
+function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP, gather = null, radius = null, byArea = false }) {
   const pos = heads.map(h => ({ x: h.x, y: h.y }));
-  const give = heads.map(h => (h.fixed ? 0 : 1 / Math.max(1e-6, h.mass)));
+  /* byArea: a head gives way by its drawn area, not its weight. Run over a whole dome, real weights (a hydrangea weighs
+     6.6 roses but looks 1.8 of one) let the light buds yield until the heavy ones had sunk into the centre; equal shares
+     pushed the big ones out to the rim instead (a big head has more neighbours pushing it). Area keeps an even mix even.
+     Weight is for a drop, where it reads right */
+  const give = heads.map(h => (h.fixed ? 0 : 1 / Math.max(1e-6, byArea ? h.r * h.r : h.mass)));
   const keepIn = p => {
     p.x = Math.min(bounds.x1, Math.max(bounds.x0, p.x));
     p.y = Math.min(bounds.y1, Math.max(bounds.y0, p.y));
@@ -82,12 +125,15 @@ function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP, gather = null, rad
         const a = pos[i], b = pos[j];
         const ri = radius ? radius(i, a.x, a.y) : heads[i].r, rj = radius ? radius(j, b.x, b.y) : heads[j].r;
         const min = ri + rj - 2 * overlap * Math.min(ri, rj);
-        let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        /* flat buds are ellipses: measured with y stretched by 1 / aspect they are circles again, pushed apart there.
+           A lifted bud (the dome's centre stands higher) is measured where it stands in plan, its lift taken off */
+        const k = pairAspect(heads[i], heads[j]);
+        let dx = b.x - a.x, dy = (b.y + liftOf(heads[j]) - a.y - liftOf(heads[i])) / k, d = Math.hypot(dx, dy);
         if (d >= min) continue;
         if (d < 1e-6) { dx = Math.cos(j * RELAX_GOLDEN); dy = Math.sin(j * RELAX_GOLDEN); d = 1; }
         const push = (min - d) / d;
-        a.x -= dx * push * give[i] / share; a.y -= dy * push * give[i] / share;
-        b.x += dx * push * give[j] / share; b.y += dy * push * give[j] / share;
+        a.x -= dx * push * give[i] / share; a.y -= dy * k * push * give[i] / share;
+        b.x += dx * push * give[j] / share; b.y += dy * k * push * give[j] / share;
         keepIn(a); keepIn(b);
         moved = true;
       }
@@ -106,9 +152,9 @@ function visibleShare(heads, i) {
   const front = heads.filter((o, j) => j !== i && (o.y > h.y || (o.y === h.y && j > i)));
   const points = [{ x: h.x, y: h.y }];
   for (const f of [.35, .7, .95]) for (let a = 0; a < 24; a++) {
-    points.push({ x: h.x + Math.cos(a * Math.PI / 12) * h.r * f, y: h.y + Math.sin(a * Math.PI / 12) * h.r * f });
+    points.push({ x: h.x + Math.cos(a * Math.PI / 12) * h.r * f, y: h.y + Math.sin(a * Math.PI / 12) * h.r * f * aspectOf(h) });
   }
-  const seen = points.filter(p => !front.some(o => Math.hypot(p.x - o.x, p.y - o.y) < o.r)).length;
+  const seen = points.filter(p => !front.some(o => Math.hypot(p.x - o.x, (p.y - o.y) / aspectOf(o)) < o.r)).length;
   return Math.round(seen / points.length * 100) / 100;
 }
 
@@ -143,4 +189,4 @@ function relaxBounds(sizes) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap };
+if (typeof module !== 'undefined') module.exports = { packRadius, spiralRadii, interleave, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap };

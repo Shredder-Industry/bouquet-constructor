@@ -25,12 +25,13 @@
       {transform: tr(p, 'scale(1.1) rotate(4deg)'), opacity: 1, offset: .65},
       {transform: tr(p, 'scale(1) rotate(0deg)'), opacity: 1},
     ], {duration: GROW_MS, delay: delay + STEM_MS * .45, easing: EASE, fill: 'backwards'});
-    const stem = svg.querySelector(`[data-stem="${id}"]`);
-    if (stem && stem.getTotalLength) {
+    // a stem is a group of strokes (js/stem.js): each one draws itself in
+    svg.querySelectorAll(`[data-stem="${id}"] path`).forEach(stem => {
+      if (!stem.getTotalLength) return;
       const len = stem.getTotalLength();
       stem.animate([{strokeDasharray: len, strokeDashoffset: -len}, {strokeDasharray: len, strokeDashoffset: 0}],
         {duration: STEM_MS, delay, easing: EASE, fill: 'backwards'});
-    }
+    });
   }
 
   function leave(svg, node) {
