@@ -76,3 +76,68 @@ test('extents span the stems, an empty bouquet gets a default box', () => {
   assert.deepEqual(scene.extents([]), { minX: 140, maxX: 260, minY: 170, maxY: 250 });
   assert.deepEqual(scene.extents([{ x: 100, y: 50 }, { x: 300, y: 250 }]), { minX: 100, maxX: 300, minY: 50, maxY: 250 });
 });
+
+/* ---------- drawing ---------- */
+const baseState = n => ({ stems: scene.arrange(stems(n), 3), gifts: {}, wrap: 'kraft', ribbon: 'sage', seed: 3, view: 'side' });
+const headCount = markup => (markup.match(/class="head"/g) || []).length;
+
+for (const view of ['side', 'top']) {
+  test(`${view} view draws one head per stem, so the picture matches the order`, () => {
+    for (const n of [0, 1, 5, 25, 51]) {
+      const out = scene.render({ ...baseState(n), view }, null);
+      assert.equal(headCount(out.markup), n, `${n} stems`);
+    }
+  });
+}
+
+test('render gives the full frame and the label of each view', () => {
+  assert.deepEqual(scene.render(baseState(3), null).base, { w: 400, h: 510 });
+  assert.deepEqual(scene.render({ ...baseState(3), view: 'top' }, null).base, { w: 400, h: scene.TOP_H });
+  assert.equal(scene.render(baseState(3), null).label, 'Букет, вид сбоку');
+  assert.equal(scene.render({ ...baseState(3), view: 'top' }, null).label, 'Букет, вид сверху');
+});
+
+test('the side view draws the bouquet\'s shadow on the table only when there are flowers', () => {
+  assert.match(scene.render(baseState(5), null).markup, /class="ground"/);
+  assert.doesNotMatch(scene.render(baseState(0), null).markup, /class="ground"/);
+});
+
+test('the selected bud gets the dashed ring', () => {
+  for (const view of ['side', 'top']) {
+    const state = { ...baseState(5), view };
+    const rings = markup => (markup.match(/<circle[^>]*stroke-dasharray/g) || []).length;
+    assert.equal(rings(scene.render(state, state.stems[2].id).markup), 1, view);
+    assert.equal(rings(scene.render(state, null).markup), 0, view);
+  }
+});
+
+test('a wrapped bouquet draws the bow below its binding', () => {
+  assert.match(scene.render(baseState(5), null).markup, /class="bow"/);
+});
+
+test('the wrap is drawn unless the bouquet goes without one', () => {
+  const withWrap = scene.render(baseState(5), null).markup;
+  const bare = scene.render({ ...baseState(5), wrap: 'none' }, null).markup;
+  assert.ok(withWrap.length > bare.length);
+});
+
+test('gifts appear next to the bouquet, with a badge for more than one', () => {
+  const out = scene.render({ ...baseState(3), gifts: { bear_small: 2 } }, null).markup;
+  assert.match(out, /×2/);
+});
+
+test('head boxes are centred on each head and bigger from above', () => {
+  const state = baseState(4);
+  const side = scene.headBoxes(state.stems, 'side'), top = scene.headBoxes(state.stems, 'top');
+  assert.equal(side.length, 4);
+  side.forEach((b, i) => {
+    assert.ok(Math.abs(b.x + b.width / 2 - state.stems[i].x) < 1e-9);
+    assert.ok(Math.abs(b.y + b.height / 2 - state.stems[i].y) < 1e-9);
+    assert.ok(top[i].width > b.width);
+  });
+});
+
+test('deeper buds are drawn smaller and darker, greenery is not', () => {
+  const out = scene.render(baseState(15), null).markup;
+  assert.match(out, /style="filter:brightness\(0\.9\d*\)"/);
+});
