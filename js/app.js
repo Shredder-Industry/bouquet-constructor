@@ -24,8 +24,9 @@
   function load() {
     try {
       const clean = sanitize(JSON.parse(localStorage.getItem(STORE_KEY)));
-      // a bouquet saved before buds made room for each other settles now; hand-placed buds stay where they were put
-      if (clean) { state = {...state, ...clean, stems: SCENE.settle(clean.stems)}; return true; }
+      /* a bouquet saved before buds made room for each other settles now; hand-placed buds stay where they were put.
+         No gathering: the saved dome is gathered already, and re-gathering it cost ~60 ms behind the splash */
+      if (clean) { state = {...state, ...clean, stems: SCENE.settle(clean.stems, null, false)}; return true; }
     } catch (e) { /* storage unavailable: start from a preset */ }
     return false;
   }
@@ -246,6 +247,7 @@
       `<button type="button" data-filter="${c.key}" aria-pressed="${c.key === flowerFilter}">${c.label}${c.n ? `<span class="badge">${c.n}</span>` : ''}</button>`).join('');
   }
 
+  let renderedGifts = null;
   function renderCatalog() {
     const full = state.stems.length >= MAX_STEMS;
     const shown = Object.keys(KINDS).filter(kind => matchesFilter(kind, flowerFilter));
@@ -258,10 +260,15 @@
       ? `<p class="list-empty">В букете пока нет цветов. <button type="button" class="link" data-filter="all">Показать все</button></p>`
       : (picked.length ? `<p class="list-label">В букете · ${picked.length}</p>${picked.map(row).join('')}<p class="list-label">Ещё цветы</p>` : '')
         + rest.map(row).join('');
-    $('gifts').innerHTML = Object.entries(GIFTS).map(([key, g]) => {
-      const n = state.gifts[key] || 0;
-      return rowItem({attr:'gift', key, name:g.name, price:g.price, n, art:giftPreview(key), canAdd: n < GIFT_MAX});
-    }).join('');
+    // the gift list (shaded drawings, ~40 KB of markup) is rebuilt only when the gifts change, not on every added flower
+    const giftsKey = JSON.stringify(state.gifts);
+    if (giftsKey !== renderedGifts) {
+      renderedGifts = giftsKey;
+      $('gifts').innerHTML = Object.entries(GIFTS).map(([key, g]) => {
+        const n = state.gifts[key] || 0;
+        return rowItem({attr:'gift', key, name:g.name, price:g.price, n, art:giftPreview(key), canAdd: n < GIFT_MAX});
+      }).join('');
+    }
     window.stageMotion?.bumpSteppers($('builder'));
   }
 
@@ -471,13 +478,15 @@
   /* ---------- stage size: full → compact while scrolling the list → mini while typing the card ---------- */
   const stageCol = document.querySelector('.stage-col');
   const COMPACT_AFTER = 24;
-  let mini = false, expanded = false;
+  let mini = false, expanded = false, lastTabsTop = '';
   function layoutStage() {
     const scrolled = window.scrollY > tabsAnchor() + COMPACT_AFTER - stageCol.offsetHeight;
     stageCol.classList.toggle('mini', mini && !expanded);
     stageCol.classList.toggle('compact', !mini && scrolled && !expanded);
     $('expand').hidden = !(mini || scrolled) || expanded;
-    document.documentElement.style.setProperty('--tabs-top', `${stageCol.offsetHeight}px`);
+    // runs on every scroll event: the root's style is touched only when the value changes, or the whole page restyles
+    const tabsTop = `${stageCol.offsetHeight}px`;
+    if (tabsTop !== lastTabsTop) { lastTabsTop = tabsTop; document.documentElement.style.setProperty('--tabs-top', tabsTop); }
   }
   addEventListener('scroll', () => { if (expanded && window.scrollY < 4) expanded = false; layoutStage(); }, {passive:true});
   addEventListener('resize', layoutStage);
