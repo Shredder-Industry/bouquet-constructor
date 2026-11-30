@@ -68,10 +68,11 @@
     if (changed) restart(svg, 'breathe');
   }
 
+  /* restarts a CSS animation: the class comes off now and back on the next frame. Reading the layout to force the
+     restart (getBoundingClientRect) recalculated the whole page right after the stage was redrawn: ~10 ms a change */
   function restart(el, cls) {
     el.classList.remove(cls);
-    void el.getBoundingClientRect();
-    el.classList.add(cls);
+    requestAnimationFrame(() => el.classList.add(cls));
   }
 
   /* price roll + stepper bump: only when the value really changed */

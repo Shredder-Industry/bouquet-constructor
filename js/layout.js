@@ -78,11 +78,16 @@ const RELAX_OVERLAP = .25;     // neighbours may overlap by this share of the sm
 /* a heavy 51-stem dome needs several hundred sweeps to settle (120 left a gypsophila under a rose); it stops as soon as
    nothing moves, and runs only when the bouquet changes, never while a bud is dragged (about 85 ms at worst) */
 const RELAX_ROUNDS = 800;
+/* settled: no pair overlaps more than this (scene units, a tenth of a pixel or less). The drawn size shifts a little as a
+   bud moves (edge, depth), so without it sub-pixel nudges never stopped and every change ran all 800 rounds */
+const RELAX_SETTLED = .1;
 const RELAX_GOLDEN = Math.PI * (3 - Math.sqrt(5));   // direction for two heads on exactly the same spot
 /* gather: for the first rounds every free head is drawn towards the bouquet's centre, a little less each round, while
    the pushes keep neighbours from overlapping more than allowed; the buds close up like a florist's hand-tied dome.
    Without it the spiral's gaps stayed (pushes only ever move buds apart). Greenery (pull: false) stays at the rim. */
-const GATHER_ROUNDS = 200, GATHER_PULL = .08;
+/* the same total pull as 200 rounds at .08 in 120 rounds: every added flower re-gathers the whole dome, and these rounds
+   are most of its cost. Shorter (80 rounds) left heavy heads sinking in and small domes not closed */
+const GATHER_ROUNDS = 120, GATHER_PULL = .13;
 
 /* a head's height for its width as seen (aspect, default 1: round); two heads meet as if both had their average */
 const aspectOf = h => (h.aspect > 0 ? h.aspect : 1);
@@ -113,29 +118,33 @@ function relaxHeads(heads, { bounds, overlap = RELAX_OVERLAP, gather = null, rad
     p.y = Math.min(bounds.y1, Math.max(bounds.y0, p.y));
   };
   const pulled = heads.map((h, i) => Boolean(gather) && give[i] > 0 && h.pull !== false);
-  for (let round = 0; round < RELAX_ROUNDS; round++) {
+  const n = heads.length, lift = heads.map(liftOf), aspect = heads.map(aspectOf), r = heads.map(h => h.r);  for (let round = 0; round < RELAX_ROUNDS; round++) {
     const pull = gather && round < GATHER_ROUNDS ? GATHER_PULL * (1 - round / GATHER_ROUNDS) : 0;
     let moved = pull > 0;   // still gathering: keep going even if no pair overlaps yet
     const pullY = Math.min(.5, pull / (gather && gather.squash || 1));
     if (pull) pos.forEach((p, i) => { if (pulled[i]) { p.x += (gather.x - p.x) * pull; p.y += (gather.y - p.y) * pullY; } });
-    for (let i = 0; i < heads.length; i++) {
-      for (let j = i + 1; j < heads.length; j++) {
+    // each bud's drawn size where it stands, once per round (it was measured again for every pair: n² calls a round)
+    if (radius) for (let i = 0; i < n; i++) r[i] = radius(i, pos[i].x, pos[i].y);
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
         const share = give[i] + give[j];
         if (!share) continue;
-        const a = pos[i], b = pos[j];
-        const ri = radius ? radius(i, a.x, a.y) : heads[i].r, rj = radius ? radius(j, b.x, b.y) : heads[j].r;
+        const a = pos[i], b = pos[j], ri = r[i], rj = r[j];
         const min = ri + rj - 2 * overlap * Math.min(ri, rj);
         /* flat buds are ellipses: measured with y stretched by 1 / aspect they are circles again, pushed apart there.
            A lifted bud (the dome's centre stands higher) is measured where it stands in plan, its lift taken off */
-        const k = pairAspect(heads[i], heads[j]);
-        let dx = b.x - a.x, dy = (b.y + liftOf(heads[j]) - a.y - liftOf(heads[i])) / k, d = Math.hypot(dx, dy);
+        const k = (aspect[i] + aspect[j]) / 2;
+        let dx = b.x - a.x;
+        if (dx >= min || -dx >= min) continue;   // too far apart sideways to touch: skip the square root
+        let dy = (b.y + lift[j] - a.y - lift[i]) / k, d = Math.hypot(dx, dy);
         if (d >= min) continue;
         if (d < 1e-6) { dx = Math.cos(j * RELAX_GOLDEN); dy = Math.sin(j * RELAX_GOLDEN); d = 1; }
         const push = (min - d) / d;
         a.x -= dx * push * give[i] / share; a.y -= dy * k * push * give[i] / share;
         b.x += dx * push * give[j] / share; b.y += dy * k * push * give[j] / share;
         keepIn(a); keepIn(b);
-        moved = true;
+        // an overlap too small to see still gets its nudge, but does not keep the whole dome settling
+        if (min - d > RELAX_SETTLED) moved = true;
       }
     }
     if (!moved) break;

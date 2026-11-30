@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { lightBucket, lightFilterId, headShadow, lightDefs, groundShadow, litBud } = require('../js/light.js');
+const { lightBucket, lightFilterId, headShadow, lightDefs, groundShadow, litBud, budShadow } = require('../js/light.js');
 
 test('each bud uses the filter of the nearest weight group', () => {
   assert.equal(lightBucket(7), 8);
@@ -46,12 +46,26 @@ test('seen from above shadows are shorter and lighter', () => {
   assert.equal(defs.match(/<filter/g).length, 11);
 });
 
-test('the light wraps the leaning bud from outside, so it never turns with the bud', () => {
-  const g = litBud('<image/>', 'lit12', 14.5);
-  assert.match(g, /^<g filter="url\(#lit12\)"><g class="sway"><g transform="rotate\(14\.5\)"><image\/><\/g><\/g><\/g>$/);
+test('the shadow sits outside the leaning bud, so it never turns with the bud', () => {
+  const g = litBud('<image/>', '<ellipse class="bud-shadow"/>', 14.5);
+  assert.equal(g, '<g><ellipse class="bud-shadow"/><g class="sway"><g transform="rotate(14.5)"><image/></g></g></g>');
 });
 
-test('an upright bud gets no rotate, a bud without light gets no filter, sway stays for both', () => {
-  assert.equal(litBud('<image/>', 'lit5', 0), '<g filter="url(#lit5)"><g class="sway"><image/></g></g>');
+test('an upright bud gets no rotate, a bud without a shadow gets none, sway stays for both', () => {
+  assert.equal(litBud('<image/>', '<ellipse/>', 0), '<g><ellipse/><g class="sway"><image/></g></g>');
   assert.equal(litBud('<image/>', null, 0), '<g class="sway"><image/></g>');
+});
+
+/* performance: a blur filter on every bud was re-rendered on every frame of the stage's motion (about 12 fps while
+   buds grew and glided); the shadow is now a soft gradient ellipse, no filter */
+test('a bud shadow is a soft ellipse cast away from the light, sized to the bud, with no filter', () => {
+  const s = budShadow(12, 40), sizes = { rx: Number(/rx="([\d.]+)"/.exec(s)[1]), ry: Number(/ry="([\d.]+)"/.exec(s)[1]) };
+  assert.doesNotMatch(s, /filter/);
+  assert.match(s, /fill="url\(#budShadow\)"/);
+  const { dx, dy, opacity } = headShadow(12);
+  assert.match(s, new RegExp(`cx="${dx}" cy="${dy}"`));
+  assert.match(s, new RegExp(`opacity="${opacity}"`));
+  assert.ok(sizes.rx > 40 && sizes.ry < sizes.rx, 'wider than the bud, flatter seen from the side');
+  assert.ok(Number(/rx="([\d.]+)"/.exec(budShadow(12, 40, true))[1]) < sizes.rx + 1, 'shorter seen from above');
+  assert.match(lightDefs(), /<radialGradient id="budShadow"/);
 });

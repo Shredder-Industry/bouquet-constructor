@@ -144,6 +144,15 @@ test('the front sheets cross in a V with their outer corners raised above the mi
   for (const m of ys) assert.ok(Math.abs(Number(m[2]) - Number(m[4])) > 40, 'a slanted edge: ' + m[0]);
 });
 
+/* performance: 28 blurred fold groups were re-rendered on every frame the stage moved */
+test('folds are soft without a blur filter: layered strokes, light to dark', () => {
+  for (const svg of [wrapFrontSvg(kraft, extents, bind), wrapBackSvg(kraft, extents, bind)]) {
+    assert.doesNotMatch(svg, /foldSoft/);
+    assert.match(svg, /stroke-opacity="0?\.\d+"/);
+  }
+  assert.doesNotMatch(wrapDefs(kraft), /id="foldSoft"/);
+});
+
 test('a wrapped bouquet throws a wider shadow on the table than its bare stems', () => {
   const rx = g => Number(/rx="([\d.]+)"/.exec(g)[1]);
   assert.ok(rx(groundShadow(210, 488, 160)) > rx(groundShadow(210, 488)));
