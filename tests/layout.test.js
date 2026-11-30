@@ -1,6 +1,58 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap } = require('../js/layout.js');
+const { packRadius, spiralRadii, bedSprigs, relaxHeads, visibleShare, nearHeads, relaxBounds, relaxOverlap, interleave } = require('../js/layout.js');
+
+/* a florist's mixed dome: every kind spread evenly over it, one by one, not grouped and not all big ones in the centre */
+/* where the spiral puts place i of n (unit disk), as js/app.js lays out a dome */
+const GOLD = Math.PI * (3 - Math.sqrt(5));
+const spiralAt = (i, n) => ({ x: Math.sqrt((i + .5) / n) * Math.cos(i * GOLD), y: Math.sqrt((i + .5) / n) * Math.sin(i * GOLD) });
+/* how far a kind's heads lean to one side: their centre's distance from the dome's centre (0 all round, ~0.7 one side) */
+function sideLean(kinds, order, kind) {
+  const ps = order.map((idx, i) => (kinds[idx] === kind ? spiralAt(i, kinds.length) : null)).filter(Boolean);
+  return Math.hypot(ps.reduce((a, p) => a + p.x, 0) / ps.length, ps.reduce((a, p) => a + p.y, 0) / ps.length);
+}
+
+test('interleave spreads every kind all round the dome, not along one arm of the spiral', () => {
+  // these mixes piled a kind up on one side when it was only spaced evenly along the spiral (every 5th place is one arm)
+  const mixes = [{ h: 5, rp: 6, ch: 4, rs: 4 }, { p: 5, r: 9 }, { h: 3, r: 10, c: 4 }, { a: 15, b: 5, c: 5, d: 3 }, { a: 4, b: 4, c: 4 }];
+  for (const mix of mixes) for (const seed of [1, 2, 3]) {
+    const kinds = Object.entries(mix).flatMap(([k, c]) => Array(c).fill(k));
+    const order = interleave(kinds, seed);
+    assert.deepEqual([...order].sort((a, b) => a - b), kinds.map((_, i) => i), 'every head once');
+    for (const k of Object.keys(mix)) if (mix[k] >= 3) {
+      assert.ok(sideLean(kinds, order, k) <= .35, JSON.stringify(mix) + ' ' + k + ' leans ' + sideLean(kinds, order, k).toFixed(2));
+    }
+  }
+});
+
+/* how far out the big heads sit against the small ones, in plan (lift taken off, squash undone): 1 = evenly mixed */
+function bigOut(heads, out) {
+  const plan = out.map((h, i) => ({ x: h.x, y: (h.y + (heads[i].lift || 0)) / FLAT, big: heads[i].r > 50 }));
+  const cx = plan.reduce((a, h) => a + h.x, 0) / plan.length, cy = plan.reduce((a, h) => a + h.y, 0) / plan.length;
+  const mean = list => list.reduce((a, h) => a + Math.hypot(h.x - cx, h.y - cy), 0) / list.length;
+  return mean(plan.filter(h => h.big)) / mean(plan.filter(h => !h.big));
+}
+
+test('byArea: big heavy heads mixed into the spiral stay mixed, they neither sink into the centre nor drift to the rim', () => {
+  // 115-wide hydrangeas (18 cm, weighed as 6.6 roses) mixed into 72-wide roses; one spiral varies a lot, so several
+  const opts = { bounds: BOUNDS, gather: { x: 200, y: 190, squash: .62 } };
+  const runs = [[20, 4], [12, 3], [30, 5]].flatMap(([n, every]) => [1, 3].map(seed => {
+    const sizes = Array.from({ length: n }, (_, i) => (i % every === 1 ? 115 : 72));
+    const heads = dome(sizes, seed).map(h => ({ ...h, aspect: FLAT, mass: h.r > 50 ? 18 ** 2 : 7 ** 2 }));
+    return [bigOut(heads, relaxHeads(heads, opts)), bigOut(heads, relaxHeads(heads, { ...opts, byArea: true }))];
+  }));
+  const mean = k => runs.reduce((a, r) => a + r[k], 0) / runs.length;
+  runs.forEach(([weight, area]) => assert.ok(area > weight, 'by area further out than by weight: ' + area + ' vs ' + weight));
+  assert.ok(mean(1) - mean(0) >= .15, 'by weight they sank in (the bug): ' + mean(0).toFixed(2) + ' vs ' + mean(1).toFixed(2));
+  assert.ok(mean(1) >= .9 && mean(1) <= 1.3, 'by area they stay spread over the dome: ' + mean(1).toFixed(2));
+});
+
+test('interleave is deterministic, keeps a one-kind bouquet in order and handles an empty one', () => {
+  const kinds = ['a', 'b', 'b', 'c', 'a', 'b'];
+  assert.deepEqual(interleave(kinds, 4), interleave(kinds, 4));
+  assert.deepEqual(interleave(['r', 'r', 'r'], 2), [0, 1, 2]);
+  assert.deepEqual(interleave([], 1), []);
+});
 
 test('packRadius grows with the total head area, not just the count', () => {
   const small = packRadius([34, 34, 34, 34, 34]);
@@ -197,6 +249,52 @@ test('gather with a squash closes the buds into a dome wider than it is tall, as
   const span = k => Math.max(...out.map(h => h[k])) - Math.min(...out.map(h => h[k]));
   assert.ok(span('x') > span('y') * 1.2, span('x') + ' x ' + span('y'));
   assert.ok(worstVisible(out) >= .5);
+});
+
+/* seen from the side a bloom is a flat ellipse, about 0.6 as tall as it is wide: laid out as circles, the rows of a dome
+   stood apart with a band of stems showing between them */
+const FLAT = .6;
+const ellipseGap = (a, b) => Math.hypot(b.x - a.x, (b.y - a.y) / FLAT) / (a.r + b.r);   // < 1: the ellipses overlap
+
+test('aspect: a flat bud above another closes up to their visible height, not their width', () => {
+  const pair = [{ x: 200, y: 140, r: 40, mass: 1, aspect: FLAT }, { x: 200, y: 260, r: 40, mass: 1, aspect: FLAT }];
+  const out = relaxHeads(pair, { bounds: BOUNDS, gather: { x: 200, y: 200, squash: .62 } });
+  const dy = Math.abs(out[1].y - out[0].y);
+  assert.ok(dy <= 80 * FLAT + 1, 'no band between the rows: ' + dy);
+  assert.ok(dy >= 80 * FLAT * .75 - 1, 'and not on top of each other: ' + dy);
+});
+
+test('aspect: side by side the buds keep their full width apart', () => {
+  const out = relaxHeads([{ x: 200, y: 200, r: 40, mass: 1, aspect: FLAT }, { x: 201, y: 200, r: 40, mass: 1, aspect: FLAT }], { bounds: BOUNDS });
+  assert.ok(Math.abs(out[1].x - out[0].x) >= 60 - 1);
+});
+
+test('lift: a bud raised in the dome is kept apart from the front bud by where it stands in plan, not where it shows', () => {
+  // the back bud shows 30 higher only because it is lifted 36: in plan it stands on the front one (the top view overlapped)
+  const out = relaxHeads([{ x: 200, y: 200, r: 40, mass: 1, aspect: FLAT, lift: 36 }, { x: 200, y: 230, r: 40, mass: 1, aspect: FLAT }],
+    { bounds: BOUNDS });
+  const planDy = Math.abs((out[1].y) - (out[0].y + 36)) / FLAT;
+  assert.ok(planDy >= 80 * .75 - 1, 'apart in plan: ' + planDy);
+});
+
+test('visibleShare reads flat buds as ellipses: two touching rows are both fully visible', () => {
+  const heads = [{ x: 0, y: 0, r: 40, aspect: FLAT }, { x: 0, y: 48, r: 40, aspect: FLAT }];
+  assert.equal(visibleShare(heads, 0), 1);
+});
+
+test('a dome of flat buds has no gaps and no bud on top of another', () => {
+  for (const n of [7, 11, 15, 25]) {
+    const heads = dome(Array(n).fill(86)).map(h => ({ ...h, aspect: FLAT }));
+    const out = relaxHeads(heads, { bounds: BOUNDS, gather: { x: 200, y: 190, squash: .62 } });
+    const gaps = out.map((h, i) => out.filter((_, j) => j !== i).map(o => ellipseGap(h, o)));
+    const touches = gaps.map(g => g.filter(v => v <= 1.02).length), mean = touches.reduce((a, b) => a + b, 0) / n;
+    // laid out as circles these domes averaged 1.5 to 3 touching neighbours: rows stood apart
+    assert.ok(mean >= 3.3, n + ' buds: closed up, each touches ' + mean.toFixed(2) + ' neighbours on average');
+    assert.ok(Math.min(...touches) >= 2, n + ' buds: none left alone, ' + touches);
+    const closest = Math.min(...gaps.flat());   // allowed overlap .25, whole-unit rounding takes a little more
+    assert.ok(closest >= .72, n + ' buds: none sits on another, closest ' + closest.toFixed(2));
+    assert.ok(worstVisible(out) >= .5, n + ' buds: ' + worstVisible(out));
+  }
 });
 
 test('radius: buds drawn smaller where they stand (edge, depth) are laid out at that size, so no gap shows between them', () => {
