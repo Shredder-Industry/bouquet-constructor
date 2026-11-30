@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Прототип: объёмный купол букета</title>
+<style>
+  body{margin:0;background:#F3EEE8;font:14px/1.45 -apple-system,"Helvetica Neue",sans-serif;color:#3A3330}
+  h1{font:italic 28px Georgia,serif;color:#9C4A5E;margin:22px 28px 2px}
+  .sub{margin:0 28px 14px;color:#6E645E;max-width:1100px}
+  .controls{display:flex;gap:22px;align-items:center;flex-wrap:wrap;margin:0 28px 14px}
+  .controls button{border:1px solid #CDBFB3;background:#FBF8F4;border-radius:99px;padding:6px 14px;font:inherit;cursor:pointer}
+  .controls button[aria-pressed=true]{background:#3A3330;color:#fff;border-color:#3A3330}
+  .controls label{display:flex;gap:10px;align-items:center}
+  .row{display:flex;gap:18px;padding:0 28px 30px;flex-wrap:wrap}
+  figure{margin:0;width:330px}
+  canvas{width:330px;height:360px;border-radius:20px;display:block;
+         background:radial-gradient(120% 90% at 50% 35%,#FBF8F4 0%,#EFE8E0 70%,#E6DDD3 100%)}
+  figcaption{margin:8px 4px;font-size:13px}
+  .stat b{font-variant-numeric:tabular-nums}
+  .bad{color:#B3122E}
+</style>
+</head>
+<body>
+<h1>Прототип: объёмный купол</h1>
+<p class="sub">Черновик, в конструктор не идёт. Стебли выходят из перевязки в 3D, головки — шары реального размера, которые расталкивают друг друга (до 15% перекрытия). Один и тот же букет снят тремя камерами. Новые фото из fal, ракурс каждой головки выбирается по углу к камере. Под каждым видом — сколько видно каждого цветка (зелень не считается). <b>Красная обводка</b> — цветок виден меньше чем на 50%.</p>
+<div class="controls">
+  <div id="sizes"></div>
+  <label>Своя камера сбоку: <input id="elev" type="range" min="0" max="60" value="45"> <b id="elevVal">45°</b></label>
+  <label><input id="outline" type="checkbox" checked> обводить спрятанные</label>
+</div>
+<div class="row">
+  <figure><canvas id="c15" width="880" height="960"></canvas><figcaption>Сбоку, камера <b>15°</b> (как в дизайне) · <span class="stat" id="s15"></span></figcaption></figure>
+  <figure><canvas id="c30" width="880" height="960"></canvas><figcaption>Сбоку, камера <b>30°</b> (предметная съёмка) · <span class="stat" id="s30"></span></figcaption></figure>
+  <figure><canvas id="cX" width="880" height="960"></canvas><figcaption>Сбоку, камера <b id="elevCap">45°</b> (ползунок) · <span class="stat" id="sX"></span></figcaption></figure>
+  <figure><canvas id="cTop" width="880" height="960"></canvas><figcaption>Сверху · <span class="stat" id="sTop"></span></figcaption></figure>
+</div>
+<script src="../../js/library.js"></script>
+<script>
+/* ---------- data ---------- */
+const FAL = '../../assets/flowers/fal/';
+const PICK = {chrysanthemum:1, daisy:1, eucalyptus:2, gypsophila:1, hydrangea_blue:1, lavender:1, peony_pink:1, peony_white:1,
+  rose_cream:1, rose_powder:1, rose_red:2, rose_spray:1, rose_white:1, sunflower:1, tulip_lilac:2, tulip_yellow:1};
+const K = LIBRARY.flowers;
+const BOUQUETS = {
+  '7 цветов': [['rose_powder', 5], ['peony_white', 2], ['eucalyptus', 3], ['gypsophila', 3]],
+  '15 цветов': [['rose_powder', 5], ['rose_cream', 4], ['peony_pink', 3], ['eustoma_none', 0], ['tulip_lilac', 3], ['eucalyptus', 4], ['gypsophila', 3]],
+  '25 цветов': [['rose_red', 9], ['rose_white', 6], ['peony_white', 3], ['chrysanthemum', 4], ['daisy', 3], ['eucalyptus', 5], ['lavender', 3]],
+  '51 роза': [['rose_red', 51]],
+};
+
+/* ---------- images: measure the bloom from the alpha channel ---------- */
+const imgs = {};
+function load(src) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+}
+/* bloom box: for top / 3/4 views the whole cutout; for the side view the widest band in the upper part (the head, not the leaves) */
+function measure(im, side) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'); g.drawImage(im, 0, 0, S, S);
+  const a = g.getImageData(0, 0, S, S).data, rows = [];
+  for (let y = 0; y < S; y++) { let x0 = S, x1 = -1; for (let x = 0; x < S; x++) if (a[(y * S + x) * 4 + 3] > 40) { x0 = Math.min(x0, x); x1 = x; } rows.push([x0, x1]); }
+  const filled = rows.map((r, y) => r[1] >= 0 ? y : -1).filter(y => y >= 0);
+  const top = filled[0], bottom = filled.at(-1);
+  if (!side) {
+    const xs = rows.filter(r => r[1] >= 0);
+    const x0 = Math.min(...xs.map(r => r[0])), x1 = Math.max(...xs.map(r => r[1]));
+    return {cx: (x0 + x1) / 2 / S, cy: (top + bottom) / 2 / S, w: (x1 - x0) / S};
+  }
+  // the head: from the top down to where the cutout first narrows to under 45% of the widest row seen so far
+  let widest = 0, end = bottom, x0 = S, x1 = 0;
+  for (let y = top; y <= bottom; y++) {
+    const [a0, a1] = rows[y]; if (a1 < 0) continue;
+    const w = a1 - a0;
+    if (w > widest) widest = w;
+    if (y > top + 10 && w < widest * .45) { end = y; break; }
+    x0 = Math.min(x0, a0); x1 = Math.max(x1, a1);
+  }
+  return {cx: (x0 + x1) / 2 / S, cy: (top + end) / 2 / S, w: (x1 - x0) / S};
+}
+async function loadKind(k) {
+  if (imgs[k]) return;
+  const side = await load(`${FAL}${k}_s55_${PICK[k]}.png`), q34 = await load(`${FAL}${k}_q34.png`), top = await load(`${FAL}${k}_top.png`);
+  imgs[k] = {side: {im: side, ...measure(side, !K[k].filler)}, q34: {im: q34, ...measure(q34, false)}, top: {im: top, ...measure(top, false)}};
+}
+
+/* ---------- model ---------- */
+const BIND = {x: 220, y: 430};
+const LEN = 250, DEG = Math.PI / 180, GOLDEN = Math.PI * (3 - Math.sqrt(5));
+const TILT_MAX = 75 * DEG, PEN = .15;
+const diam = k => 86 * Math.pow((K[k].cm?.head || 6) / 7, .6) * (K[k].filler ? .75 : 1);
+const lenOf = k => LEN * Math.sqrt((K[k].cm?.height || 50) / 50) * (K[k].filler ? .8 : 1);
+
+function build(spec) {
+  const list = spec.flatMap(([k, n]) => Array.from({length: n}, () => k)).filter(k => K[k]);
+  const flowers = list.filter(k => !K[k].filler), fillers = list.filter(k => K[k].filler);
+  // mix kinds through the dome: round-robin by kind
+  const byKind = {}; flowers.forEach(k => (byKind[k] ||= []).push(k));
+  const mixed = []; let left = flowers.length;
+  while (left) for (const k in byKind) if (byKind[k].length) { mixed.push(byKind[k].pop()); left--; }
+  const n = mixed.length;
+  const bodies = mixed.map((k, i) => ({k, r: diam(k) / 2, len: lenOf(k), filler: false, roll: (i * 47) % 360,
+    tilt: 62 * DEG * Math.sqrt((i + .5) / n), az: i * GOLDEN}));
+  fillers.forEach((k, i) => bodies.push({k, r: diam(k) / 2, len: lenOf(k), filler: true, roll: (i * 71) % 360,
+    tilt: 66 * DEG, az: (i + .5) * 2 * Math.PI / fillers.length + .3}));
+  bodies.forEach(b => Object.assign(b, toXYZ(b)));
+  solve(bodies);
+  return bodies;
+}
+const toXYZ = b => ({x: Math.sin(b.tilt) * Math.cos(b.az) * b.len, y: Math.cos(b.tilt) * b.len, z: Math.sin(b.tilt) * Math.sin(b.az) * b.len});
+
+/* position-based solve: back onto the stem sphere, cone limit, sphere collisions, gather towards the axis early on */
+function solve(B) {
+  const ROUNDS = 400, GATHER = 220;
+  for (let round = 0; round < ROUNDS; round++) {
+    const pull = round < GATHER ? .05 * (1 - round / GATHER) : 0;
+    for (const b of B) if (!b.filler && pull) { b.x -= b.x * pull; b.z -= b.z * pull; }
+    for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
+      const a = B[i], c = B[j];
+      if (a.filler && c.filler) continue;
+      const min = a.r + c.r - 2 * PEN * Math.min(a.r, c.r) - (a.filler || c.filler ? Math.min(a.r, c.r) * .6 : 0);
+      let dx = c.x - a.x, dy = c.y - a.y, dz = c.z - a.z, d = Math.hypot(dx, dy, dz);
+      if (d >= min) continue;
+      if (d < 1e-6) { dx = Math.cos(j); dz = Math.sin(j); dy = 0; d = 1; }
+      const push = (min - d) / d;
+      const ga = a.filler ? 1 : c.filler ? 0 : .5, gc = 1 - ga;
+      a.x -= dx * push * ga; a.y -= dy * push * ga; a.z -= dz * push * ga;
+      c.x += dx * push * gc; c.y += dy * push * gc; c.z += dz * push * gc;
+    }
+    // greenery tucks in just under the outer ring of flowers, it neither stands over the dome nor hangs below it
+    const rim = Math.max(...B.filter(b => !b.filler).map(b => Math.acos(Math.min(1, b.y / b.len))));
+    for (const b of B) if (b.filler) {
+      const h = Math.hypot(b.x, b.z) || 1, t = Math.min(TILT_MAX, rim + 6 * DEG);
+      b.x = b.x / h * Math.sin(t) * b.len; b.z = b.z / h * Math.sin(t) * b.len; b.y = Math.cos(t) * b.len;
+    }
+    for (const b of B) {   // back onto its stem length, inside the cone
+      const d = Math.hypot(b.x, b.y, b.z) || 1;
+      b.x *= b.len / d; b.y *= b.len / d; b.z *= b.len / d;
+      const t = Math.acos(Math.max(-1, Math.min(1, b.y / b.len)));
+      if (t > TILT_MAX) {
+        const h = Math.hypot(b.x, b.z) || 1, s = Math.sin(TILT_MAX) * b.len / h;
+        b.x *= s; b.z *= s; b.y = Math.cos(TILT_MAX) * b.len;
+      }
+    }
+  }
+}
+
+/* ---------- cameras ---------- */
+function cam(view, elev) {
+  if (view === 'top') return {
+    p: b => ({x: BIND.x + b.x * .9, y: 240 + b.z * .9, d: b.y, s: .9}),
+    dir: {x: 0, y: 1, z: 0}, bind: {x: BIND.x, y: 240},
+  };
+  const e = elev * DEG, ce = Math.cos(e), se = Math.sin(e);
+  return {
+    p: b => ({x: BIND.x + b.x, y: BIND.y - (b.y * ce - b.z * se), d: b.z * ce + b.y * se, s: 1}),
+    dir: {x: 0, y: se, z: ce}, bind: BIND,
+  };
+}
+
+/* ---------- drawing ---------- */
+function draw(canvas, bodies, view, elev, statEl, outline) {
+  const g = canvas.getContext('2d'), C = cam(view, elev);
+  g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 440, 480);
+  const P = bodies.map(b => {
+    const p = C.p(b), n = {x: b.x / b.len, y: b.y / b.len, z: b.z / b.len};
+    const dot = n.x * C.dir.x + n.y * C.dir.y + n.z * C.dir.z;
+    const ang = Math.acos(Math.max(-1, Math.min(1, dot))) / DEG;
+    const shot = view === 'top' && b.filler ? 'side' : ang < 30 ? 'top' : ang < 60 ? 'q34' : 'side';
+    // on-screen direction of the stem from the bind to the head: the sprite's "up"
+    const pb = C.p({x: 0, y: 0, z: 0});
+    let up = Math.atan2(p.x - pb.x, -(p.y - pb.y));
+    if (shot === 'side') up *= .55;   // a side-view bloom leans with its stem, but not all the way
+    const aspect = shot === 'side' && !b.filler ? .7 : shot === 'q34' ? .85 : 1;
+    return {b, ...p, shot, up, aspect, r: b.r * p.s};
+  });
+  // stems first, back to front
+  const order = [...P].sort((a, c) => a.d - c.d);
+  g.lineCap = 'round';
+  for (const h of order) {
+    if (view === 'top') continue;
+    g.strokeStyle = h.b.filler ? '#6E8A62' : '#4C7A3C'; g.lineWidth = h.b.filler ? 1.6 : 3;
+    g.globalAlpha = .55 + .45 * Math.min(1, Math.max(0, (h.d + 200) / 400));
+    g.beginPath(); g.moveTo(C.bind.x, C.bind.y + 40); g.quadraticCurveTo(C.bind.x + (h.x - C.bind.x) * .25, C.bind.y - 30, h.x, h.y); g.stroke();
+  }
+  g.globalAlpha = 1;
+  // heads, far to near; fillers drawn before flowers at the same depth band
+  for (const h of order) {
+    const set = imgs[h.b.k][h.shot], W = h.r * 2 / set.w * (h.b.filler ? 1.6 : 1);
+    const dim = Math.max(.82, Math.min(1, .91 + h.d / 2600));
+    g.save(); g.translate(h.x, h.y);
+    g.rotate(h.shot === 'top' ? (h.b.roll * DEG) : h.up);
+    g.filter = `brightness(${dim.toFixed(3)})`;
+    g.shadowColor = 'rgba(50,25,20,.35)'; g.shadowBlur = 10; g.shadowOffsetY = 4;
+    g.drawImage(set.im, -set.cx * W, -set.cy * W, W, W);
+    g.restore();
+  }
+  // visibility of each flower: share of sample points in its bloom not covered by nearer flowers
+  const flowers = P.filter(h => !h.b.filler);
+  const vis = flowers.map(h => {
+    const near = flowers.filter(o => o !== h && o.d > h.d);
+    let seen = 0, total = 0;
+    for (const f of [0, .35, .7, .92]) for (let a = 0; a < (f ? 24 : 1); a++) {
+      const x = h.x + Math.cos(a * Math.PI / 12) * h.r * f, y = h.y + Math.sin(a * Math.PI / 12) * h.r * f * h.aspect;
+      total++;
+      if (!near.some(o => Math.hypot(x - o.x, (y - o.y) / o.aspect) < o.r * .95)) seen++;
+    }
+    return seen / total;
+  });
+  if (outline) flowers.forEach((h, i) => { if (vis[i] < .5) {
+    g.strokeStyle = '#B3122E'; g.lineWidth = 2; g.setLineDash([4, 3]);
+    g.beginPath(); g.ellipse(h.x, h.y, h.r, h.r * h.aspect, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+  } });
+  const min = Math.min(...vis), avg = vis.reduce((s, v) => s + v, 0) / vis.length;
+  const under50 = vis.filter(v => v < .5).length, under65 = vis.filter(v => v < .65).length;
+  statEl.innerHTML = `хуже всех видно <b>${Math.round(min * 100)}%</b>, в среднем <b>${Math.round(avg * 100)}%</b>; `
+    + `меньше 50%: <b class="${under50 ? 'bad' : ''}">${under50}</b> из ${vis.length}, меньше 65%: <b>${under65}</b>`;
+}
+
+/* ---------- page ---------- */
+let current = '7 цветов', bodies = [];
+async function show() {
+  const spec = BOUQUETS[current];
+  await Promise.all(spec.map(([k]) => K[k] ? loadKind(k) : null));
+  bodies = build(spec);
+  redraw();
+}
+function redraw() {
+  const elev = +document.getElementById('elev').value, o = document.getElementById('outline').checked;
+  document.getElementById('elevVal').textContent = document.getElementById('elevCap').textContent = elev + '°';
+  draw(document.getElementById('c15'), bodies, 'side', 15, document.getElementById('s15'), o);
+  draw(document.getElementById('c30'), bodies, 'side', 30, document.getElementById('s30'), o);
+  draw(document.getElementById('cX'), bodies, 'side', elev, document.getElementById('sX'), o);
+  draw(document.getElementById('cTop'), bodies, 'top', 90, document.getElementById('sTop'), o);
+}
+const sizes = document.getElementById('sizes');
+Object.keys(BOUQUETS).forEach(name => {
+  const b = document.createElement('button'); b.textContent = name; b.setAttribute('aria-pressed', name === current);
+  b.onclick = () => { current = name; [...sizes.children].forEach(x => x.setAttribute('aria-pressed', x === b)); show(); };
+  sizes.appendChild(b); sizes.append(' ');
+});
+document.getElementById('elev').oninput = redraw;
+document.getElementById('outline').onchange = redraw;
+show();
+</script>
+</body>
+</html>
