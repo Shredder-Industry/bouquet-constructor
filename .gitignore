@@ -6,3 +6,6 @@
 
 # generation logs
 assets/flowers/*.log
+
+# brand files made for social profiles, not used by the site
+assets/brand/

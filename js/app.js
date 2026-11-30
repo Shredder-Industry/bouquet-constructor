@@ -1,55 +1,31 @@
 (() => {
-  const {kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, gifts: GIFTS, presets: PRESETS, problems: SHOP_PROBLEMS} = applyShop(LIBRARY, SHOP);
+  const CATALOG = applyShop(LIBRARY, SHOP);
+  const {kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, gifts: GIFTS, presets: PRESETS, problems: SHOP_PROBLEMS} = CATALOG;
   // a typo in js/shop.js must not pass unnoticed: the shop's developer sees it in the console, buyers see the library sizes
   if (SHOP_PROBLEMS.length) console.warn(`js/shop.js: пропущены неверные размеры\n${SHOP_PROBLEMS.join('\n')}`);
   const GIFT_MAX = 3;
-  // ground points next to the bouquet: front-left, front-right, back-left, back-right
-  const GIFT_SLOTS = {
-    side:[{x:74,y:450},{x:328,y:458},{x:46,y:376},{x:356,y:384}],
-    top: [{x:60,y:432},{x:340,y:432},{x:50,y:100},{x:350,y:100}],   // corners, clear of a big dome now gifts are larger
-  };
-  const BIND = {x:200, y:400};
-  const BOUNDS = {x0:30, x1:370, y0:40, y1:330};
+  /* the dome layout and the stage's geometry (js/scene.js) */
+  const SCENE = createScene({...CATALOG, library: LIBRARY});
+  const {BIND, BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;
   const STORE_KEY = `bouquet-workshop-v2-${SHOP.id}`;
-  const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-  const SQUASH = .62;            // dome height / width in the side view
-  const TOP_H = 440, TOP_CY = 220; // top-view canvas
 
   const rub = n => formatMoney(n, SHOP.currency);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const {rng, DRAW, DRAW_TOP, ATTACH, DIRECTIONAL, GIFT_DRAW} = ART;
-  const drawHead = kind => DRAW[KINDS[kind].type](KINDS[kind].pal || {});
-  // scope: each place a gift is drawn gets its own ids (js/gift-art.js), or a hidden copy would steal its gradients
-  const drawGift = (key, scope) => GIFT_DRAW[GIFTS[key].draw](GIFTS[key].pal || {}, `${scope}-${key}-`);
+  const {rng, ATTACH} = ART;
   /* ---------- state ---------- */
   const MAX_STEMS = 51;
   const CARD = {price: SHOP.cardPrice, maxLength:200};
   let state = {stems:[], gifts:{}, card:{on:false, text:''}, wrap: Object.keys(WRAPS)[0], ribbon: Object.keys(RIBBONS)[0], seed:1, nextId:1, view:'side'};
   let selected = null;
 
-  /* the one gate for any outside bouquet, from localStorage or from a link anyone could send: returns a clean state patch or null */
-  function sanitize(saved) {
-    if (!saved || typeof saved !== 'object' || !Array.isArray(saved.stems)) return null;
-    const gifts = Object.fromEntries(Object.entries(saved.gifts || {})
-      .filter(([k, n]) => hasKey(GIFTS, k) && Number.isInteger(n) && n > 0).map(([k, n]) => [k, Math.min(n, GIFT_MAX)]));
-    /* cut by code points: a half emoji would make encodeURIComponent throw on every render */
-    const card = {on: saved.card?.on === true, text: Array.from(String(saved.card?.text || '')).slice(0, CARD.maxLength).join('')};
-    const num = v => (Number.isFinite(v) ? v : 0);
-    const stems = saved.stems.filter(s => s && hasKey(KINDS, s.kind) && Number.isInteger(s.id)).slice(0, MAX_STEMS)
-      .map(s => ({id: s.id, kind: s.kind, rot: num(s.rot), lift: num(s.lift), manual: s.manual === true,
-        x: clamp(num(s.x), BOUNDS.x0, BOUNDS.x1), y: clamp(num(s.y), BOUNDS.y0, BOUNDS.y1)}));
-    const nextId = Math.max(Number.isInteger(saved.nextId) ? saved.nextId : 1, ...stems.map(s => s.id + 1));
-    /* a wrap or ribbon the shop stopped selling falls back to its first one; the flowers stay */
-    const wrap = hasKey(WRAPS, saved.wrap) ? saved.wrap : Object.keys(WRAPS)[0];
-    const ribbon = hasKey(RIBBONS, saved.ribbon) ? saved.ribbon : Object.keys(RIBBONS)[0];
-    return {stems, gifts, card, nextId, wrap, ribbon,
-      seed: Number.isInteger(saved.seed) ? saved.seed : 1, view: saved.view === 'top' ? 'top' : 'side'};
-  }
+  /* the one gate for any outside bouquet, from localStorage or from a link anyone could send (js/bouquet.js) */
+  const LIMITS = {maxStems: MAX_STEMS, giftMax: GIFT_MAX, cardMax: CARD.maxLength, bounds: BOUNDS};
+  const sanitize = saved => sanitizeBouquet(saved, CATALOG, LIMITS);
   function load() {
     try {
       const clean = sanitize(JSON.parse(localStorage.getItem(STORE_KEY)));
       // a bouquet saved before buds made room for each other settles now; hand-placed buds stay where they were put
-      if (clean) { state = {...state, ...clean, stems: settle(clean.stems)}; return true; }
+      if (clean) { state = {...state, ...clean, stems: SCENE.settle(clean.stems)}; return true; }
     } catch (e) { /* storage unavailable: start from a preset */ }
     return false;
   }
@@ -59,75 +35,9 @@
 
   const newStem = (kind, r) => ({id: state.nextId++, kind, x:200, y:200, rot: Math.round((r() - .5) * 60), manual:false});
 
-  const HEAD_SVG_SIZE = 34;   // drawn heads are about this wide at scale 1
-  const headSize = kind => KINDS[kind].photo ? KINDS[kind].photo.size * PHOTO_HEAD_SCALE : HEAD_SVG_SIZE * (KINDS[kind].scale || 1);
-  const DOME_LIFT = 36;   // centre heads stand this much higher than the rim
-  /* greenery tucks in under the outer heads and only peeks out at the edge, it does not stand up over the dome */
-  const FILLER_RING = .78, FILLER_RING_SPREAD = .12;
-
-  /* flowers fill a dense spiral, each kind mixed evenly over the whole dome as a florist spreads accents through the mass
-     (js/layout.js interleave); greenery tucks in under the edge */
-  function arrange(stems, seed) {
-    const r = rng(seed * 9973);
-    const auto = stems.filter(s => !s.manual);
-    const flowers = auto.filter(s => !KINDS[s.kind].filler);
-    const main = interleave(flowers.map(s => s.kind), seed).map(i => flowers[i]);
-    const fillers = auto.filter(s => KINDS[s.kind].filler);
-    const sizes = main.map(s => headSize(s.kind));
-    const rx = packRadius(sizes), ry = rx * SQUASH, radii = spiralRadii(sizes), offset = r() * Math.PI * 2;
-    const place = (rad, th) => {
-      const lift = Math.round(Math.max(0, 1 - rad * rad) * DOME_LIFT);
-      return {x: clamp(Math.round(200 + rad * Math.cos(th) * rx), BOUNDS.x0, BOUNDS.x1),
-        y: clamp(Math.round(205 + rad * Math.sin(th) * ry - lift), BOUNDS.y0, BOUNDS.y1), lift};
-    };
-    const placed = new Map([
-      ...main.map((s, i) => [s.id, place(radii[i], i * GOLDEN + offset)]),
-      ...fillers.map((s, i) => [s.id, place(FILLER_RING + r() * FILLER_RING_SPREAD, offset + (i + .5) * Math.PI * 2 / fillers.length)]),
-    ]);
-    return settle(stems.map(s => placed.has(s.id) ? {...s, ...placed.get(s.id)} : s));
-  }
-
-  /* how big a bud is actually drawn where it stands in the side view: photo heads shrink towards the edge (photoHead),
-     flowers shrink with depth (deep). Depth is read against the bouquet's height before it settles: close enough. */
-  function drawnRadius(stems, heads) {
-    const ys = stems.map(s => s.y), top = Math.min(...ys), bottom = Math.max(...ys);
-    return (i, x, y) => {
-      const k = KINDS[stems[i].kind];
-      const edge = k.photo ? 1 - Math.min(1, Math.abs(x - BIND.x) / PHOTO_HALF_SPAN) * PHOTO_EDGE_SHRINK : 1;
-      const depth = k.filler || bottom <= top ? 1 : depthStyle((bottom - y) / (bottom - top)).scale;
-      return heads[i].r * edge * depth;
-    };
-  }
-
-  /* how tall a bloom looks for its width from the side (js/layout.js relaxHeads aspect): an open rose or peony is a flat
-     ellipse, a tulip a tall cup; greenery and drawn heads count as round. Laid out as circles, flat buds left a band of
-     stems between the rows of the dome */
-  const BLOOM_ASPECT = {rose: .62, peony: .62, tulip: 1.2};
-  const bloomAspect = kind => (!KINDS[kind].filler && KINDS[kind].photo && BLOOM_ASPECT[KINDS[kind].type]) || 1;
-
-  /* buds settle so none hides another (js/layout.js relaxHeads). On arranging, the buds close up into a dome with no gaps
-     between them and buds the customer placed by hand stay put;
-     after a drop or a nudge only the bud just moved stays put, its neighbours make room, heavier ones less. */
-  function settle(stems, movedId = null) {
-    const heads = stems.map(s => ({x: s.x, y: s.y, r: headSize(s.kind) / 2, mass: headCm(KINDS[s.kind]) ** 2,
-      aspect: bloomAspect(s.kind), lift: s.lift || 0}));
-    const sizes = heads.map(h => h.r * 2);
-    const bounds = relaxBounds(sizes), overlap = relaxOverlap(sizes);   // a big bouquet: a roomier dome, the frame zooms out
-    const moved = stems.findIndex(s => s.id === movedId);
-    const free = new Set(moved < 0 ? [] : nearHeads(heads, moved));
-    const fixed = (s, i) => moved < 0 ? s.manual : i === moved || !free.has(i);
-    // greenery is drawn in too, so it hugs the flowers instead of floating at the old rim; drawn first, it stays behind them
-    const gather = moved < 0 && heads.length
-      ? {x: BIND.x, y: heads.reduce((sum, h) => sum + h.y, 0) / heads.length, squash: SQUASH} : null;
-    // arranging the whole dome: buds give way by how big they look, so the mix stays even (heavy ones do not sink in)
-    const out = relaxHeads(heads.map((h, i) => ({...h, fixed: fixed(stems[i], i)})), {bounds, overlap, gather,
-      radius: drawnRadius(stems, heads), byArea: moved < 0});
-    return stems.map((s, i) => out[i].x === s.x && out[i].y === s.y ? s : {...s, x: out[i].x, y: out[i].y});
-  }
-
   function update(next, {rearrange = true} = {}) {
     const merged = {...state, ...next};
-    state = rearrange ? {...merged, stems: arrange(merged.stems, merged.seed)} : merged;
+    state = rearrange ? {...merged, stems: SCENE.arrange(merged.stems, merged.seed)} : merged;
     if (selected && !state.stems.some(s => s.id === selected)) selected = null;
     save();
     render();
@@ -187,243 +97,10 @@
   /* ---------- stage ---------- */
   const svg = document.getElementById('stage');
 
-  function extents() {
-    if (!state.stems.length) return {minX:140, maxX:260, minY:170, maxY:250};
-    const xs = state.stems.map(s => s.x), ys = state.stems.map(s => s.y);
-    return {minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys)};
-  }
-
-  /* a bare stalk from every head down through the binding to its cut end (look: js/stem.js) */
-  const STEM_TAIL_REF = 100;   // stemCurve's endX is where a stem passes this far below the binding
-  /* spread: share of each head's offset kept at the tie (the bundle's thickness); depth: 0 front .. 1 back of the bundle */
-  function stemPath(s, bind = BIND, spread = undefined, depth = 0) {
-    const k = KINDS[s.kind];
-    const hy = s.y + (usesPhoto(s.kind) ? k.photo.size * .3 : (ATTACH[k.type] || 0) * (k.scale || 1));
-    const c = stemCurve({x: s.x, y: hy}, bind, spread), b = k.filler ? {x: 0, y: 0} : stemBow(s.x - bind.x, headCm(k));
-    const tail = stemTail(s.id);
-    return stemSvg({id: s.id, head: {x: s.x, y: hy}, ctrl: {x: c.ctrl.x + b.x, y: c.ctrl.y + b.y}, bind: {x: c.bindX, y: bind.y},
-      end: {x: c.bindX + (c.endX - c.bindX) * tail / STEM_TAIL_REF, y: bind.y + tail}}, stemLook(k, s.id, depth));
-  }
-  /* the bare stems of a whole bouquet: back ones first and in shade. At the tie they lie side by side, left to right
-     in the order of their heads, evenly across a bundle as thick as their count (js/stem.js bundleHalf) */
-  function stemsSvg(e, bind) {
-    const n = state.stems.length, half = bundleHalf(n);
-    const rank = new Map([...state.stems].sort((a, b) => a.x - b.x || a.id - b.id).map((s, i) => [s.id, i]));
-    const spreadOf = s => {
-      const dx = s.x - bind.x, off = n > 1 ? (rank.get(s.id) / (n - 1) * 2 - 1) * half : 0;
-      return Math.abs(dx) < 1 ? 0 : off / dx;
-    };
-    const depthOf = s => e.maxY > e.minY ? (e.maxY - s.y) / (e.maxY - e.minY) : 0;
-    return [...state.stems].sort((a, b) => depthOf(b) - depthOf(a))
-      .map(s => stemPath(s, bind, spreadOf(s), depthOf(s))).join('');
-  }
-  /* the heads shade the top of the stems under them: the bouquet reads as a mass, not a flat cut-out */
-  const UNDER_HEADS_DY = 34, UNDER_HEADS_RY = 26, UNDER_HEADS_SHARE = .42;
-  const underHeadsShade = e => `<ellipse cx="${((e.minX + e.maxX) / 2).toFixed(1)}" cy="${e.maxY + UNDER_HEADS_DY}"`
-    + ` rx="${((e.maxX - e.minX) / 2 * UNDER_HEADS_SHARE + 14).toFixed(1)}" ry="${UNDER_HEADS_RY}" fill="#142010" opacity=".45"`
-    + ` filter="url(#stemShade)" pointer-events="none"/>`;
-
-  /* the top view reuses the side layout: undo the dome's squash and lift to get a round plan */
-  const isTop = () => state.view === 'top';
-  const toView = s => isTop()
-    ? {x: s.x, y: clamp(TOP_CY + (s.y + (s.lift || 0) - 205) / SQUASH, 20, TOP_H - 20)}
-    : {x: s.x, y: s.y};
-  const fromView = (x, y, s) => isTop()
-    ? {x, y: 205 + (clamp(y, 30, TOP_H - 30) - TOP_CY) * SQUASH - (s.lift || 0)}
-    : {x, y};
-
-  /* photo heads (side view only): bigger in the centre, smaller and leaning outwards at the edge */
-  const PHOTO_HEAD_SCALE = 1.2;   // photo heads drawn larger than their library size
-  const PHOTO_EDGE_SHRINK = .2, PHOTO_LEAN = .12, PHOTO_JITTER = .2, PHOTO_HALF_SPAN = 150;
-  const usesPhoto = kind => !isTop() && Boolean(KINDS[kind].photo);
-  const litOf = k => lightFilterId(headCm(k), isTop());   // light and a shadow sized to the bud's weight, js/light.js
-  function photoHead(s, k) {
-    const ph = k.photo, edge = Math.min(1, Math.abs(s.x - BIND.x) / PHOTO_HALF_SPAN);
-    const head = ph.size * PHOTO_HEAD_SCALE * (1 - edge * PHOTO_EDGE_SHRINK), w = head / ph.w;
-    const rot = (s.x - BIND.x) * PHOTO_LEAN + s.rot * PHOTO_JITTER;
-    return `<g transform="rotate(${rot.toFixed(1)})"><image href="${ph.src}" x="${(-ph.cx * w).toFixed(1)}" y="${(-ph.cy * w).toFixed(1)}"`
-      + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" pointer-events="none"/></g>`;
-  }
-
-  /* top view from side photos: a flower shows its head, cut round; greenery shows the whole sprig pointing outwards */
-  const TOP_HEAD_SCALE = 1.25, TOP_SPRIG_BASE = .75, TOP_SPRIG_SCALE = .6;
-  /* flowers with an overhead photo in assets/flowers/top/ (tools/gen_flowers.py --top); the rest fall back to the side photo */
-  /* SPIKE: ?top=vecteezy | gen | side picks the overhead photo source to compare them (vecteezy files are local-only) */
-  const TOP_SOURCES = {
-    gen: {dir: 'assets/flowers/top', kinds: ['rose_red', 'rose_cream']},
-    vecteezy: {dir: 'assets/flowers/top-vecteezy', kinds: ['rose_red', 'rose_powder', 'rose_cream', 'peony_pink', 'peony_white',
-      'hydrangea_blue', 'tulip_yellow', 'chrysanthemum']},
-    side: {dir: '', kinds: []},
-  };
-  const TOP_SRC = TOP_SOURCES[new URLSearchParams(location.search).get('top')] || TOP_SOURCES.gen;
-  const TOP_PHOTOS = new Set(TOP_SRC.kinds);
-  const TOP_PHOTO_FILL = 1.05, TOP_SPIN = 6;   // rot is ±30°, spun up to ±180° from above
-  const TOP_HEAD_ASPECT = .62;   // a side-view head is about this tall for its width; stretched back to round from above
-  function photoTopHead(s, k, p) {
-    const ph = k.photo;
-    if (k.filler) {
-      const w = ph.size / ph.w * TOP_SPRIG_SCALE, outwards = Math.atan2(p.y - TOP_CY, p.x - 200) * 180 / Math.PI + 90;
-      return `<g transform="rotate(${(outwards + s.rot * PHOTO_JITTER).toFixed(1)})"><image href="${ph.src}" x="${(-ph.cx * w).toFixed(1)}"`
-        + ` y="${(-TOP_SPRIG_BASE * w).toFixed(1)}" width="${w.toFixed(1)}" height="${w.toFixed(1)}" pointer-events="none"/></g>`;
-    }
-    const head = ph.size * PHOTO_HEAD_SCALE * TOP_HEAD_SCALE;
-    if (TOP_PHOTOS.has(s.kind)) {   // a real overhead photo: tight square cutout, the bloom fills it; spun so copies differ
-      const d = (head * TOP_PHOTO_FILL).toFixed(1), half = (head * TOP_PHOTO_FILL / 2).toFixed(1);
-      return `<g transform="rotate(${(s.rot * TOP_SPIN).toFixed(1)})"><image href="${TOP_SRC.dir}/${s.kind}.png"`
-        + ` x="-${half}" y="-${half}" width="${d}" height="${d}" pointer-events="none"/></g>`;
-    }
-    const w = head / ph.w, clip = `topHead${s.id}`;
-    return `<clipPath id="${clip}"><ellipse rx="${(head * .5).toFixed(1)}" ry="${(head * .5 * TOP_HEAD_ASPECT).toFixed(1)}"/></clipPath>`
-      + `<g transform="rotate(${s.rot}) scale(1 ${(1 / TOP_HEAD_ASPECT * .85).toFixed(2)})"><image href="${ph.src}" x="${(-ph.cx * w).toFixed(1)}" y="${(-ph.cy * w).toFixed(1)}"`
-      + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" clip-path="url(#${clip})" pointer-events="none"/></g>`;
-  }
-
-  /* deeper buds: a little smaller and darker; greenery keeps its look. The .head transform stays a plain translate (js/motion.js reads it) */
-  function deep(s, t, art) {
-    if (KINDS[s.kind].filler) return art;
-    const d = depthStyle(t);
-    return d.scale === 1 ? art : `<g transform="scale(${d.scale})" style="filter:brightness(${d.brightness})">${art}</g>`;
-  }
-
-  /* the bud itself, without its hit circle and selection ring (layers: js/light.js litBud). It leans under its weight
-     in the side view only, greenery does not droop; sprigs seen from above lie flat and cast no shadow */
-  function budBody(s, t, art) {
-    const k = KINDS[s.kind], top = isTop();
-    const tilt = top || k.filler ? 0 : headTilt(s.x - BIND.x, headCm(k));
-    return litBud(deep(s, t, art), top && k.filler ? null : litOf(k), tilt);
-  }
-
-  function headSvg(s, t = 0) {
-    const k = KINDS[s.kind], sc = k.scale || 1, p = toView(s), top = isTop();
-    if (top && k.photo) {
-      const ringEl = s.id === selected ? `<circle r="${(k.photo.size * TOP_HEAD_SCALE * .58).toFixed(0)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
-      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${budBody(s, t, photoTopHead(s, k, p))}${ringEl}</g>`;
-    }
-    if (usesPhoto(s.kind)) {
-      const ringEl = s.id === selected ? `<circle r="${(k.photo.size * .55).toFixed(0)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
-      return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${budBody(s, t, photoHead(s, k))}${ringEl}</g>`;
-    }
-    const rot = !top && DIRECTIONAL.has(k.type) ? (s.x - BIND.x) * .16 + s.rot * .15 : s.rot;
-    const art = top && DRAW_TOP[k.type] ? DRAW_TOP[k.type](k.pal || {}) : drawHead(s.kind);
-    const ringEl = s.id === selected ? `<circle r="34" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
-    return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>`
-      + `${budBody(s, t, `<g transform="rotate(${rot.toFixed(1)}) scale(${sc})">${art}</g>`)}${ringEl}</g>`;
-  }
-
-  /* the bow under the scene light: the soft (top-view) light reads as satin, the strong bud light turns its far loop black */
-  const BOW_SCALE = 1.15, BOW_LIGHT_CM = 5;
-  /* band: how wide the bare bundle is at the tie, so the ribbon visibly wraps it (0 over a wrap) */
-  const BOW_BAND_MARGIN = 3;
-  function bow(rb, y, band = 0) {
-    return `<g class="bow" transform="translate(${BIND.x} ${y}) scale(${BOW_SCALE})">`
-      + `<g filter="url(#${lightFilterId(BOW_LIGHT_CM, true)})">${bowSvg(rb, band ? (band + BOW_BAND_MARGIN) / BOW_SCALE : 0)}</g></g>`;
-  }
-  /* how heavy the bouquet is for its wrap (js/weight.js) */
-  const wrapLoad = () => bouquetLoad(state.stems.map(s => headCm(KINDS[s.kind])));
-
-  /* one gift standing at (x, y) at scale s; its count badge stays the same size whatever the gift's scale */
-  function giftAt(k, x, y, s, view) {
-    const n = state.gifts[k], box = GIFT_BOXES[GIFTS[k].draw] || GIFT_BOXES.bear;
-    const badge = n > 1 ? `<g transform="translate(${(box.w * s * .42).toFixed(1)} ${(-box.h * s + 10).toFixed(1)})"><circle r="11" fill="var(--accent)"/>`
-      + `<text y="4" text-anchor="middle" font-family="Manrope, sans-serif" font-size="12" font-weight="700" fill="var(--accent-ink)">×${n}</text></g>` : '';
-    return `<g transform="translate(${x} ${y})"><g transform="scale(${s})"><ellipse cy="1" rx="26" ry="4" fill="#000" opacity=".13"/>`
-      + `${drawGift(k, `stage-${view}`)}</g>${badge}</g>`;
-  }
-  const TOP_GIFT_SCALE = 1.35;   // seen from above the gifts stand at the canvas corners, a little larger than drawn
-  /* side view: gifts stand beside the bouquet like in a product photo, sized to it (js/gift-layout.js);
-     scene describes the bouquet's outline. Toys first, they take the front places */
-  function giftsScene(view, scene = null) {
-    const shown = Object.keys(GIFTS).filter(k => state.gifts[k])
-      .sort((a, b) => (GIFTS[a].group === 'toy' ? 0 : 1) - (GIFTS[b].group === 'toy' ? 0 : 1)).slice(0, GIFT_SLOTS[view].length);
-    if (view === 'side' && scene) {
-      const places = giftLayout(shown.map(k => ({draw: GIFTS[k].draw, scale: GIFTS[k].scale})), scene);
-      return `<g pointer-events="none">` + places.map((p, i) => ({p, k: shown[i]})).sort((a, b) => a.p.order - b.p.order)
-        .map(({p, k}) => giftAt(k, p.x, p.y, p.scale, view)).join('') + `</g>`;
-    }
-    return `<g pointer-events="none">` + shown.map((k, i) => giftAt(k, GIFT_SLOTS[view][i].x, GIFT_SLOTS[view][i].y,
-      (GIFTS[k].scale || 1) * TOP_GIFT_SCALE, view)).join('') + `</g>`;
-  }
-  /* the side-view bouquet's outline for js/gift-layout.js: how high it stands, where its flowers end, how wide they are */
-  const WRAP_REACH = 40, WRAP_REACH_LOAD = 18, WRAP_TIPS = 60;   // the paper's reach past the flowers (js/wrap.js)
-  const WRAP_FRONT_EDGE = 10;   // the front sheets' top edge stands this far below the lowest head centre (js/wrap.js)
-  function bouquetOutline(e, bind, hasWrap, load) {
-    const headR = state.stems.length ? Math.max(...state.stems.map(s => headSize(s.kind))) / 2 : 0;
-    const flowersHalf = (e.maxX - e.minX) / 2 + headR * .8;
-    return {bind, wrapped: hasWrap, flowersHalf,
-      // in a wrap the flowers show only down to the front sheets' top edge
-      top: e.minY - (hasWrap ? WRAP_TIPS : headR), flowersBottom: e.maxY + (hasWrap ? WRAP_FRONT_EDGE : headR * .6),
-      halfTop: hasWrap ? (e.maxX - e.minX) / 2 + WRAP_REACH + load * WRAP_REACH_LOAD : flowersHalf};
-  }
-
-  const fillerFirst = (a, b) => (KINDS[b.kind].filler ? 1 : 0) - (KINDS[a.kind].filler ? 1 : 0);
-  const emptyNote = () => '';   // the empty state is HTML over the stage (#emptyNote)
-
-  const PHOTO_DEFS = `<defs>${lightDefs()}`
-    + '<radialGradient id="domeShade" cx=".5" cy=".42" r=".58"><stop offset=".5" stop-color="#0B140D" stop-opacity="0"/>'
-    + '<stop offset="1" stop-color="#0B140D" stop-opacity=".38"/></radialGradient>'
-    + '<filter id="stemShade" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="9"/></filter></defs>';
-
-  /* decorative greenery under the flowers: not in the order, it only hides the gaps between heads */
-  const BED_SPRIG = (Object.values(LIBRARY.flowers).find(f => f.filler && f.photo) || {}).photo;
-  const BED_GREEN = '#2F4A2A', BED_SPRIG_SCALE = .55, BED_SPRIG_BASE = .85;
-  function bedSprig(x, y, outwards, scale) {  // scale: share of the full sprig length
-    if (!BED_SPRIG) return '';
-    const w = BED_SPRIG.size / BED_SPRIG.w * BED_SPRIG_SCALE * scale;
-    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${outwards.toFixed(1)})"><image href="${BED_SPRIG.src}"`
-      + ` x="${(-BED_SPRIG.cx * w).toFixed(1)}" y="${(-BED_SPRIG_BASE * w).toFixed(1)}" width="${w.toFixed(1)}" height="${w.toFixed(1)}"/></g>`;
-  }
-  /* sprigs around an ellipse (cx, cy, rx, ry), each pointing away from (ox, oy); then a dark green mass under the heads */
-  function greeneryBed(cx, cy, rx, ry, ox, oy, sprigScale = 1) {
-    const deg = Math.PI / 180;
-    const sprigs = bedSprigs(rx, state.seed).map(sp => {
-      const x = cx + Math.cos(sp.angle * deg) * rx * sp.dist, y = cy + Math.sin(sp.angle * deg) * ry * sp.dist;
-      return bedSprig(x, y, Math.atan2(y - oy, x - ox) / deg + 90, sp.scale * sprigScale);
-    }).join('');
-    return `<g pointer-events="none">${sprigs}</g>`;   // no dark blob under the heads: depth comes from the shadows between buds
-  }
-  /* shared dome light: centre bright, rim in shade, drawn over the heads */
-  const domeShade = (cx, cy, rx, ry) => `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}"`
-    + ` fill="url(#domeShade)" pointer-events="none"/>`;
-  /* the bouquet's shadow on the table: under the cut stems, pushed a little away from the top-left light; the bow sits
-     a little below the binding when wrapped. Both follow the binding, which a wide bouquet ties lower (js/wrap.js) */
-  const GROUND_DY = 88, GROUND_SHIFT = 10, BOW_WRAPPED_DY = 38;
-  /* the shadow on the table is as wide as the wrapped cone that stands over it: wider for a big wrapped bouquet */
-  const GROUND_RX = 88, GROUND_WRAP_SHARE = .32;
-  const groundWidth = (e, wrapped) => Math.round(wrapped ? Math.max(GROUND_RX, (e.maxX - e.minX + 80) * GROUND_WRAP_SHARE) : GROUND_RX);
-  function sideScene() {
-    const w = WRAPS[state.wrap], rb = RIBBONS[state.ribbon], e = extents();
-    const hasWrap = state.wrap !== 'none', load = wrapLoad();
-    const heads = [...state.stems].sort((a, b) => fillerFirst(a, b) || a.y - b.y);
-    const has = state.stems.length > 0;
-    const cx = (e.minX + e.maxX) / 2, cy = (e.minY + e.maxY) / 2, rx = (e.maxX - e.minX) / 2 + 30, ry = (e.maxY - e.minY) / 2 + 26;
-    const bind = has ? wrapBinding(e) : BIND;
-    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (has ? groundShadow(bind.x + GROUND_SHIFT, bind.y + GROUND_DY, groundWidth(e, hasWrap)) : '')
-      + (hasWrap ? wrapBackSvg(w, e, bind, load) : '')
-      + (has ? stemsSvg(e, bind) : '') + (has && !hasWrap ? underHeadsShade(e) : '')
-      + (has ? greeneryBed(cx, cy, rx, ry, bind.x, bind.y) : '')
-      + heads.map(s => headSvg(s, e.maxY > e.minY ? (e.maxY - s.y) / (e.maxY - e.minY) : 0)).join('')
-      + (hasWrap ? `<g pointer-events="none">${wrapFrontSvg(w, e, bind, load)}</g>` : '')
-      + `<g pointer-events="none">${bow(rb, hasWrap ? bind.y + BOW_WRAPPED_DY : bind.y, hasWrap ? 0 : bundleHalf(state.stems.length) * 2)}</g>`
-      + giftsScene('side', bouquetOutline(e, bind, hasWrap, load)) + emptyNote(210);
-  }
-
-  function topScene() {
-    const w = WRAPS[state.wrap];
-    const dist = s => { const p = toView(s); return Math.hypot(p.x - 200, p.y - TOP_CY); };
-    const reach = state.stems.length ? Math.max(...state.stems.map(dist)) : 60;
-    const R = clamp(reach + 44, 96, 192);
-    const paper = state.wrap === 'none' ? ''
-      : `<g pointer-events="none" transform="translate(200 ${TOP_CY})">${wrapTopSvg(w, R)}</g>`;
-    const TOP_BED_INSET = .78, TOP_BED_SPRIG = .5;   // seen from above the greenery only peeks out from under the heads
-    const bed = greeneryBed(200, TOP_CY, reach * TOP_BED_INSET + 10, reach * TOP_BED_INSET + 10, 200, TOP_CY, TOP_BED_SPRIG);
-    // outer heads sit lower in the dome, so they are drawn first and the centre ends up on top
-    const heads = [...state.stems].sort((a, b) => fillerFirst(a, b) || dist(b) - dist(a));
-    return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + paper + (state.stems.length ? bed : '') + heads.map(s => headSvg(s, dist(s) / reach)).join('')
-      + giftsScene('top') + emptyNote(TOP_CY);
-  }
+  const toView = s => SCENE.toView(s, state.view);
+  const fromView = (x, y, s) => SCENE.fromView(x, y, s, state.view);
 
   /* the frame follows the drawn bouquet; it stays put while a bud is dragged and catches up on release */
-  const SIDE_BASE = {w:400, h:510}, TOP_BASE = {w:400, h:TOP_H};
   /* what the eye sees as the bouquet: drawn shapes (wrap, stems, bow, gifts) plus each head at its real size.
      Not svg.getBBox(): the paper grain is an 800×900 clipped rect and the flower photos have wide transparent margins. */
   const SHAPES = 'path, ellipse:not(.ground), polygon, circle:not([fill="transparent"]):not([stroke-dasharray])';
@@ -438,12 +115,7 @@
       const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
       return {x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys)};
     });
-    const headScale = isTop() ? TOP_HEAD_SCALE * TOP_PHOTO_FILL : 1;   // seen from above heads are drawn larger
-    const heads = state.stems.map(s => {
-      const p = toView(s), r = headSize(s.kind) * headScale / 2;
-      return {x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r};
-    });
-    return unionBox([...shapes, ...heads]);
+    return unionBox([...shapes, ...SCENE.headBoxes(state.stems, state.view)]);
   }
 
   let framedView = null, frameTarget = null;   // frameTarget: where the frame is or is gliding to
@@ -457,9 +129,9 @@
   /* a bud put down by hand: its neighbours make room and glide aside (js/motion.js), the frame catches up, the bud sways */
   function putDown(id) {
     if (state.stems.some(s => s.id === id)) {
-      state = {...state, stems: settle(state.stems, id)};
+      state = {...state, stems: SCENE.settle(state.stems, id)};
       save();
-      renderOrderLinks(orderLines());
+      renderOrderLinks(receiptLines());
     }
     renderStage();
     swayStem(id);
@@ -475,14 +147,14 @@
   const setFrame = f => window.stageMotion ? window.stageMotion.setViewBox(svg, f) : svg.setAttribute('viewBox', frameToViewBox(f));
   function renderStage(quiet) {
     const snap = quiet ? null : window.stageMotion?.before(svg);
-    const base = isTop() ? TOP_BASE : SIDE_BASE, jump = framedView !== state.view;
+    const {base, label, markup} = SCENE.render(state, selected), jump = framedView !== state.view;
     if (jump) {
       frameTarget = {x:0, y:0, ...base};
       setFrame(frameTarget);
     }
     framedView = state.view;
-    svg.setAttribute('aria-label', isTop() ? 'Букет, вид сверху' : 'Букет, вид сбоку');
-    svg.innerHTML = isTop() ? topScene() : sideScene();
+    svg.setAttribute('aria-label', label);
+    svg.innerHTML = markup;
     // measured before after(): heads that float away are appended there and must not widen the frame
     const next = drag || nudgeHold ? null : fitFrame(sceneBox(), base);
     window.stageMotion?.after(svg, snap);   // still the old viewBox, so new heads grow in
@@ -603,28 +275,11 @@
       `<button type="button" class="rib" data-ribbon="${key}" aria-pressed="${key === state.ribbon}"><i style="background:${v.color}"></i>${esc(v.name)}</button>`).join('');
   }
 
-  /* label stays the message text; n/unit are for the receipt only */
-  function orderLines() {
-    const lines = Object.entries(KINDS).filter(([kind]) => countOf(kind))
-      .map(([kind, k]) => ({label: `${k.name} × ${countOf(kind)}`, name: k.name, n: countOf(kind), unit: k.price, sum: k.price * countOf(kind)}));
-    const w = WRAPS[state.wrap];
-    if (state.stems.length) lines.push({label: `Упаковка: ${w.name.toLowerCase()}`, sum: w.price});
-    if (state.stems.length) lines.push({label: `Лента: ${RIBBONS[state.ribbon].name.toLowerCase()}`, sum: 0});
-    const gifts = Object.entries(GIFTS).filter(([key]) => state.gifts[key])
-      .map(([key, g]) => ({label: `${g.name} × ${state.gifts[key]}`, name: g.name, n: state.gifts[key], unit: g.price, sum: g.price * state.gifts[key]}));
-    const card = state.card.on ? [{label: 'Открытка с текстом', sum: CARD.price, note: state.card.text.trim()}] : [];
-    return [...lines, ...gifts, ...card];
-  }
-  const orderTotal = lines => lines.reduce((a, l) => a + l.sum, 0);
-
-  /* the preset whose flowers match the bouquet exactly, for a friendlier title */
-  function matchingPreset() {
-    const counts = Object.fromEntries(Object.keys(KINDS).map(k => [k, countOf(k)]).filter(([, n]) => n));
-    return PRESETS.find(p => Object.keys(p.items).length === Object.keys(counts).length
-      && Object.entries(p.items).every(([k, n]) => counts[k] === n));
-  }
+  /* the receipt and the order message (js/bouquet.js); the preset whose flowers match exactly gives a friendlier title */
+  const receiptLines = () => orderLines(state, CATALOG, CARD.price);
+  const presetMatch = () => matchingPreset(state, CATALOG, PRESETS);
   function bouquetSummary() {
-    const g = giftCount(), p = matchingPreset();
+    const g = giftCount(), p = presetMatch();
     const base = state.stems.length ? stemsText(state.stems.length) : 'Букет пустой';
     return `${p ? `${p.name} · ` : ''}${base}${g ? ` + ${g} ${plural(g, 'подарок', 'подарка', 'подарков')}` : ''}`;
   }
@@ -648,7 +303,7 @@
         + `<span class="sum">${l.sum ? rub(l.sum) : 'бесплатно'}</span></li>`).join('')
       : `<li class="empty">Букет пока пустой</li>`;
     $('total').textContent = rub(orderTotal(lines));
-    const p = matchingPreset();
+    const p = presetMatch();
     $('orderTitle').textContent = floristMode ? 'Макет заказа' : p ? p.name : 'Ваш заказ';
     $('orderEyebrow').textContent = floristMode ? `${SHOP.name} · просмотр` : p ? 'Ваш заказ' : SHOP.name;
     $('orderLead').textContent = floristMode
@@ -662,7 +317,7 @@
   }
 
   function renderReceipt() {
-    const lines = orderLines();
+    const lines = receiptLines();
     renderBar(lines);
     renderOrderLinks(lines);
     if (!$('orderView').hidden) renderOrderView(lines);
@@ -728,7 +383,7 @@
   /* rough bouquet size from typical flower sizes (js/library.js), the shop may correct them in js/shop.js.
      Only the wrap margin is converted from the drawing, at the library rose's scale. */
   const REF_ROSE = LIBRARY.flowers.rose_red;
-  const WRAP_PAD_CM = WRAP_PAD * REF_ROSE.cm.head / (REF_ROSE.photo.size * PHOTO_HEAD_SCALE);
+  const WRAP_PAD_CM = WRAP_PAD * REF_ROSE.cm.head / (REF_ROSE.photo.size * SCENE.PHOTO_HEAD_SCALE);
   function renderSizePill() {
     const size = bouquetSizeCm(state.stems.map(s => KINDS[s.kind]), state.wrap === 'none' ? 0 : WRAP_PAD_CM);
     $('sizePill').hidden = !size;
@@ -741,9 +396,6 @@
   }
 
   /* ---------- presets ---------- */
-  const sumOf = (counts, catalog) => Object.entries(counts || {}).reduce((a, [k, n]) => a + catalog[k].price * n, 0);
-  const presetPrice = p => sumOf(p.items, KINDS) + WRAPS[p.wrap].price + sumOf(p.gifts, GIFTS);
-  const presetStems = p => Object.values(p.items).reduce((a, n) => a + n, 0);
   const PRESET_THUMBS = 3;
   /* the preset's main flowers, most numerous first, as overlapping round photos */
   const presetThumbs = p => `<span class="cthumbs" aria-hidden="true">${p.gifts ? '<span class="tag">с подарком</span>' : ''}${Object.entries(p.items)
@@ -751,7 +403,7 @@
     .map(([k]) => `<span class="ct">${preview(k)}</span>`).join('')}</span>`;
   $('presets').innerHTML = PRESETS.map((p, i) =>
     `<button type="button" class="combo" data-preset="${i}">${presetThumbs(p)}<span class="cn">${esc(p.name)}</span>`
-    + `<span class="cd">${esc(p.desc)} · ${presetStems(p)} шт</span><span class="cp">${rub(presetPrice(p))}</span></button>`).join('');
+    + `<span class="cd">${esc(p.desc)} · ${presetStems(p)} шт</span><span class="cp">${rub(presetPrice(p, CATALOG))}</span></button>`).join('');
 
   /* ---------- tabs ---------- */
   const TABS = ['presets', 'flowers', 'gifts', 'wrap', 'card'];
@@ -835,10 +487,10 @@
 
   /* ---------- order view ---------- */
   function openOrder({push = true} = {}) {
-    if (!orderLines().length && !floristMode) return;
+    if (!receiptLines().length && !floristMode) return;
     $('orderView').hidden = false;
     document.body.classList.add('ordering');
-    renderOrderView(orderLines());
+    renderOrderView(receiptLines());
     window.scrollTo({top:0});
     /* a history entry, so the phone's back button returns to the builder instead of leaving the shop */
     if (push) history.pushState({order:true}, '');
@@ -877,7 +529,7 @@
     state = {...state, stems: state.stems.map(s => s.id !== selected ? s : {...s, manual:true,
       x: clamp(s.x + dir[0] * step, BOUNDS.x0, BOUNDS.x1), y: clamp(s.y + dir[1] * step, BOUNDS.y0, BOUNDS.y1)})};
     save();
-    renderOrderLinks(orderLines());
+    renderOrderLinks(receiptLines());
     holdFrameForNudge(selected);
     renderStage();
   });
@@ -887,7 +539,7 @@
 
   const COPIED_MS = 1800;
   $('copy').addEventListener('click', () => {
-    const btn = $('copy'), text = orderText(orderLines()), fb = $('copyFallback');
+    const btn = $('copy'), text = orderText(receiptLines()), fb = $('copyFallback');
     const showFallback = () => { fb.value = text; fb.hidden = false; fb.focus(); fb.select(); };
     try {
       navigator.clipboard.writeText(text).then(() => {
