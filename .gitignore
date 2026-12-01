@@ -9,3 +9,6 @@ assets/flowers/*.log
 
 # brand files made for social profiles, not used by the site
 assets/brand/
+
+# raw fal generations (tools/gen-flowers-fal.mjs), 1-2 MB each; the site uses assets/flowers/v2/
+assets/flowers/fal/

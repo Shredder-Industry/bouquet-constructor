@@ -12,6 +12,15 @@
       "port": 8000
     },
     {
+      "name": "static-node",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.PORT='8000';require('./tools/dev-server.js')"
+      ],
+      "port": 8000
+    },
+    {
       "name": "dev",
       "runtimeExecutable": "node",
       "runtimeArgs": [
