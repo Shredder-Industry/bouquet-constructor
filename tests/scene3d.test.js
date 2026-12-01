@@ -103,7 +103,14 @@ test('a bud on the far side of the dome stays there when nudged or dragged in th
 });
 
 /* one flower in or out changes the bouquet as it stands (app.js uses insert/remove for the + and − buttons) */
-const moved = (before, after) => before.filter(b => { const a = after.find(x => x.id === b.id); return a && (a.az !== b.az || a.tilt !== b.tilt); });
+/* buds the customer sees move: further than a quarter of their head from above. Angles are no measure since a flower in
+   or out changes the dome's radius and every stem leans a little to keep its head in place (scene3d keptInPlan) */
+const moved = (before, after) => before.filter(b => {
+  const a = after.find(x => x.id === b.id);
+  if (!a) return false;
+  const p = scene3d.toView(b, 'top', before), q = scene3d.toView(a, 'top', after);
+  return Math.hypot(p.x - q.x, p.y - q.y) > scene3d.headSize(b.kind) / 4;
+});
 
 test('insert puts a new flower (as app.js makes it, flat x/y) at the rim and leaves most of the dome as it was', () => {
   const s = scene3d.arrange(stems(15), 2), fresh = { id: 99, kind: 'rose_red', x: 200, y: 200, rot: 3, manual: false };
@@ -274,3 +281,22 @@ for (const p of catalog.presets.filter(q => Object.keys(q.items).some(k => catal
     for (const g of green) assert.ok(g.top >= flowerTop, `${g.kind} top ${g.top.toFixed(0)} above the flowers' ${flowerTop.toFixed(0)}`);
   });
 }
+
+/* a bouquet built flower by flower with the + button (app.js insert), and one taken apart with − */
+function builtUp(n) {
+  let s = [];
+  for (let i = 0; i < n; i++) s = scene3d.insert(s, { id: i + 1, kind: kinds.filter(k => !catalog.kinds[k].filler)[i % 6], x: 200, y: 200, rot: (i * 7) % 30, manual: false });
+  return s;
+}
+test('built up with + to 20 flowers, the bouquet stays closed from above', () => {
+  for (const n of [8, 12, 20]) {
+    const share = openShare(builtUp(n));
+    assert.ok(share <= .06, `${n} flowers: ${(share * 100).toFixed(1)}% open`);
+  }
+});
+test('taken apart with − from 20 to 11 flowers, the bouquet stays closed from above', () => {
+  let s = builtUp(20);
+  for (let i = 0; i < 9; i++) s = scene3d.remove(s, s[(i * 5) % s.length].id);
+  const share = openShare(s);
+  assert.ok(share <= .06, `${(share * 100).toFixed(1)}% open`);
+});

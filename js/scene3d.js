@@ -159,21 +159,42 @@
       azs.slice(1).forEach((az, i) => { if (az - azs[i] > best.size) best = { from: azs[i], size: az - azs[i] }; });
       return (best.from + best.size / 2) % 360;
     }
-    /* a new flower at the rim, in its widest gap; only its neighbours make room */
+    /* a flower in or out changes the dome's radius (radiusOf); the other heads keep their places in plan, their stems
+       just lean less or more. Kept at their angles, every head slid out with a growing radius and paper showed between
+       all of them once a bouquet was built up with the + button */
+    function keptInPlan(list, from, to) {
+      if (from === to) return list;
+      const most = Math.sin(DOME_TILT_MAX / DEG);
+      return list.map(s => {
+        const tilt = round1(Math.asin(Math.min(most, Math.sin(s.tilt / DEG) * from / to)) * DEG);
+        return tilt === s.tilt ? s : { ...s, tilt };
+      });
+    }
+    /* after a flower goes in or out the florist's hand closes the bunch again: the whole dome is drawn a little to its
+       axis, each head where it was (no new spiral), buds placed by hand stay */
+    function squeezed(list) {
+      const R = radiusOf(list);
+      return fromBodies(list, physSolve(list.map(s => bodyOf(s, s.manual, R)), { gather: true, pull: GAP_PULL, rounds: LOCAL_ROUNDS }));
+    }
+    /* a new flower at the rim, in its widest gap; its neighbours make room, then the bunch closes up */
     function insert(stems, stem) {
       if (!stems.length) return arrange([stem], 1);
-      const list = stems.map(clean), rim = rimTilt(list), filler = kinds[stem.kind].filler;
-      const placed = { ...clean(stem), az: round1(widestGap(list, rim)), tilt: round1(filler ? Math.min(DOME_TILT_MAX, rim + 6) : rim) };
-      return settle([...list, placed], placed.id);
+      const before = stems.map(clean), fresh = clean(stem);
+      const list = keptInPlan(before, radiusOf(before), radiusOf([...before, fresh]));
+      const rim = rimTilt(list), filler = kinds[stem.kind].filler;
+      const placed = { ...fresh, az: round1(widestGap(list, rim)), tilt: round1(filler ? Math.min(DOME_TILT_MAX, rim + 6) : rim) };
+      return squeezed(settle([...list, placed], placed.id));
     }
     /* a flower taken out: the buds around the gap lean in to close it, the rest of the bouquet stays as it was */
     function remove(stems, id) {
-      const gone = stems.find(s => s.id === id), rest = stems.filter(s => s.id !== id).map(clean);
-      if (!gone || !rest.length) return rest;
-      const R = radiusOf(rest), all = [...rest, clean(gone)].map(s => bodyOf(s, false, R));
+      const gone = stems.find(s => s.id === id), all0 = stems.map(clean);
+      if (!gone || all0.length < 2) return all0.filter(s => s.id !== id);
+      const R = radiusOf(all0.filter(s => s.id !== id));
+      const kept = keptInPlan(all0, radiusOf(all0), R);
+      const rest = kept.filter(s => s.id !== id), all = [...rest, kept.find(s => s.id === id)].map(s => bodyOf(s, false, R));
       const near = new Set(physNear(all, rest.length, GAP_REACH));
       const bodies = rest.map((s, i) => ({ ...all[i], fixed: s.manual || !near.has(i) }));
-      return fromBodies(rest, physSolve(bodies, { gather: true, pull: GAP_PULL, rounds: LOCAL_ROUNDS }));
+      return squeezed(fromBodies(rest, physSolve(bodies, { gather: true, pull: GAP_PULL, rounds: LOCAL_ROUNDS })));
     }
 
     /* the side of the dome a bud stands on, seen from the side: one at the back is moved over the back, not pulled
