@@ -212,3 +212,21 @@ test('side-view gifts stand beside the bouquet sized to it; from above they take
   assert.doesNotMatch(side, new RegExp(`translate\\(${slot.x} ${slot.y}\\)`), 'not the fixed slot');
   assert.match(top, new RegExp(`<g transform="translate\\(${corner.x} ${corner.y}\\)"><g transform="scale\\(`));
 });
+
+test('a stem with screen coordinates is placed and ordered by them', () => {
+  const s = [{ id: 1, kind: 'rose_red', x: 0, y: 0, rot: 0, screen: { side: { x: 150, y: 220, z: 5 }, top: { x: 120, y: 200, z: 1 } } },
+             { id: 2, kind: 'rose_red', x: 0, y: 0, rot: 0, screen: { side: { x: 150, y: 210, z: -5 }, top: { x: 130, y: 200, z: 2 } } }];
+  assert.deepEqual(scene.toView(s[0], 'top'), { x: 120, y: 200, z: 1 });
+  const side = scene.render({ ...baseState(0), view: 'side', stems: s }, null).markup;
+  assert.ok(side.indexOf('class="head" data-id="2"') < side.indexOf('class="head" data-id="1"'), 'the deeper stem is drawn first from the side');
+  const top = scene.render({ ...baseState(0), view: 'top', stems: s }, null).markup;
+  assert.ok(top.indexOf('class="head" data-id="1"') < top.indexOf('class="head" data-id="2"'), 'the lower stem is drawn first from above');
+});
+
+test('drag and nudge in the old scene clamp to BOUNDS and mark the stem manual', () => {
+  const s = [{ id: 1, kind: 'rose_red', x: 200, y: 200, rot: 0, manual: false }];
+  const d = scene.drag(s, 1, 5000, -5000, 'side')[0];
+  assert.deepEqual([d.x, d.y, d.manual], [scene.BOUNDS.x1, scene.BOUNDS.y0, true]);
+  assert.equal(scene.nudge(s, 1, 6, 0, 'side')[0].x, 206);
+  assert.equal(scene.lean({ x: 230 }), 30);
+});

@@ -16,10 +16,18 @@ function fromBase64Url(code) {
   return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
 }
 
+/* version 2: the 3D bouquet (js/scene3d.js), each stem a direction [kind, az°, tilt in tenths of a degree, rot, manual] */
+const BOUQUET_CODE_VERSION_3D = 2;
+const isStem3d = s => Number.isFinite(s.az) && Number.isFinite(s.tilt);
+
 function encodeBouquet(state) {
-  const stems = state.stems.map(s => [s.kind, Math.round(s.x), Math.round(s.y), Math.round(s.rot), Math.round(s.lift || 0), s.manual ? 1 : 0]);
+  const is3d = state.stems.length > 0 && state.stems.every(isStem3d);
+  const stems = is3d
+    ? state.stems.map(s => [s.kind, Math.round(s.az), Math.round(s.tilt * 10), Math.round(s.rot), s.manual ? 1 : 0])
+    : state.stems.map(s => [s.kind, Math.round(s.x), Math.round(s.y), Math.round(s.rot), Math.round(s.lift || 0), s.manual ? 1 : 0]);
   const card = state.card && state.card.on ? state.card.text : null;
-  return toBase64Url(JSON.stringify({ v: BOUQUET_CODE_VERSION, w: state.wrap, r: state.ribbon, e: state.seed, s: stems, g: state.gifts || {}, c: card }));
+  return toBase64Url(JSON.stringify({ v: is3d ? BOUQUET_CODE_VERSION_3D : BOUQUET_CODE_VERSION,
+    w: state.wrap, r: state.ribbon, e: state.seed, s: stems, g: state.gifts || {}, c: card }));
 }
 
 const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -32,10 +40,12 @@ function decodeBouquet(code) {
   } catch (e) {
     return null; // not base64, not UTF-8 or not JSON: an unusable link, the caller falls back
   }
-  if (!isPlainObject(data) || data.v !== BOUQUET_CODE_VERSION || !Array.isArray(data.s)) return null;
-  const stems = data.s
-    .filter(s => Array.isArray(s) && typeof s[0] === 'string')
-    .map(([kind, x, y, rot, lift, manual], i) => ({ id: i + 1, kind, x: toInt(x), y: toInt(y), rot: toInt(rot), lift: toInt(lift), manual: manual === 1 }));
+  const known = data && (data.v === BOUQUET_CODE_VERSION || data.v === BOUQUET_CODE_VERSION_3D);
+  if (!isPlainObject(data) || !known || !Array.isArray(data.s)) return null;
+  const rows = data.s.filter(s => Array.isArray(s) && typeof s[0] === 'string');
+  const stems = data.v === BOUQUET_CODE_VERSION_3D
+    ? rows.map(([kind, az, tilt, rot, manual], i) => ({ id: i + 1, kind, az: toInt(az), tilt: toInt(tilt) / 10, rot: toInt(rot), manual: manual === 1 }))
+    : rows.map(([kind, x, y, rot, lift, manual], i) => ({ id: i + 1, kind, x: toInt(x), y: toInt(y), rot: toInt(rot), lift: toInt(lift), manual: manual === 1 }));
   return {
     wrap: String(data.w),
     ribbon: String(data.r),

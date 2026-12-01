@@ -4,10 +4,14 @@
   // a typo in js/shop.js must not pass unnoticed: the shop's developer sees it in the console, buyers see the library sizes
   if (SHOP_PROBLEMS.length) console.warn(`js/shop.js: пропущены неверные размеры\n${SHOP_PROBLEMS.join('\n')}`);
   const GIFT_MAX = 3;
-  /* the dome layout and the stage's geometry (js/scene.js) */
-  const SCENE = createScene({...CATALOG, library: LIBRARY});
-  const {BIND, BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;
-  const STORE_KEY = `bouquet-workshop-v2-${SHOP.id}`;
+  /* the dome layout and the stage's geometry: the flat one (js/scene.js), or the 3D bouquet behind ?engine=3d (js/scene3d.js)
+     while it is being built; the two keep separate saves, their stems are not the same shape */
+  const ENGINE_3D = new URLSearchParams(location.search).get('engine') === '3d';
+  const SCENE = (ENGINE_3D ? createScene3d : createScene)({...CATALOG, library: LIBRARY});
+  const {BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;
+  const STORE_KEY = `bouquet-workshop-v2-${SHOP.id}${ENGINE_3D ? '-3d' : ''}`;
+  /* stems from outside (a save, a link) in the scene's own shape: the 3D scene turns old flat stems into directions */
+  const inScene = stems => (ENGINE_3D ? SCENE.fromLegacy(stems) : stems);
 
   const rub = n => formatMoney(n, SHOP.currency);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -25,8 +29,9 @@
     try {
       const clean = sanitize(JSON.parse(localStorage.getItem(STORE_KEY)));
       /* a bouquet saved before buds made room for each other settles now; hand-placed buds stay where they were put.
-         No gathering: the saved dome is gathered already, and re-gathering it cost ~60 ms behind the splash */
-      if (clean) { state = {...state, ...clean, stems: SCENE.settle(clean.stems, null, false)}; return true; }
+         No gathering: the saved dome is gathered already, and re-gathering it cost ~60 ms behind the splash.
+         The 3D scene keeps a 3D save as it was and only turns old flat stems into directions */
+      if (clean) { state = {...state, ...clean, stems: ENGINE_3D ? inScene(clean.stems) : SCENE.settle(clean.stems, null, false)}; return true; }
     } catch (e) { /* storage unavailable: start from a preset */ }
     return false;
   }
@@ -101,7 +106,6 @@
   const svg = document.getElementById('stage');
 
   const toView = s => SCENE.toView(s, state.view);
-  const fromView = (x, y, s) => SCENE.fromView(x, y, s, state.view);
 
   /* the frame follows the drawn bouquet; it stays put while a bud is dragged and catches up on release */
   /* what the eye sees as the bouquet: drawn shapes (wrap, stems, bow, gifts) plus each head at its real size.
@@ -143,8 +147,9 @@
   function swayStem(id) {
     const s = state.stems.find(x => x.id === id);
     if (!s) return;
-    window.stageMotion?.sway(svg, id, headCm(KINDS[s.kind]), Math.sign(s.x - BIND.x));
-    window.stageMotion?.swayTails(svg, Math.sign(s.x - BIND.x));   // the bouquet shifts, the ribbon tails swing after it
+    const side = Math.sign(SCENE.lean(s));
+    window.stageMotion?.sway(svg, id, headCm(KINDS[s.kind]), side);
+    window.stageMotion?.swayTails(svg, side);   // the bouquet shifts, the ribbon tails swing after it
   }
   /* a jump also stops a glide still running from the other view */
   const setFrame = f => window.stageMotion ? window.stageMotion.setViewBox(svg, f) : svg.setAttribute('viewBox', frameToViewBox(f));
@@ -187,10 +192,10 @@
   });
   svg.addEventListener('pointermove', ev => {
     if (!drag) return;
-    const p = toSvg(ev), pos = fromView(p.x + drag.dx, p.y + drag.dy, state.stems.find(s => s.id === drag.id));
-    const x = clamp(Math.round(pos.x), BOUNDS.x0, BOUNDS.x1), y = clamp(Math.round(pos.y), BOUNDS.y0, BOUNDS.y1);
+    // the scene moves the bud under the finger (the 3D one also makes its neighbours give way at once)
+    const p = toSvg(ev);
     drag.moved = true;
-    state = {...state, stems: state.stems.map(s => s.id === drag.id ? {...s, x, y, manual:true} : s)};
+    state = {...state, stems: SCENE.drag(state.stems, drag.id, p.x + drag.dx, p.y + drag.dy, state.view)};
     renderStage(true);
     svg.querySelector(`.head[data-id="${drag.id}"]`)?.classList.add('dragging');
   });
@@ -339,7 +344,7 @@
   const orderText = (lines, opts) => orderMessage(lines, {currency: SHOP.currency, ...opts});
   /* only a published page has an address the florist can open */
   const bouquetLink = () => /^https?:$/.test(location.protocol) && state.stems.length
-    ? `${location.origin}${location.pathname}#b=${encodeBouquet(state)}` : undefined;
+    ? `${location.origin}${location.pathname}${ENGINE_3D ? '?engine=3d' : ''}#b=${encodeBouquet(state)}` : undefined;
   /* null while the order cannot be sent: empty bouquet or no shop number */
   function orderLink(lines) {
     if (!lines.length || !shopPhone) return null;
@@ -540,8 +545,7 @@
     if (!dir) return;
     ev.preventDefault();
     const step = ev.shiftKey ? NUDGE_STEP_FAST : NUDGE_STEP;
-    state = {...state, stems: state.stems.map(s => s.id !== selected ? s : {...s, manual:true,
-      x: clamp(s.x + dir[0] * step, BOUNDS.x0, BOUNDS.x1), y: clamp(s.y + dir[1] * step, BOUNDS.y0, BOUNDS.y1)})};
+    state = {...state, stems: SCENE.nudge(state.stems, selected, dir[0] * step, dir[1] * step, state.view)};
     save();
     renderOrderLinks(receiptLines());
     holdFrameForNudge(selected);
@@ -587,7 +591,7 @@
     history.replaceState(null, '', location.pathname + location.search);
     /* positions come from the link as they are: re-arranging would move the stems the customer never touched */
     if (clean) {
-      replaceWithUndo({...clean, view: state.view}, 'Открыт букет по ссылке', {rearrange: false});
+      replaceWithUndo({...clean, stems: inScene(clean.stems), view: state.view}, 'Открыт букет по ссылке', {rearrange: false});
       floristMode = true;
       openOrder();
     }
