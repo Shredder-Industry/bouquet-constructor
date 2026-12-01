@@ -227,8 +227,8 @@
     getComposition: () => composition(state.stems, state.wrap, state.ribbon),
     onOrder: () => openOrder(),
   });
-  const preview = kind => KINDS[kind].photo
-    ? `<img src="${KINDS[kind].photo.src}" alt="" loading="lazy" width="96" height="96">`
+  const preview = kind => flowerThumb(KINDS[kind])   // js/catalog.js: the new side photo where there is one
+    ? `<img src="${flowerThumb(KINDS[kind])}" alt="" loading="lazy" width="96" height="96">`
     : `<svg viewBox="-34 -46 68 92" aria-hidden="true"><path d="M0 ${ATTACH[KINDS[kind].type] || 0}V46" stroke="#5C8A4C" stroke-width="2.3"/>${drawHead(kind)}</svg>`;
   const giftPreview = key => `<svg viewBox="-36 -86 72 90" aria-hidden="true">${drawGift(key, 'list')}</svg>`;
 
