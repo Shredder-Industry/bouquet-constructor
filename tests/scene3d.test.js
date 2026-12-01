@@ -22,7 +22,7 @@ function assertVisibility(list, { top, side }) {
   for (const view of ['top', 'side']) {
     const flowers = list.filter(s => !isFiller(s));
     // measured in the shape drawn: from the side an open rose or peony is a flat ellipse, a tulip a tall cup (scene3d.drawnAspect: the shot picked, js/shot.js)
-    const heads = flowers.map(s => ({ ...scene3d.toView(s, view), r: scene3d.headSize(s.kind) / 2,
+    const heads = flowers.map(s => ({ ...scene3d.toView(s, view, list), r: scene3d.headSize(s.kind) / 2,
       aspect: scene3d.drawnAspect(s, view) }));
     const shares = camVisibleShares(heads);
     flowers.forEach((s, i) => {
@@ -66,7 +66,7 @@ test('arranging 51 stems takes under 100 ms', () => {
 });
 
 test('one drag step with 25 stems settles in under 4 ms', () => {
-  const s = scene3d.arrange(stems(25), 2), p = scene3d.toView(s[0], 'side');
+  const s = scene3d.arrange(stems(25), 2), p = scene3d.toView(s[0], 'side', s);
   scene3d.drag(s, s[0].id, p.x + 4, p.y, 'side');   // warm up
   const t = process.hrtime.bigint();
   scene3d.drag(s, s[0].id, p.x + 8, p.y, 'side');
@@ -74,16 +74,16 @@ test('one drag step with 25 stems settles in under 4 ms', () => {
 });
 
 test('drag marks the stem manual and moves it under the finger', () => {
-  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top');
+  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top', s);
   const out = scene3d.drag(s, s[0].id, p.x + 20, p.y, 'top'), moved = out.find(x => x.id === s[0].id);
   assert.equal(moved.manual, true);
-  assert.ok(Math.abs(scene3d.toView(moved, 'top').x - (p.x + 20)) < 1.5);
+  assert.ok(Math.abs(scene3d.toView(moved, 'top', out).x - (p.x + 20)) < 1.5);
 });
 
 test('nudge moves the stem a step on screen without settling the others', () => {
-  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top');
+  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top', s);
   const out = scene3d.nudge(s, s[0].id, 6, 0, 'top');
-  assert.ok(Math.abs(scene3d.toView(out[0], 'top').x - (p.x + 6)) < 1.5);
+  assert.ok(Math.abs(scene3d.toView(out[0], 'top', out).x - (p.x + 6)) < 1.5);
   assert.equal(out[0].manual, true);
   assert.deepEqual(out.slice(1), s.slice(1));
 });
@@ -97,7 +97,7 @@ test('a bud on the far side of the dome stays there when nudged or dragged in th
     assert.ok(gap(still, t) < 1, `${t.kind} #${t.id} moved by a zero nudge: ${t.az},${t.tilt} → ${still.az},${still.tilt}`);
     const step = scene3d.nudge(s, t.id, 1, 0, 'side').find(x => x.id === t.id);
     assert.ok(camFacing(step, 'side') < 0, `${t.kind} #${t.id} jumped to the front`);
-    const p = scene3d.toView(t, 'side'), dragged = scene3d.drag(s, t.id, p.x + 1, p.y, 'side').find(x => x.id === t.id);
+    const p = scene3d.toView(t, 'side', s), dragged = scene3d.drag(s, t.id, p.x + 1, p.y, 'side').find(x => x.id === t.id);
     assert.ok(camFacing(dragged, 'side') < 0, `${t.kind} #${t.id} dragged through to the front`);
   }
 });
@@ -129,7 +129,7 @@ test('stems without az/tilt (old saves, v1 links) are converted, not drawn at th
     ...stems(4).map(s => ({ ...s, id: s.id + 1, x: 200, y: 200 }))]);
   assert.ok(out.every(s => Number.isFinite(s.az) && Number.isFinite(s.tilt)));
   assert.equal(out[0].manual, true);
-  assert.ok(scene3d.toView(out[0], 'side').x > 200, 'a bud right of centre stays on the right');
+  assert.ok(scene3d.toView(out[0], 'side', out).x > 200, 'a bud right of centre stays on the right');
 });
 
 test('a bouquet already in 3D passes fromLegacy unchanged (the florist sees the customer layout, not a re-settled one)', () => {
@@ -196,4 +196,30 @@ test('3D heads take their size from centimetres, a shop override included; the f
   assert.ok(createScene3d({ ...shop, library: LIBRARY }).headSize('sunflower') > scene3d.headSize('sunflower'));
   const { createScene } = require('../js/scene.js');
   assert.ok(Math.abs(createScene({ ...catalog, library: LIBRARY }).headSize('sunflower') - 37.4) < .01);
+});
+
+const { domeHead: headAt, domeRadius: radiusFor } = require('../js/dome.js');
+const radiusOf = list => radiusFor(list.filter(s => !isFiller(s)).map(s => scene3d.headSize(s.kind)));
+for (const p of catalog.presets) test(`preset "${p.name}": the dome is round, not a flat cap`, () => {
+  const s = scene3d.arrange(stemsOf(p), 1), flowers = s.filter(x => !isFiller(x)), R = radiusOf(s);
+  const H = flowers.map(x => headAt(x, catalog.kinds[x.kind], R));
+  const height = Math.max(...H.map(h => h.y)) - Math.min(...H.map(h => h.y));
+  const width = 2 * Math.max(...H.map(h => Math.hypot(h.x, h.z)));
+  assert.ok(height / width >= .15, `height/width ${(height / width).toFixed(2)}`);
+  assert.ok(Math.max(...flowers.map(x => x.tilt)) >= 40, `max tilt ${Math.max(...flowers.map(x => x.tilt))}`);
+});
+
+test('toView and lean take the bouquet to know its dome; alone a stem still gets a finite place', () => {
+  const s = scene3d.arrange(stems(9), 2);
+  const p = scene3d.toView(s[0], 'side', s), q = scene3d.toView(s[0], 'side');
+  assert.ok([p.x, p.y, q.x, q.y].every(Number.isFinite));
+  assert.ok(Math.abs(scene3d.lean(s[0], s) - (p.x - 200)) < 1e-9);
+});
+
+test('a bouquet of one flower or of greenery only gets a dome, never NaN', () => {
+  for (const list of [[{ id: 1, kind: 'rose_red', rot: 0 }], [{ id: 1, kind: 'eucalyptus', rot: 0 }, { id: 2, kind: 'lavender', rot: 0 }]]) {
+    const s = scene3d.arrange(list, 1);
+    assert.ok(s.every(x => Number.isFinite(x.az) && Number.isFinite(x.tilt)));
+    assert.doesNotMatch(scene3d.render({ ...baseState, view: 'side', stems: s }, null).markup, /NaN/);
+  }
 });

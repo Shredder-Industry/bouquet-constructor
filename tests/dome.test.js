@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { domeDir, domeAngles, domeStemLength, domeHead, domeHeadSize } = require('../js/dome.js');
+const { domeDir, domeAngles, domeStemLength, domeHead, domeHeadSize, domeRadius, DOME_R_MIN, DOME_R_MAX } = require('../js/dome.js');
 const { LIBRARY } = require('../js/library.js');
 
 const round3 = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, Math.round(v * 1000) / 1000 + 0]));
@@ -52,4 +52,18 @@ test('a head is as wide as its real centimetres, softened: 86 × (cm / 7)^0.6', 
 
 test('a spray rose is sized by its whole sprig of blooms, not by one small bloom', () => {
   assert.equal(domeHeadSize(LIBRARY.flowers.rose_spray), domeHeadSize(LIBRARY.flowers.rose_red));
+});
+
+test('the dome radius grows with the flowers it must hold, within its limits', () => {
+  assert.equal(domeRadius([]), DOME_R_MIN);
+  assert.equal(domeRadius([86]), DOME_R_MIN);
+  const r13 = domeRadius(Array(13).fill(86)), r25 = domeRadius(Array(25).fill(86));
+  assert.ok(r13 > DOME_R_MIN && r25 > r13, `${r13} ${r25}`);
+  assert.ok(domeRadius(Array(51).fill(86)) <= DOME_R_MAX);
+});
+
+test('a stem as long as the radius it is given; greenery a little shorter', () => {
+  assert.equal(domeStemLength({}, 150), 150);
+  assert.equal(domeStemLength({ filler: true }, 150), 120);
+  assert.deepEqual(round3(domeHead({ az: 0, tilt: 90 }, {}, 150)), { x: 150, y: 0, z: 0 });
 });

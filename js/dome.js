@@ -19,9 +19,22 @@ function domeHeadSize(kind) {
   return DOME_HEAD_BASE * Math.pow(cm / DOME_HEAD_CM, DOME_HEAD_POW) * (kind && kind.filler ? DOME_FILLER_HEAD : 1);
 }
 
-/** @param {{filler?: boolean}} kind @returns {number} stem length above the binding */
-function domeStemLength(kind) {
-  return DOME_LEN_BASE * (kind && kind.filler ? DOME_FILLER_LEN : 1);
+/* the dome's radius (the flowers' stem length) follows the bouquet: its flower heads fill a cap
+   down to DOME_CAP from the vertical. One radius for every bouquet left a few flowers on the flat top of a big sphere:
+   seen from the side they stood in rows like a wall, not a dome */
+const DOME_FILL = 1;            // cap area per head area: heads may touch and overlap a little (physics PHYS_PEN)
+const DOME_CAP = 62;            // degrees: the outermost flowers lean about this far
+const DOME_R_MIN = 70, DOME_R_MAX = 400;   // a single flower still has a stem; 51 of the biggest heads (hydrangea) fit
+/** @param {number[]} sizes the flower heads' widths (greenery not counted) @returns {number} dome radius */
+function domeRadius(sizes) {
+  const area = sizes.reduce((sum, d) => sum + Math.PI * (d / 2) ** 2, 0) * DOME_FILL;
+  const r = Math.sqrt(area / (2 * Math.PI * (1 - Math.cos(DOME_CAP * DOME_RAD))));
+  return Math.min(DOME_R_MAX, Math.max(DOME_R_MIN, r));
+}
+
+/** @param {{filler?: boolean}} kind @param {number} [radius] the dome's (domeRadius) @returns {number} stem length above the binding */
+function domeStemLength(kind, radius = DOME_LEN_BASE) {
+  return radius * (kind && kind.filler ? DOME_FILLER_LEN : 1);
 }
 
 /** @param {number} az @param {number} tilt degrees @returns {{x: number, y: number, z: number}} unit vector */
@@ -30,9 +43,9 @@ function domeDir(az, tilt) {
   return { x: Math.sin(t) * Math.cos(a), y: Math.cos(t), z: Math.sin(t) * Math.sin(a) };
 }
 
-/** @param {{az: number, tilt: number}} stem @param {object} kind @returns {{x: number, y: number, z: number}} head centre */
-function domeHead(stem, kind) {
-  const d = domeDir(stem.az, stem.tilt), len = domeStemLength(kind);
+/** @param {{az: number, tilt: number}} stem @param {object} kind @param {number} [radius] @returns {{x, y, z}} head centre */
+function domeHead(stem, kind, radius = DOME_LEN_BASE) {
+  const d = domeDir(stem.az, stem.tilt), len = domeStemLength(kind, radius);
   return { x: d.x * len, y: d.y * len, z: d.z * len };
 }
 
@@ -45,4 +58,4 @@ function domeAngles(p) {
   return { az, tilt };
 }
 
-if (typeof module !== 'undefined') module.exports = { domeHeadSize, DOME_LEN_BASE, DOME_FILLER_LEN, DOME_TILT_MAX, domeStemLength, domeDir, domeHead, domeAngles };
+if (typeof module !== 'undefined') module.exports = { domeHeadSize, domeRadius, DOME_R_MIN, DOME_R_MAX, DOME_LEN_BASE, DOME_FILLER_LEN, DOME_TILT_MAX, domeStemLength, domeDir, domeHead, domeAngles };

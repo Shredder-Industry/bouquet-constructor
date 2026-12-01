@@ -105,7 +105,7 @@
   /* ---------- stage ---------- */
   const svg = document.getElementById('stage');
 
-  const toView = s => SCENE.toView(s, state.view);
+  const toView = s => SCENE.toView(s, state.view, state.stems);
 
   /* the frame follows the drawn bouquet; it stays put while a bud is dragged and catches up on release */
   /* what the eye sees as the bouquet: drawn shapes (wrap, stems, bow, gifts) plus each head at its real size.
@@ -147,7 +147,7 @@
   function swayStem(id) {
     const s = state.stems.find(x => x.id === id);
     if (!s) return;
-    const side = Math.sign(SCENE.lean(s));
+    const side = Math.sign(SCENE.lean(s, state.stems));
     window.stageMotion?.sway(svg, id, headCm(KINDS[s.kind]), side);
     window.stageMotion?.swayTails(svg, side);   // the bouquet shifts, the ribbon tails swing after it
   }
