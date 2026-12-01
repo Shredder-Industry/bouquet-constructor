@@ -7,8 +7,8 @@
 (function (root, globals) {
   const inNode = !globals;
   const { DOME_TILT_MAX, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
-    physSolve, physNear, interleave, spiralRadii, createScene } = globals
-    || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'),
+    physSolve, physNear, interleave, spiralRadii, createScene, shotPose } = globals
+    || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'), ...require('./shot.js'),
       createScene: require('./scene.js').createScene };
   const { rng } = root.ART;   // js/art.js; in Node it is loaded by js/scene.js above
 
@@ -46,9 +46,25 @@
       return hasAngles(s) ? rest : { ...rest, ...legacyAngles(s) };
     }
     const place = (s, view) => camProject(domeHead(s, kinds[s.kind]), view);
+    /* the photo a head is drawn with in each view (js/shot.js), for kinds with v2 views; the rest keep the old drawing */
+    const shotOf = (s, view) => shotPose(clean(s), kinds[s.kind], view).shot;
+    function lookOf(s, view) {
+      const { shot, rotate } = shotPose(s, kinds[s.kind], view);
+      return { ...kinds[s.kind].views[shot], shot, rotate };
+    }
+    /* how tall a head is drawn for its width from the side: the shot's own measured box; greenery and kinds without
+       views as in createScene (bloomAspect); from above every bloom counts as round */
+    function drawnAspect(s, view) {
+      const k = kinds[s.kind];
+      if (view === 'top') return 1;
+      if (!k.views || k.filler) return inner.bloomAspect(s.kind);
+      const v = k.views[shotOf(s, view)];
+      return v.h / v.w;
+    }
     function withScreen(s) {
       const c = clean(s), side = place(c, 'side'), top = place(c, 'top');
-      return { ...c, x: Math.round(side.x), y: Math.round(side.y), lift: 0, screen: { side, top } };
+      const look = kinds[c.kind].views ? { look: { side: lookOf(c, 'side'), top: lookOf(c, 'top') } } : {};
+      return { ...c, x: Math.round(side.x), y: Math.round(side.y), lift: 0, screen: { side, top }, ...look };
     }
 
     const bodyOf = (s, fixed) => ({ ...domeHead(s, kinds[s.kind]), r: headR(s), len: lenOf(s), filler: Boolean(kinds[s.kind].filler), fixed });
@@ -64,9 +80,8 @@
       const flowers = list.filter(s => !kinds[s.kind].filler);
       const top = list.length > BIG_BOUQUET ? SEEN_TOP_BIG : SEEN_TOP;
       return ['top', 'side'].every(view => {
-        // in the shape drawn: from the side an open rose is a flat ellipse, a tulip a tall cup (createScene bloomAspect)
-        const shares = camVisibleShares(flowers.map(s => ({ ...place(s, view), r: headR(s),
-          aspect: view === 'side' ? inner.bloomAspect(s.kind) : 1 })));
+        // in the shape drawn: the shot's own box (drawnAspect)
+        const shares = camVisibleShares(flowers.map(s => ({ ...place(s, view), r: headR(s), aspect: drawnAspect(s, view) })));
         return flowers.every((s, i) => (view === 'top' ? shares[i] >= top : !camFrontHalf(s) || shares[i] >= SEEN_SIDE));
       });
     }
@@ -156,7 +171,7 @@
 
     return {
       ...inner,
-      arrange, settle, insert, remove, drag, nudge,
+      arrange, settle, insert, remove, drag, nudge, shotOf, drawnAspect,
       /* only a bouquet with old flat stems settles; one already in 3D is the customer's layout as it was */
       fromLegacy: stems => (stems.every(hasAngles) ? stems.map(clean) : settle(stems.map(clean))),
       toView: (s, view) => place(clean(s), view),
@@ -172,4 +187,4 @@
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null
     : { DOME_TILT_MAX, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
-      physSolve, physNear, interleave, spiralRadii, createScene });
+      physSolve, physNear, interleave, spiralRadii, createScene, shotPose });

@@ -21,9 +21,9 @@ const isFiller = s => Boolean(catalog.kinds[s.kind].filler);
 function assertVisibility(list, { top, side }) {
   for (const view of ['top', 'side']) {
     const flowers = list.filter(s => !isFiller(s));
-    // measured in the shape drawn: from the side an open rose or peony is a flat ellipse, a tulip a tall cup (scene.bloomAspect)
+    // measured in the shape drawn: from the side an open rose or peony is a flat ellipse, a tulip a tall cup (scene3d.drawnAspect: the shot picked, js/shot.js)
     const heads = flowers.map(s => ({ ...scene3d.toView(s, view), r: scene3d.headSize(s.kind) / 2,
-      aspect: view === 'side' ? scene3d.bloomAspect(s.kind) : 1 }));
+      aspect: scene3d.drawnAspect(s, view) }));
     const shares = camVisibleShares(heads);
     flowers.forEach((s, i) => {
       if (view === 'side' && !camFrontHalf(s)) return;
@@ -148,4 +148,43 @@ test('render draws one head per stem in both views', () => {
     const { markup } = scene3d.render({ ...baseState, view, stems: s }, null);
     assert.equal((markup.match(/class="head"/g) || []).length, 9, view);
   }
+});
+
+test('3D heads are v2 sprites: side view mixes shots by angle, top view shows top shots for flowers', () => {
+  const s = scene3d.arrange(stems(15), 2);
+  const side = scene3d.render({ ...baseState, view: 'side', stems: s }, null).markup;
+  assert.match(side, /assets\/flowers\/v2\/\w+_(side|q34)\.webp/);
+  const top = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup;
+  const flowerSrcs = [...top.matchAll(/v2\/(\w+?)_(side|q34|top)\.webp/g)].filter(m => !catalog.kinds[m[1]].filler);
+  assert.ok(flowerSrcs.length && flowerSrcs.every(m => m[2] === 'top'));
+});
+
+test('from above a 3D head is drawn exactly at its model size', () => {
+  const s = scene3d.arrange([{ id: 1, kind: 'rose_red', rot: 0 }], 1);
+  const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/_top\.webp"[^>]*width="([\d.]+)"/);
+  const v = catalog.kinds.rose_red.views.top;
+  assert.ok(m && Math.abs(Number(m[1]) * v.w - scene3d.headSize('rose_red')) < .2, m && m[1]);
+  const box = scene3d.headBoxes(s, 'top')[0];
+  assert.ok(Math.abs(box.width - scene3d.headSize('rose_red')) < 1e-9);
+});
+
+test('a kind without v2 views falls back to the old drawing in 3D', () => {
+  const kinds = { ...catalog.kinds, rose_red: { ...catalog.kinds.rose_red, views: undefined } };
+  const sc = createScene3d({ ...catalog, kinds, library: LIBRARY }), s = sc.arrange([{ id: 1, kind: 'rose_red', rot: 0 }], 1);
+  for (const view of ['side', 'top'])
+    assert.doesNotMatch(sc.render({ ...baseState, view, stems: s }, null).markup, /flowers\/v2\//);
+});
+
+test('from the side visibility is measured in the shape of the shot drawn', () => {
+  const s = scene3d.arrange([{ id: 1, kind: 'rose_red', rot: 0 }], 1)[0];
+  const v = catalog.kinds.rose_red.views[scene3d.shotOf(s, 'side')];
+  assert.ok(Math.abs(scene3d.drawnAspect(s, 'side') - v.h / v.w) < 1e-9);
+  assert.equal(scene3d.drawnAspect(s, 'top'), 1);
+});
+
+test('a sprig of greenery is sized by its length, not by its narrow width', () => {
+  const s = scene3d.arrange([{ id: 1, kind: 'rose_red', rot: 0 }, { id: 2, kind: 'eucalyptus', rot: 0 }], 1);
+  const v = catalog.kinds.eucalyptus.views.side;
+  const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/eucalyptus_side\.webp"[^>]*width="([\d.]+)"/);
+  assert.ok(m && Number(m[1]) * Math.max(v.w, v.h) <= scene3d.headSize('eucalyptus') * 1.6 + .2, m && m[1]);
 });

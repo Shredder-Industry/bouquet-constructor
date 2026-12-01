@@ -230,3 +230,8 @@ test('drag and nudge in the old scene clamp to BOUNDS and mark the stem manual',
   assert.equal(scene.nudge(s, 1, 6, 0, 'side')[0].x, 206);
   assert.equal(scene.lean({ x: 230 }), 30);
 });
+
+test('the flat stage never draws v2 sprites', () => {
+  for (const view of ['side', 'top'])
+    assert.doesNotMatch(scene.render({ ...baseState(12), view }, null).markup, /flowers\/v2\//);
+});
