@@ -12,3 +12,6 @@ assets/brand/
 
 # raw fal generations (tools/gen-flowers-fal.mjs), 1-2 MB each; the site uses assets/flowers/v2/
 assets/flowers/fal/
+
+# tools only (sharp for tools/prep-flowers.mjs)
+node_modules/
