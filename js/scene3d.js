@@ -6,7 +6,7 @@
 
 (function (root, globals) {
   const inNode = !globals;
-  const { DOME_TILT_MAX, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
+  const { DOME_TILT_MAX, domeHeadSize, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
     physSolve, physNear, interleave, spiralRadii, createScene, shotPose } = globals
     || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'), ...require('./shot.js'),
       createScene: require('./scene.js').createScene };
@@ -28,7 +28,7 @@
   const hasAngles = s => Number.isFinite(s.az) && Number.isFinite(s.tilt);
 
   function createScene3d(catalog) {
-    const inner = createScene(catalog);
+    const inner = createScene(catalog, { headSize: kind => domeHeadSize(catalog.kinds[kind]) });   // heads by centimetres
     const { kinds } = catalog;
     const headR = s => inner.headSize(s.kind) / 2;
     const lenOf = s => domeStemLength(kinds[s.kind]);
@@ -186,5 +186,5 @@
   if (inNode) module.exports = { createScene3d };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null
-    : { DOME_TILT_MAX, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
+    : { DOME_TILT_MAX, domeHeadSize, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
       physSolve, physNear, interleave, spiralRadii, createScene, shotPose });

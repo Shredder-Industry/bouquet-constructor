@@ -38,11 +38,13 @@
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-  function createScene({ kinds, wraps, ribbons, gifts, library }) {
+  /* options.headSize: the 3D stage sizes heads by centimetres (js/dome.js domeHeadSize); the flat stage keeps its own */
+  function createScene({ kinds, wraps, ribbons, gifts, library }, options = {}) {
     const drawHead = kind => DRAW[kinds[kind].type](kinds[kind].pal || {});
     // scope: each place a gift is drawn gets its own ids (js/gift-art.js), or a hidden copy would steal its gradients
     const drawGift = (key, scope) => GIFT_DRAW[gifts[key].draw](gifts[key].pal || {}, `${scope}-${key}-`);
-    const headSize = kind => kinds[kind].photo ? kinds[kind].photo.size * PHOTO_HEAD_SCALE : HEAD_SVG_SIZE * (kinds[kind].scale || 1);
+    const headSize = options.headSize
+      || (kind => kinds[kind].photo ? kinds[kind].photo.size * PHOTO_HEAD_SCALE : HEAD_SVG_SIZE * (kinds[kind].scale || 1));
 
     /* flowers fill a dense spiral, each kind mixed evenly over the whole dome as a florist spreads accents through the mass
        (js/layout.js interleave); greenery tucks in under the edge */

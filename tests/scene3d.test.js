@@ -188,3 +188,12 @@ test('a sprig of greenery is sized by its length, not by its narrow width', () =
   const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/eucalyptus_side\.webp"[^>]*width="([\d.]+)"/);
   assert.ok(m && Number(m[1]) * Math.max(v.w, v.h) <= scene3d.headSize('eucalyptus') * 1.6 + .2, m && m[1]);
 });
+
+test('3D heads take their size from centimetres, a shop override included; the flat stage keeps its old sizes', () => {
+  const { domeHeadSize } = require('../js/dome.js');
+  for (const k of kinds) assert.equal(scene3d.headSize(k), domeHeadSize(catalog.kinds[k]), k);
+  const shop = applyShop(LIBRARY, { ...SHOP, sizes: { sunflower: { head: 20 } } });
+  assert.ok(createScene3d({ ...shop, library: LIBRARY }).headSize('sunflower') > scene3d.headSize('sunflower'));
+  const { createScene } = require('../js/scene.js');
+  assert.ok(Math.abs(createScene({ ...catalog, library: LIBRARY }).headSize('sunflower') - 37.4) < .01);
+});

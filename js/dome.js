@@ -9,6 +9,16 @@ const DOME_FILLER_LEN = .8;     // greenery is cut shorter: it tucks in under th
 const DOME_TILT_MAX = 75;       // the steepest a stem may lean out of the bundle
 const DOME_RAD = Math.PI / 180;
 
+/* a head's width in scene units from its real size: a rose (7 cm) is 86, softened by a power so a 18 cm hydrangea does
+   not dwarf the bouquet (docs/mockups/dome-3d.html); greenery is drawn as a lighter sprig. A spray rose is a sprig of
+   small blooms: it is as wide as the sprig (cm.spray), not as one bloom */
+const DOME_HEAD_BASE = 86, DOME_HEAD_CM = 7, DOME_HEAD_POW = .6, DOME_FILLER_HEAD = .75;
+/** @param {{cm?: {head?: number, spray?: number}, filler?: boolean}} kind @returns {number} head width in scene units */
+function domeHeadSize(kind) {
+  const cm = (kind && kind.cm && (kind.cm.spray || kind.cm.head)) || DOME_HEAD_CM;
+  return DOME_HEAD_BASE * Math.pow(cm / DOME_HEAD_CM, DOME_HEAD_POW) * (kind && kind.filler ? DOME_FILLER_HEAD : 1);
+}
+
 /** @param {{filler?: boolean}} kind @returns {number} stem length above the binding */
 function domeStemLength(kind) {
   return DOME_LEN_BASE * (kind && kind.filler ? DOME_FILLER_LEN : 1);
@@ -35,4 +45,4 @@ function domeAngles(p) {
   return { az, tilt };
 }
 
-if (typeof module !== 'undefined') module.exports = { DOME_LEN_BASE, DOME_FILLER_LEN, DOME_TILT_MAX, domeStemLength, domeDir, domeHead, domeAngles };
+if (typeof module !== 'undefined') module.exports = { domeHeadSize, DOME_LEN_BASE, DOME_FILLER_LEN, DOME_TILT_MAX, domeStemLength, domeDir, domeHead, domeAngles };
