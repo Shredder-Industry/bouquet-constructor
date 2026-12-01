@@ -9,12 +9,12 @@
 const FLOWER_VIEWS = {
   rose_red: {
     side: {src:'assets/flowers/v2/rose_red_side.webp', cx:0.501, cy:0.295, w:0.701, h:0.508},
-    q34: {src:'assets/flowers/v2/rose_red_q34.webp', cx:0.501, cy:0.294, w:0.701, h:0.506},
+    q34: {src:'assets/flowers/v2/rose_red_q34.webp', cx:0.501, cy:0.442, w:0.92, h:0.744},
     top: {src:'assets/flowers/v2/rose_red_top.webp', cx:0.501, cy:0.501, w:0.92, h:0.822},
   },
   rose_cream: {
     side: {src:'assets/flowers/v2/rose_cream_side.webp', cx:0.478, cy:0.289, w:0.693, h:0.5},
-    q34: {src:'assets/flowers/v2/rose_cream_q34.webp', cx:0.499, cy:0.394, w:0.92, h:0.705},
+    q34: {src:'assets/flowers/v2/rose_cream_q34.webp', cx:0.501, cy:0.471, w:0.92, h:0.852},
     top: {src:'assets/flowers/v2/rose_cream_top.webp', cx:0.501, cy:0.5, w:0.92, h:0.891},
   },
   rose_powder: {
@@ -24,7 +24,7 @@ const FLOWER_VIEWS = {
   },
   rose_white: {
     side: {src:'assets/flowers/v2/rose_white_side.webp', cx:0.501, cy:0.32, w:0.717, h:0.559},
-    q34: {src:'assets/flowers/v2/rose_white_q34.webp', cx:0.5, cy:0.319, w:0.715, h:0.561},
+    q34: {src:'assets/flowers/v2/rose_white_q34.webp', cx:0.5, cy:0.5, w:0.918, h:0.809},
     top: {src:'assets/flowers/v2/rose_white_top.webp', cx:0.501, cy:0.501, w:0.92, h:0.803},
   },
   rose_spray: {
@@ -44,7 +44,7 @@ const FLOWER_VIEWS = {
   },
   hydrangea_blue: {
     side: {src:'assets/flowers/v2/hydrangea_blue_side.webp', cx:0.5, cy:0.501, w:0.852, h:0.92},
-    q34: {src:'assets/flowers/v2/hydrangea_blue_q34.webp', cx:0.5, cy:0.499, w:0.898, h:0.92},
+    q34: {src:'assets/flowers/v2/hydrangea_blue_q34.webp', cx:0.5, cy:0.5, w:0.918, h:0.809},
     top: {src:'assets/flowers/v2/hydrangea_blue_top.webp', cx:0.5, cy:0.5, w:0.918, h:0.859},
   },
   tulip_yellow: {
