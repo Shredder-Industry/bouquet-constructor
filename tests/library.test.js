@@ -30,3 +30,23 @@ test('every flower has typical sizes in cm', () => {
     assert.ok(f.cm && f.cm.head > 0 && f.cm.height >= 30 && f.cm.height <= 80, key);
   }
 });
+
+test('every flower has all three v2 shots, measured and on disk', () => {
+  for (const [k, f] of Object.entries(LIBRARY.flowers)) for (const shot of ['side', 'q34', 'top']) {
+    const v = f.views && f.views[shot];
+    assert.ok(v, `${k}.${shot}`);
+    assert.equal(v.src, `assets/flowers/v2/${k}_${shot}.webp`);
+    for (const n of ['cx', 'cy', 'w', 'h']) assert.ok(inUnit(v[n]), `${k}.${shot}.${n}`);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', v.src)), v.src);
+  }
+});
+
+test('the v2 sprites stay within the 6 MB budget', () => {
+  const dir = path.join(__dirname, '..', 'assets/flowers/v2');
+  const total = fs.readdirSync(dir).reduce((s, f) => s + fs.statSync(path.join(dir, f)).size, 0);
+  assert.ok(total <= 6 * 1024 * 1024, `${total} bytes`);
+});
+
+test('the flat stage keeps its photos', () => {
+  assert.equal(LIBRARY.flowers.rose_red.photo.src, 'assets/flowers/rose_red.png');
+});

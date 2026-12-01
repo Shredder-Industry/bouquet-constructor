@@ -6,7 +6,9 @@ const MEASURE_ALPHA = 40;      // a pixel counts as part of the cutout above thi
 const MEASURE_NARROW = .45;    // the head ends where the cutout narrows under this share of its widest row so far: the stem
 const MEASURE_SKIP = .04;      // ...but not in the first rows (petal tips, a bud's point)
 const MEASURE_TAIL = .1;       // ...and only if the cutout goes on below for this share of the side (a ball just ends)
-const MEASURE_PAD = .04;       // margin kept round the cutout when it is cropped, share of the crop's side
+const MEASURE_NECK = .7;       // the bloom has drawn in under its widest row: from here its narrowest row is the neck
+const MEASURE_REGROW = 1.25;   // ...and the cutout widening this much below the neck is leaves, not bloom
+const MEASURE_PAD = .04;      // margin kept round the cutout when it is cropped, share of the crop's side
 
 const share = (v, size) => Math.round(v / size * 1000) / 1000;
 
@@ -28,15 +30,19 @@ function filledExtent(rows) {
   return { top: filled[0], bottom: filled.at(-1) };
 }
 
-/* the last row of the head: going down, the first row narrower than MEASURE_NARROW of the widest above it, with more
-   cutout (the stem) below it; none → the whole cutout */
+/* the last row of the head, going down: the first row narrower than MEASURE_NARROW of the widest above it with more
+   cutout (the stem) below it; or the neck — the narrowest row after the bloom has drawn in to MEASURE_NECK of its widest,
+   where the cutout widens again by MEASURE_REGROW (leaves under the bloom); none → the whole cutout */
 function headEnd(rows, top, bottom, size) {
-  let widest = 0;
+  let widest = 0, neck = null;
   for (let y = top; y <= bottom; y++) {
     if (!rows[y]) continue;
     const w = rows[y][1] - rows[y][0] + 1;
-    widest = Math.max(widest, w);
-    if (y > top + MEASURE_SKIP * size && w < widest * MEASURE_NARROW && bottom - y > MEASURE_TAIL * size) return y - 1;
+    if (y <= top + MEASURE_SKIP * size || !neck) widest = Math.max(widest, w);
+    if (y <= top + MEASURE_SKIP * size) continue;
+    if (w < widest * MEASURE_NARROW && bottom - y > MEASURE_TAIL * size) return y - 1;
+    if (neck && w > neck.w * MEASURE_REGROW) return neck.y;
+    if (w < widest * MEASURE_NECK && (!neck || w <= neck.w)) neck = { y, w };
   }
   return bottom;
 }
@@ -61,7 +67,8 @@ function squareCrop(alpha, size) {
   return { left: Math.floor((x0 + x1 - side) / 2), top: Math.floor((top + bottom + 1 - side) / 2), side };
 }
 
-/** a side shot of a flower is measured by its head; greenery and the 3/4 and top shots by the whole cutout */
-const viewMode = (shot, kind) => (shot === 'side' && !(kind && kind.filler) ? 'head' : 'whole');
+/** a flower from the side or at 3/4 is measured by its head (both show a stem with leaves); greenery and the top shot
+    by the whole cutout */
+const viewMode = (shot, kind) => (shot !== 'top' && !(kind && kind.filler) ? 'head' : 'whole');
 
 module.exports = { MEASURE_ALPHA, MEASURE_NARROW, MEASURE_PAD, measureBloom, squareCrop, viewMode };

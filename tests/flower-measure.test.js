@@ -17,6 +17,12 @@ test('side head: a wide bloom on a thin stem is measured down to the stem', () =
   assert.ok(Math.abs(m.cx - .5) < .02 && Math.abs(m.w - .41) < .03 && m.cy < .35 && m.h < .45, JSON.stringify(m));
 });
 
+test('side head: leaves wider than the bloom under its neck are left out', () => {
+  const a = blank(100); disc(a, 50, 30, 20); rect(a, 40, 45, 60, 55); rect(a, 15, 56, 85, 64); rect(a, 48, 56, 52, 95);
+  const m = measureBloom(a, 100, 'head');
+  assert.ok(Math.abs(m.w - .41) < .03 && m.h < .5, JSON.stringify(m));
+});
+
 test('whole: the same picture is measured to its full height', () => {
   const a = blank(100); disc(a, 50, 30, 20); rect(a, 48, 50, 52, 95);
   assert.ok(measureBloom(a, 100, 'whole').h > .8);
@@ -38,9 +44,10 @@ test('squareCrop is a square around the cutout with a margin', () => {
   assert.ok(c.side >= 120 && c.left <= 20 && c.top <= 40 && c.left + c.side >= 61 && c.top + c.side >= 161, JSON.stringify(c));
 });
 
-test('greenery and the q34/top shots are measured whole, a side flower by its head', () => {
+test('greenery and the top shot are measured whole, a flower from the side or at 3/4 by its head', () => {
   assert.equal(viewMode('side', { filler: true }), 'whole');
-  assert.equal(viewMode('q34', {}), 'whole');
+  assert.equal(viewMode('q34', {}), 'head');
+  assert.equal(viewMode('q34', { filler: true }), 'whole');
   assert.equal(viewMode('top', {}), 'whole');
   assert.equal(viewMode('side', {}), 'head');
 });
