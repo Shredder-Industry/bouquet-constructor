@@ -255,3 +255,22 @@ for (const p of catalog.presets) test(`preset "${p.name}": from above the heads 
   const share = openShare(scene3d.arrange(stemsOf(p), 1));
   assert.ok(share <= .02, `${(share * 100).toFixed(1)}% open`);
 });
+
+/* the top edge on screen of each drawn sprite (the head's translate, its sprite's rotate and image box), by kind */
+function spriteTops(markup) {
+  const heads = [...markup.matchAll(/<g class="head" data-id="(\d+)" transform="translate\(([-\d.]+) ([-\d.]+)\)">[\s\S]*?rotate\(([-\d.]+)\)"><image href="[^"]*\/(\w+?)_(?:side|q34|top)\.webp" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)];
+  return heads.map(m => {
+    const [tx, ty, rot, , x, y, w, h] = [m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9]].map(Number), a = rot * Math.PI / 180;
+    const ys = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => ty + px * Math.sin(a) + py * Math.cos(a));
+    return { kind: m[5], top: Math.min(...ys) };
+  });
+}
+for (const p of catalog.presets.filter(q => Object.keys(q.items).some(k => catalog.kinds[k].filler))) {
+  test(`preset "${p.name}": greenery peeks out from under the flowers, never above the dome`, () => {
+    const tops = spriteTops(scene3d.render({ ...baseState, view: 'side', stems: scene3d.arrange(stemsOf(p), 1) }, null).markup);
+    const flowerTop = Math.min(...tops.filter(t => !catalog.kinds[t.kind].filler).map(t => t.top));
+    const green = tops.filter(t => catalog.kinds[t.kind].filler);
+    assert.ok(green.length, 'greenery drawn');
+    for (const g of green) assert.ok(g.top >= flowerTop, `${g.kind} top ${g.top.toFixed(0)} above the flowers' ${flowerTop.toFixed(0)}`);
+  });
+}
