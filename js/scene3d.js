@@ -107,20 +107,43 @@
       return fromBodies(list, solved);
     }
 
-    /* flowers on a golden-angle spiral, each kind mixed through the dome (js/layout.js interleave), big heads in the centre;
-       greenery evenly round the rim; then the dome closes up */
+    /* how much paper shows between the flower heads from above, inside the bouquet (its inner OPEN_REACH): heads are
+       columns (js/physics.js), so their plan discs are what the customer sees */
+    const OPEN_REACH = .8, OPEN_STEP = 4;
+    function openShare(list) {
+      const R = radiusOf(list);
+      const heads = list.filter(s => !kinds[s.kind].filler).map(s => ({ ...domeHead(s, kinds[s.kind], R), r: headR(s) }));
+      const reach = Math.max(0, ...heads.map(h => Math.hypot(h.x, h.z))) * OPEN_REACH;
+      let all = 0, open = 0;
+      for (let x = -reach; x <= reach; x += OPEN_STEP) for (let z = -reach; z <= reach; z += OPEN_STEP) {
+        if (Math.hypot(x, z) > reach) continue;
+        all++;
+        if (!heads.some(h => Math.hypot(x - h.x, z - h.z) < h.r)) open++;
+      }
+      return all ? open / all : 0;
+    }
+
+    /* flowers on a golden-angle spiral from the dome's centre outwards, each kind mixed through the dome (js/layout.js
+       interleave); greenery evenly round the rim; then the dome closes up. The spiral's start decides the packing: a ring
+       closed round an empty centre stays so (the pull to the axis squeezes it evenly), and big heads round a small one
+       leave gaps. A bouquet up to BIG_BOUQUET stems is laid both ways — the biggest (focal) flower in the centre, or the
+       mixed order — and keeps the one with less paper showing from above; a big one, the focal start only (time) */
     function arrange(stems, seed) {
       const r = rng(seed * 9973), offset = r() * Math.PI * 2;
       const list = stems.map(clean);
       const free = list.filter(s => !s.manual);
       const flowers = free.filter(s => !kinds[s.kind].filler), fillers = free.filter(s => kinds[s.kind].filler);
-      const order = interleave(flowers.map(s => s.kind), seed).map(i => flowers[i]);
-      const radii = spiralRadii(order.map(s => inner.headSize(s.kind)));
-      const placed = new Map([
-        ...order.map((s, i) => [s.id, { az: round1(((i * GOLDEN + offset) * DEG) % 360), tilt: round1(START_TILT * radii[i]) }]),
-        ...fillers.map((s, i) => [s.id, { az: round1(((offset + (i + .5) * 2 * Math.PI / fillers.length) * DEG) % 360), tilt: FILLER_TILT }]),
-      ]);
-      return settle(list.map(s => (placed.has(s.id) ? { ...s, ...placed.get(s.id) } : s)));
+      const mixed = interleave(flowers.map(s => s.kind), seed).map(i => flowers[i]);
+      const focal = mixed.reduce((best, s, i) => (inner.headSize(s.kind) > inner.headSize(mixed[best].kind) ? i : best), 0);
+      const starts = !mixed.length ? [[]] : [[mixed[focal], ...mixed.filter((_, i) => i !== focal)], ...(list.length <= BIG_BOUQUET && focal ? [mixed] : [])];
+      const fillerPlaces = fillers.map((s, i) => [s.id, { az: round1(((offset + (i + .5) * 2 * Math.PI / fillers.length) * DEG) % 360), tilt: FILLER_TILT }]);
+      const laid = starts.map(order => {
+        const radii = spiralRadii(order.map(s => inner.headSize(s.kind)));
+        const placed = new Map([...order.map((s, i) => [s.id, { az: round1(((i * GOLDEN + offset) * DEG) % 360),
+          tilt: i ? round1(START_TILT * radii[i]) : 0 }]), ...fillerPlaces]);
+        return settle(list.map(s => (placed.has(s.id) ? { ...s, ...placed.get(s.id) } : s)));
+      });
+      return laid.length > 1 && openShare(laid[1]) < openShare(laid[0]) ? laid[1] : laid[0];
     }
 
     /* one flower in or out changes the bouquet as it stands, not a re-arranged dome (as createScene insert/remove) */

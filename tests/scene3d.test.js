@@ -223,3 +223,35 @@ test('a bouquet of one flower or of greenery only gets a dome, never NaN', () =>
     assert.doesNotMatch(scene3d.render({ ...baseState, view: 'side', stems: s }, null).markup, /NaN/);
   }
 });
+
+/* from above, in plan: heads are columns (js/physics.js), so plan distances are what the customer sees as gaps */
+function planHeads(list) {
+  const R = radiusOf(list);
+  return list.filter(s => !isFiller(s)).map(s => ({ ...headAt(s, catalog.kinds[s.kind], R), r: scene3d.headSize(s.kind) / 2, s }));
+}
+for (const p of catalog.presets) test(`preset "${p.name}": from above no flower stands apart, the centre is not empty`, () => {
+  const H = planHeads(scene3d.arrange(stemsOf(p), 1));
+  if (H.length < 2) return;
+  for (const a of H) {
+    const gap = Math.min(...H.filter(b => b !== a).map(b => Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r));
+    assert.ok(gap <= .15 * a.r, `${a.s.kind} #${a.s.id}: ${gap.toFixed(1)} apart`);
+  }
+  const rMin = Math.min(...H.map(h => h.r));
+  assert.ok(H.some(h => Math.hypot(h.x, h.z) < h.r + .5 * rMin), 'something covers the middle');
+});
+
+/* share of the bouquet's inner plan (80% of its reach) not covered by any flower's disc: paper showing between heads */
+function openShare(list) {
+  const H = planHeads(list), reach = Math.max(...H.map(h => Math.hypot(h.x, h.z))) * .8;
+  let all = 0, open = 0;
+  for (let x = -reach; x <= reach; x += 2) for (let z = -reach; z <= reach; z += 2) {
+    if (Math.hypot(x, z) > reach) continue;
+    all++;
+    if (!H.some(h => Math.hypot(x - h.x, z - h.z) < h.r)) open++;
+  }
+  return open / all;
+}
+for (const p of catalog.presets) test(`preset "${p.name}": from above the heads close up, at most 2% of paper shows inside`, () => {
+  const share = openShare(scene3d.arrange(stemsOf(p), 1));
+  assert.ok(share <= .02, `${(share * 100).toFixed(1)}% open`);
+});
