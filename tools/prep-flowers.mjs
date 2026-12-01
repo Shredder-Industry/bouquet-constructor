@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 
 const require = createRequire(import.meta.url);
-const { measureBloom, squareCrop, viewMode } = require('./flower-measure.js');
+const { measureBloom, squareCrop, viewMode, namingFile } = require('./flower-measure.js');
 const { LIBRARY } = require('../js/library.js');
 
 const SRC = 'assets/flowers/fal', OUT = 'assets/flowers/v2', LIBRARY_FILE = 'js/library.js';
@@ -83,7 +83,8 @@ async function main() {
   for (const kind of Object.keys(LIBRARY.flowers)) {
     views[kind] = {};
     for (const shot of SHOTS) {
-      const { view, bytes } = await prepShot(kind, shot, sourceOf(kind, shot, chosen));
+      const file = sourceOf(kind, shot, chosen);
+      const { view, bytes } = await namingFile(file, () => prepShot(kind, shot, file));
       views[kind][shot] = view;
       total += bytes;
     }

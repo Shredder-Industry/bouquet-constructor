@@ -71,4 +71,9 @@ function squareCrop(alpha, size) {
     by the whole cutout */
 const viewMode = (shot, kind) => (shot !== 'top' && !(kind && kind.filler) ? 'head' : 'whole');
 
-module.exports = { MEASURE_ALPHA, MEASURE_NARROW, MEASURE_PAD, measureBloom, squareCrop, viewMode };
+/** runs one picture's work; a failure says which of the 48 pictures it was @returns {Promise<*>} what `work` returns */
+async function namingFile(file, work) {
+  try { return await work(); } catch (err) { throw new Error(`${file}: ${err.message}`); }
+}
+
+module.exports = { MEASURE_ALPHA, MEASURE_NARROW, MEASURE_PAD, measureBloom, squareCrop, viewMode, namingFile };

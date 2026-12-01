@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { measureBloom, squareCrop, viewMode } = require('../tools/flower-measure.js');
+const { measureBloom, squareCrop, viewMode, namingFile } = require('../tools/flower-measure.js');
 
 /* tiny alpha pictures drawn in the test: a size × size square, 255 where filled */
 const blank = size => Object.assign(new Uint8Array(size * size), { size });
@@ -50,4 +50,10 @@ test('greenery and the top shot are measured whole, a flower from the side or at
   assert.equal(viewMode('q34', { filler: true }), 'whole');
   assert.equal(viewMode('top', {}), 'whole');
   assert.equal(viewMode('side', {}), 'head');
+});
+
+test('a failure while preparing one picture names that picture', async () => {
+  await assert.rejects(namingFile('assets/flowers/fal/rose_cream_q34.png', async () => measureBloom(blank(10), 10, 'head')),
+    /rose_cream_q34\.png: empty cutout/);
+  assert.equal(await namingFile('x.png', async () => 7), 7);
 });
