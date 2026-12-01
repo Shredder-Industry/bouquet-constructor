@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { measureBloom, squareCrop, viewMode, namingFile } = require('../tools/flower-measure.js');
+const { measureBloom, squareCrop, viewMode, namingFile, discFill } = require('../tools/flower-measure.js');
 
 /* tiny alpha pictures drawn in the test: a size × size square, 255 where filled */
 const blank = size => Object.assign(new Uint8Array(size * size), { size });
@@ -56,4 +56,13 @@ test('a failure while preparing one picture names that picture', async () => {
   await assert.rejects(namingFile('assets/flowers/fal/rose_cream_q34.png', async () => measureBloom(blank(10), 10, 'head')),
     /rose_cream_q34\.png: empty cutout/);
   assert.equal(await namingFile('x.png', async () => 7), 7);
+});
+
+test('discFill: how much of the head box (as an ellipse) the cutout really covers', () => {
+  const full = blank(100); disc(full, 50, 50, 40);
+  assert.ok(discFill(full, 100, { cx: .5, cy: .5, w: .81, h: .81 }) > .97);
+  const ring = blank(100); disc(ring, 50, 50, 40);
+  for (let y = 0; y < 100; y++) for (let x = 0; x < 100; x++) if (Math.hypot(x - 50, y - 50) < 20) ring[y * 100 + x] = 0;
+  const f = discFill(ring, 100, { cx: .5, cy: .5, w: .81, h: .81 });
+  assert.ok(f > .7 && f < .8, String(f));
 });

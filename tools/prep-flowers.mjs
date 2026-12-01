@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 
 const require = createRequire(import.meta.url);
-const { measureBloom, squareCrop, viewMode, namingFile } = require('./flower-measure.js');
+const { measureBloom, squareCrop, viewMode, namingFile, discFill } = require('./flower-measure.js');
 const { LIBRARY } = require('../js/library.js');
 
 const SRC = 'assets/flowers/fal', OUT = 'assets/flowers/v2', LIBRARY_FILE = 'js/library.js';
@@ -56,11 +56,11 @@ async function prepShot(kind, shot, file) {
   const small = await rgba(sprite, SPRITE);
   const out = join(OUT, `${kind}_${shot}.webp`);
   await sharp(small.data, { raw: { width: SPRITE, height: SPRITE, channels: 4 } }).webp(WEBP).toFile(out);
-  const m = measureBloom(small.alpha, SPRITE, viewMode(shot, LIBRARY.flowers[kind]));
+  const box = measureBloom(small.alpha, SPRITE, viewMode(shot, LIBRARY.flowers[kind])), m = { ...box, fill: discFill(small.alpha, SPRITE, box) };
   return { view: { src: out.replace(/\\/g, '/'), ...m }, bytes: (await stat(out)).size };
 }
 
-const literal = v => `{src:'${v.src}', cx:${v.cx}, cy:${v.cy}, w:${v.w}, h:${v.h}}`;
+const literal = v => `{src:'${v.src}', cx:${v.cx}, cy:${v.cy}, w:${v.w}, h:${v.h}, fill:${v.fill}}`;
 function viewsBlock(views) {
   const lines = Object.entries(views).map(([kind, shots]) =>
     `  ${kind}: {\n${SHOTS.map(s => `    ${s}: ${literal(shots[s])},`).join('\n')}\n  },`);

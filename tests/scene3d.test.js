@@ -159,11 +159,11 @@ test('3D heads are v2 sprites: side view mixes shots by angle, top view shows to
   assert.ok(flowerSrcs.length && flowerSrcs.every(m => m[2] === 'top'));
 });
 
-test('from above a 3D head is drawn exactly at its model size', () => {
+test('from above a 3D head covers exactly its model disc: its petals, not its box, are the model size', () => {
   const s = scene3d.arrange([{ id: 1, kind: 'rose_red', rot: 0 }], 1);
   const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/_top\.webp"[^>]*width="([\d.]+)"/);
   const v = catalog.kinds.rose_red.views.top;
-  assert.ok(m && Math.abs(Number(m[1]) * v.w - scene3d.headSize('rose_red')) < .2, m && m[1]);
+  assert.ok(m && Math.abs(Number(m[1]) * v.w * Math.sqrt(v.fill) - scene3d.headSize('rose_red')) < .2, m && m[1]);
   const box = scene3d.headBoxes(s, 'top')[0];
   assert.ok(Math.abs(box.width - scene3d.headSize('rose_red')) < 1e-9);
 });

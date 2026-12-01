@@ -227,8 +227,11 @@
        model's head in both views; greenery shows its whole sprig a little larger, as the bouquet's leafy fill, measured
        along its length (a sprig is narrow: by its width it came out five heads long) */
     const SPRITE_FILLER = 1.6;
+    /* a bloom seen face-on (top shot) leaves its box's corners open between petal tips: it is drawn so its petals cover
+       as much as the model's disc (look.fill, tools/prep-flowers.mjs), or paper showed between heads that touch */
+    const faceFill = look => (look.shot === 'top' && look.fill > 0 ? Math.sqrt(look.fill) : 1);
     function spriteHead(s, k, look) {
-      const w = k.filler ? headSize(s.kind) * SPRITE_FILLER / Math.max(look.w, look.h) : headSize(s.kind) / look.w;
+      const w = k.filler ? headSize(s.kind) * SPRITE_FILLER / Math.max(look.w, look.h) : headSize(s.kind) / (look.w * faceFill(look));
       return `<g transform="rotate(${look.rotate.toFixed(1)})"><image href="${look.src}" x="${(-look.cx * w).toFixed(1)}" y="${(-look.cy * w).toFixed(1)}"`
         + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" pointer-events="none"/></g>`;
     }

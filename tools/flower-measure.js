@@ -71,9 +71,27 @@ function squareCrop(alpha, size) {
     by the whole cutout */
 const viewMode = (shot, kind) => (shot !== 'top' && !(kind && kind.filler) ? 'head' : 'whole');
 
+/**
+ * How much of the head box, taken as an ellipse, the cutout really covers: a rose seen from above leaves the corners
+ * between its petal tips open, so drawn at its box width it looked smaller than its neighbours' gap allowed.
+ * @param {Uint8Array} alpha @param {number} size @param {{cx, cy, w, h}} m measureBloom's box @returns {number} 0..1, to 0.01
+ */
+function discFill(alpha, size, m) {
+  const cx = m.cx * size, cy = m.cy * size, rx = m.w * size / 2, ry = m.h * size / 2;
+  let all = 0, filled = 0;
+  for (let y = Math.max(0, Math.floor(cy - ry)); y < Math.min(size, Math.ceil(cy + ry)); y++) {
+    for (let x = Math.max(0, Math.floor(cx - rx)); x < Math.min(size, Math.ceil(cx + rx)); x++) {
+      if (((x + .5 - cx) / rx) ** 2 + ((y + .5 - cy) / ry) ** 2 > 1) continue;
+      all++;
+      if (alpha[y * size + x] > MEASURE_ALPHA) filled++;
+    }
+  }
+  return all ? Math.round(filled / all * 100) / 100 : 0;
+}
+
 /** runs one picture's work; a failure says which of the 48 pictures it was @returns {Promise<*>} what `work` returns */
 async function namingFile(file, work) {
   try { return await work(); } catch (err) { throw new Error(`${file}: ${err.message}`); }
 }
 
-module.exports = { MEASURE_ALPHA, MEASURE_NARROW, MEASURE_PAD, measureBloom, squareCrop, viewMode, namingFile };
+module.exports = { MEASURE_ALPHA, MEASURE_NARROW, MEASURE_PAD, measureBloom, squareCrop, viewMode, namingFile, discFill };
