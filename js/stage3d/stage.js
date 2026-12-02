@@ -20,6 +20,9 @@ const TOP_DIR = new THREE.Vector3(0, 1, .001).normalize();   // a hair off the p
 const TARGET_Y = -.35;            // × R
 const DIST = 8, DIST_ASPECT = 1.05;   // × R; a tall phone canvas steps back so the bouquet's width still fits
 const SNAPSHOT_MAX = 4096;
+/* a quality window counts only if nearly every rAF tick drew a frame: an idle stage draws nothing, and its quiet windows
+   must not read as a slow phone and step the level down */
+const BUSY_SHARE = .9;
 
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
@@ -55,7 +58,10 @@ export function createStage3d(opts) {
   const world = createWorld(canvas, quality.level);
   const { renderer, scene } = world;
   const wrap = createWrap();
-  const heads = createHeads({ base, kinds, onChange: () => { renderer.shadowMap.needsUpdate = true; } });
+  /* the stage draws only when something changed (a phone's battery): every change below calls markDirty */
+  let dirty = true;
+  const markDirty = () => { dirty = true; };
+  const heads = createHeads({ base, kinds, onChange: () => { renderer.shadowMap.needsUpdate = true; markDirty(); } });
   scene.add(wrap.group, heads.group);
   heads.setLevel(quality.level);
 
@@ -79,6 +85,7 @@ export function createStage3d(opts) {
     controls.minDistance = R * 2;
     controls.maxDistance = Math.max(R * 9, dist * 1.2);
     fitPending = false;
+    markDirty();
   }
 
   function resize() {
@@ -87,6 +94,7 @@ export function createStage3d(opts) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    markDirty();
     if (drag) fitPending = true; else fitCamera();
   }
 
@@ -98,6 +106,7 @@ export function createStage3d(opts) {
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.enablePan = false;
+  controls.addEventListener('change', markDirty);   // fires on every turn, zoom and damping step
 
   /* ---------- pointer ---------- */
   const pointers = new Set();
@@ -172,13 +181,16 @@ export function createStage3d(opts) {
     const dir = (view === 'top' ? TOP_DIR : SIDE_DIR).clone();
     const dist = camera.position.distanceTo(target) || fitDistance();
     const to = target.clone().addScaledVector(dir, dist);
-    if (reducedMotion()) { fly = null; camera.position.copy(to); controls.update(); return; }
+    if (reducedMotion()) { fly = null; camera.position.copy(to); controls.update(); markDirty(); return; }
     /* fly on the sphere round the target (a straight line would dive through the bouquet between the two views) */
     const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(target));
     const end = new THREE.Spherical().setFromVector3(to.clone().sub(target));
     let dTheta = end.theta - from.theta;
     dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));   // the short way round
     fly = { from, dTheta, dPhi: end.phi - from.phi, dRadius: end.radius - from.radius, start: performance.now() };
+    /* a press during the flight must not pile up OrbitControls deltas that jump in when it lands (a head drag cannot
+       start during a flight, so this never fights the drag's own switch) */
+    controls.enabled = false;
   }
 
   function stepFly(now) {
@@ -186,22 +198,25 @@ export function createStage3d(opts) {
     const s = new THREE.Spherical(fly.from.radius + fly.dRadius * k, fly.from.phi + fly.dPhi * k, fly.from.theta + fly.dTheta * k);
     camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(s));
     camera.lookAt(target);
-    if (t >= 1) fly = null;
+    markDirty();
+    if (t >= 1) { fly = null; controls.enabled = !drag; }
   }
 
   /* ---------- quality ---------- */
-  let frames = 0, windowStart = performance.now();
-  function measure(now) {
-    frames++;
+  let ticks = 0, frames = 0, windowStart = performance.now();
+  function measure(now, drew) {
+    ticks++;
+    if (drew) frames++;
     const span = now - windowStart;
     if (span < QUALITY_WINDOW_MS) return;
-    // a window the tab spent hidden (rAF paused) says nothing about the phone's speed
-    if (span < QUALITY_WINDOW_MS * 2 && !document.hidden) {
-      const next = qualityStep(quality, frames * 1000 / span, now);
+    /* a window the tab spent hidden (rAF paused) or the stage spent mostly idle says nothing about the phone's speed;
+       a busy one is measured by its ticks: when rendering is slow, rAF itself slows down */
+    if (span < QUALITY_WINDOW_MS * 2 && !document.hidden && frames >= ticks * BUSY_SHARE) {
+      const next = qualityStep(quality, ticks * 1000 / span, now);
       if (next.level !== quality.level) switchLevel(next.level);
       quality = next;
     }
-    frames = 0;
+    ticks = frames = 0;
     windowStart = now;
   }
 
@@ -213,6 +228,7 @@ export function createStage3d(opts) {
       world.setLevel(level);
       resize();
       renderer.shadowMap.needsUpdate = true;
+      markDirty();
     });
   }
 
@@ -220,9 +236,11 @@ export function createStage3d(opts) {
   let raf = 0;
   function tick(now) {
     raf = requestAnimationFrame(tick);
+    applyPending();
     if (fly) stepFly(now); else controls.update();
-    renderer.render(scene, camera);
-    measure(now);
+    const drew = dirty;
+    if (dirty) { renderer.render(scene, camera); dirty = false; }
+    measure(now, drew);
   }
 
   const observer = new ResizeObserver(resize);
@@ -230,8 +248,21 @@ export function createStage3d(opts) {
   resize();
   raf = requestAnimationFrame(tick);
 
-  /** stems: the app's state; selectedId: the stem drawn a little brighter */
-  function update(stems, selectedId) {
+  /* update() only remembers the latest bouquet: pointermove can outrun the screen, and the paper, stems and heads are
+     rebuilt at most once per frame, here */
+  let pending = null, shown = null;   // {stems, selectedId}
+  function applyPending() {
+    if (!pending) return;
+    const { stems, selectedId } = pending;
+    pending = null;
+    markDirty();
+    // the same stems with another selection: only the instance colours change, no geometry and no shadow pass
+    if (shown && shown.stems === stems) {
+      if (shown.selectedId !== selectedId) heads.select(selectedId);
+      shown = { stems, selectedId };
+      return;
+    }
+    shown = { stems, selectedId };
     layout = layoutOf(stems);
     const rots = new Map(stems.map(s => [s.id, s.rot]));
     heads.set(layout.heads, id => rots.get(id), selectedId);
@@ -245,12 +276,18 @@ export function createStage3d(opts) {
     renderer.shadowMap.needsUpdate = true;
   }
 
+  /** stems: the app's state (a new array when the bouquet changed); selectedId: the stem drawn a little brighter */
+  function update(stems, selectedId) {
+    pending = { stems, selectedId };
+  }
+
   /** @returns {Promise<string>} PNG base64 without the data: prefix, on white, from the current camera. The drawing buffer is
    * read in the same task it is drawn in, so no preserveDrawingBuffer is needed; the canvas is put back before the browser
    * paints, the customer never sees the white frame */
   function snapshot(width) {
     return new Promise((resolve, reject) => {
       try {
+        applyPending();   // the picture shows the latest bouquet, even if no frame has drawn it yet
         const w = Math.max(1, Math.min(SNAPSHOT_MAX, Math.round(width))), h = Math.max(1, Math.round(w / camera.aspect));
         const ratio = renderer.getPixelRatio(), size = renderer.getSize(new THREE.Vector2());
         renderer.setPixelRatio(1);
@@ -262,6 +299,7 @@ export function createStage3d(opts) {
         renderer.setPixelRatio(ratio);
         renderer.setSize(size.x, size.y, false);
         renderer.render(scene, camera);
+        markDirty();
         resolve(png.slice(png.indexOf(',') + 1));
       } catch (err) { reject(err); }
     });

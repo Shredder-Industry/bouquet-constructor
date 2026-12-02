@@ -153,6 +153,12 @@ export function createHeads({ base, kinds, onChange }) {
     return m;
   }
 
+  /* the selected head a little brighter: its instance colour multiplies the texture */
+  function paint(inst, ids, selectedId) {
+    ids.forEach((id, i) => inst.setColorAt(i, id === selectedId ? GLOW : WHITE));
+    inst.instanceColor.needsUpdate = true;
+  }
+
   function draw() {
     if (!last) return;
     const { heads, rotOf, selectedId } = last;
@@ -170,9 +176,8 @@ export function createHeads({ base, kinds, onChange }) {
       m.list.forEach(inst => {
         inst.count = list.length;
         matrices.forEach((mx, i) => inst.setMatrixAt(i, mx));
-        list.forEach((h, i) => inst.setColorAt(i, h.id === selectedId ? GLOW : WHITE));
+        paint(inst, m.ids, selectedId);
         inst.instanceMatrix.needsUpdate = true;
-        inst.instanceColor.needsUpdate = true;
         // the bounds are cached: stale ones cull heads that moved and miss them when picking
         inst.computeBoundingSphere();
         inst.computeBoundingBox();
@@ -184,6 +189,13 @@ export function createHeads({ base, kinds, onChange }) {
   function set(heads, rotOf, selectedId) {
     last = { heads, rotOf, selectedId };
     draw();
+  }
+
+  /** only the selection changed: the instance colours are repainted, no matrices, bounds or geometry */
+  function select(selectedId) {
+    if (!last) return;
+    last = { ...last, selectedId };
+    meshes.forEach(m => m.list.forEach(inst => paint(inst, m.ids, selectedId)));
   }
 
   /** @returns {Promise<boolean>} the level's models for the drawn kinds are loaded (or failed) and swapped in; false when
@@ -221,5 +233,5 @@ export function createHeads({ base, kinds, onChange }) {
     return id == null ? null : { id, point: hit.point };
   }
 
-  return { group, set, setLevel, pick, level: () => active };
+  return { group, set, select, setLevel, pick, level: () => active };
 }
