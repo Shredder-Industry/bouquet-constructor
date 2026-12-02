@@ -221,6 +221,16 @@
         + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" clip-path="url(#${clip})" pointer-events="none"/></g>`;
     }
 
+    /* a 3D head (js/scene3d.js s.look): its v2 photo for the shot picked by angle (js/shot.js), exactly as wide as the
+       model's head in both views; greenery shows its whole sprig a little larger, as the bouquet's leafy fill, measured
+       along its length (a sprig is narrow: by its width it came out five heads long) */
+    const SPRITE_FILLER = 1.6;
+    function spriteHead(s, k, look) {
+      const w = k.filler ? headSize(s.kind) * SPRITE_FILLER / Math.max(look.w, look.h) : headSize(s.kind) / look.w;
+      return `<g transform="rotate(${look.rotate.toFixed(1)})"><image href="${look.src}" x="${(-look.cx * w).toFixed(1)}" y="${(-look.cy * w).toFixed(1)}"`
+        + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" pointer-events="none"/></g>`;
+    }
+
     /* deeper buds: a little smaller and darker; greenery keeps its look. The .head transform stays a plain translate (js/motion.js reads it) */
     function deep(s, t, art) {
       if (kinds[s.kind].filler) return art;
@@ -275,7 +285,8 @@
       /* spread: share of each head's offset kept at the tie (the bundle's thickness); depth: 0 front .. 1 back of the bundle */
       function stemPath(s, bind = BIND, spread = undefined, depth = 0) {
         const k = kinds[s.kind];
-        const hy = s.y + (usesPhoto(s.kind) ? k.photo.size * .3 : (ATTACH[k.type] || 0) * (k.scale || 1));
+        const hy = s.look ? s.y   // a 3D stem ends at the head's centre, under the photo
+          : s.y + (usesPhoto(s.kind) ? k.photo.size * .3 : (ATTACH[k.type] || 0) * (k.scale || 1));
         const c = stemCurve({x: s.x, y: hy}, bind, spread), b = k.filler ? {x: 0, y: 0} : stemBow(s.x - bind.x, headCm(k));
         const tail = stemTail(s.id);
         return stemSvg({id: s.id, head: {x: s.x, y: hy}, ctrl: {x: c.ctrl.x + b.x, y: c.ctrl.y + b.y}, bind: {x: c.bindX, y: bind.y},
@@ -299,7 +310,7 @@
       const usesPhoto = kind => !isTop() && Boolean(kinds[kind].photo);
       /* the bud's soft shadow (js/light.js budShadow), as big as the bud is drawn: deeper buds are a little smaller */
       function shadowOf(s, k, t) {
-        const r = headSize(s.kind) / 2 * (isTop() ? TOP_HEAD_SCALE : 1) * (k.filler ? 1 : depthStyle(t).scale);
+        const r = headSize(s.kind) / 2 * (isTop() && !s.look ? TOP_HEAD_SCALE : 1) * (k.filler ? 1 : depthStyle(t).scale);
         return budShadow(headCm(k), r, isTop());
       }
 
@@ -307,12 +318,17 @@
          in the side view only, greenery does not droop; sprigs seen from above lie flat and cast no shadow */
       function budBody(s, t, art) {
         const k = kinds[s.kind], top = isTop();
-        const tilt = top || k.filler ? 0 : headTilt(s.x - BIND.x, headCm(k));
+        const tilt = top || k.filler || s.look ? 0 : headTilt(s.x - BIND.x, headCm(k));   // a 3D head leans by its look.rotate
         return litBud(deep(s, t, art), top && k.filler ? null : shadowOf(s, k, t), tilt);
       }
 
       function headSvg(s, t = 0) {
         const k = kinds[s.kind], sc = k.scale || 1, p = toView(s), top = isTop();
+        const look = s.look && s.look[state.view];
+        if (look) {
+          const ringEl = s.id === selected ? `<circle r="${(headSize(s.kind) * .55).toFixed(0)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
+          return `<g class="head" data-id="${s.id}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${budBody(s, t, spriteHead(s, k, look))}${ringEl}</g>`;
+        }
         if (top && k.photo) {
           const ringEl = s.id === selected ? `<circle r="${(k.photo.size * TOP_HEAD_SCALE * .58).toFixed(0)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>` : '';
           return `<g class="head" data-id="${s.id}" transform="translate(${p.x} ${p.y.toFixed(1)})"><circle r="30" fill="transparent"/>${budBody(s, t, photoTopHead(s, k, p))}${ringEl}</g>`;
@@ -427,7 +443,7 @@
     function headBoxes(stems, view) {
       const headScale = view === 'top' ? TOP_HEAD_SCALE * TOP_PHOTO_FILL : 1;
       return stems.map(s => {
-        const p = viewPoint(s, view), r = headSize(s.kind) * headScale / 2;
+        const p = viewPoint(s, view), r = headSize(s.kind) * (s.look ? 1 : headScale) / 2;   // 3D heads: model size
         return {x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r};
       });
     }

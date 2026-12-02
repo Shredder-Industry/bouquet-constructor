@@ -4,7 +4,7 @@
 
    Usage (the key stays in .env.local, never in the repo):
      node --env-file=.env.local tools/gen-flowers-fal.mjs side OUT_DIR key [key ...]
-     node --env-file=.env.local tools/gen-flowers-fal.mjs angles OUT_DIR key=side_file.png [key=side_file.png ...]
+     node --env-file=.env.local tools/gen-flowers-fal.mjs angles OUT_DIR [--variants=2] key=side_file.png [key=side_file.png ...]
    Writes OUT_DIR/<key>_<model>_<n>.png (side) or OUT_DIR/<key>_<view>.png (angles). Each image is a paid request. */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -53,7 +53,8 @@ const sidePrompt = (f, transparent) => (f.sprig
   : `a single ${f.desc}, on a short stem with one or two leaves, seen from the side and slightly above`)
   + `, ${FRAME}, ${LIGHT}, ${BG(transparent)}`;
 const VIEWS = {
-  q34: 'with the camera tilted 45 degrees downward, so the face of the bloom is clearly seen at an angle as an oval and its centre is visible; the stem is strongly foreshortened, only a short piece of it shows below',
+  /* the first wording gave near side views for the roses and the hydrangea: the camera now stands clearly over the flower */
+  q34: 'the camera is raised high and looks down at the flower at a steep 45 degree angle from above, as if standing over a table: the open face of the bloom faces the camera and fills most of the view as a wide oval, its spiral centre clearly visible in the upper middle; the outer side of the bloom shows only as a thin band below; the stem is almost hidden, only a short stub below',
   top: 'seen from directly above, looking straight down into the centre of the bloom, round and symmetrical, no stem visible',
 };
 const SPRIG_VIEWS = {
@@ -116,27 +117,34 @@ async function side(outDir, keys) {
   return jobs;
 }
 
-async function angles(outDir, pairs) {
+/* variants > 1: that many images per view in one request, saved as <key>_<view>_v<n>.png to choose from by hand
+   (copy the chosen one to <key>_<view>.png); a view whose <key>_<view>.png exists is skipped either way */
+const MAX_VARIANTS = 2;
+async function angles(outDir, pairs, variants = 1) {
   return pairs.flatMap(p => {
     const [k, file] = p.split('=');
     return Object.keys(VIEWS).filter(view => !existsSync(join(outDir, `${k}_${view}.png`))).map(view => async () => {
       const ref = `data:image/png;base64,${(await readFile(file)).toString('base64')}`;
-      const [img] = await run(EDIT_MODEL, { prompt: anglePrompt(view, Boolean(FLOWERS[k] && FLOWERS[k].sprig)), image_urls: [ref], image_size: SIZE, num_images: 1,
-        output_format: 'png', background: 'transparent' }, `${k}/${view}`);
-      await writeFile(join(outDir, `${k}_${view}.png`), img);
-      console.log('done', k, view);
+      const imgs = await run(EDIT_MODEL, { prompt: anglePrompt(view, Boolean(FLOWERS[k] && FLOWERS[k].sprig)), image_urls: [ref], image_size: SIZE,
+        num_images: variants, output_format: 'png', background: 'transparent' }, `${k}/${view}`);
+      const name = i => (variants > 1 ? `${k}_${view}_v${i + 1}.png` : `${k}_${view}.png`);
+      await Promise.all(imgs.map((img, i) => writeFile(join(outDir, name(i)), img)));
+      console.log('done', k, view, imgs.length);
     });
   });
 }
 
 async function main() {
-  const [mode, outDir, ...args] = process.argv.slice(2);
+  const argv = process.argv.slice(2), flag = argv.find(a => a.startsWith('--variants='));
+  const [mode, outDir, ...args] = argv.filter(a => a !== flag);
+  const variants = flag ? Number(flag.split('=')[1]) : 1;
   if (!key) throw new Error('FAL_KEY is not set: run with --env-file=.env.local');
+  if (!Number.isInteger(variants) || variants < 1 || variants > MAX_VARIANTS) throw new Error(`--variants: 1..${MAX_VARIANTS}`);
   if (!outDir || !args.length || !['side', 'angles'].includes(mode)) throw new Error('usage: see the comment at the top of this file');
   const unknown = mode === 'side' ? args.filter(k => !FLOWERS[k]) : [];
   if (unknown.length) throw new Error(`unknown flowers: ${unknown.join(', ')}`);
   await mkdir(outDir, { recursive: true });
-  const jobs = mode === 'side' ? await side(outDir, args) : await angles(outDir, args);
+  const jobs = mode === 'side' ? await side(outDir, args) : await angles(outDir, args, variants);
   /* a few at a time: 32 parallel uploads of 2 MB reference images dropped connections */
   const results = [];
   for (let i = 0; i < jobs.length; i += CONCURRENCY) results.push(...await Promise.allSettled(jobs.slice(i, i + CONCURRENCY).map(j => j())));
