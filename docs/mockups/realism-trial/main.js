@@ -99,11 +99,18 @@ if (show !== 'a') {
   worlds.push(w);
 } else panes.b.remove();
 
-/* bytes each variant fetched for its heads (the paper is drawn in code, three.js is shared) */
+/* bytes of each variant's head files (the paper is drawn in code, three.js is shared), from the server's Content-Length:
+   Safari's resource timing gave 0 for every file */
+const sizes = new Map();
 function weightOf(urls) {
-  const entries = performance.getEntriesByType('resource');
-  const bytes = u => entries.filter(e => e.name.includes(u.replace(/^\.\.\//, ''))).reduce((a, e) => a + (e.encodedBodySize || e.transferSize || 0), 0);
-  return urls.reduce((a, u) => a + bytes(u), 0);
+  for (const u of urls) {
+    if (sizes.has(u)) continue;
+    sizes.set(u, 0);
+    fetch(BASE + u, { method: 'HEAD' })
+      .then(r => sizes.set(u, Number(r.headers.get('content-length')) || 0))
+      .catch(() => sizes.delete(u));
+  }
+  return urls.reduce((a, u) => a + (sizes.get(u) || 0), 0);
 }
 
 function resize() {
@@ -112,6 +119,9 @@ function resize() {
     if (w.canvas.width !== Math.round(cw * w.renderer.getPixelRatio())) w.renderer.setSize(cw, ch, false);
     camera.aspect = cw / ch;
   }
+  /* a tall phone pane: step back so the bouquet's width still fits */
+  const dist = R * 8 * Math.max(1, 1.05 / camera.aspect);
+  camera.position.sub(target).setLength(dist).add(target);
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);

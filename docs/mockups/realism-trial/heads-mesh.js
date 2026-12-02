@@ -44,7 +44,11 @@ export async function makeMeshHeads(stems, base, model) {
     /* -lite: textures cut to 1024 px JPEG by tools/compress-glb.mjs (Hunyuan's raw files carry 10–14 MB PNGs) */
     const url = `assets/flowers/mesh-trial/${kind}_${model}-lite.glb`;
     urls.push(url);
-    const gltf = await loader.loadAsync(base + url);
+    /* the plain static server (python http.server) drops a connection now and then under six parallel loads */
+    let gltf;
+    for (let tryNo = 1; !gltf; tryNo++) {
+      try { gltf = await loader.loadAsync(base + url); } catch (err) { if (tryNo >= 3) throw err; }
+    }
     const { parts, bloom, cut } = measure(gltf.scene);
     const filler = stems.find(s => s.kind === kind).filler;
     if (!filler) parts.forEach(p => keepAbove(p.geo, cut));
