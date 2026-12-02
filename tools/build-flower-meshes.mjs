@@ -1,6 +1,7 @@
 /* Builds assets/flowers/mesh/<kind>-<level>.glb (low, mid, high) for every kind of LIBRARY.flowers from the raw model
    assets/flowers/mesh-src/<kind>.glb (tools/gen-flowers-3d.mjs). Texture size and triangle count per level come from QUALITY
-   (js/quality.js); colours are matched to the kind's 3/4 photo (assets/flowers/fal/<kind>_q34.png).
+   (js/quality.js); colours are matched to the photo the model was made from (3/4, or PHOTO_OF).
+   Optional kind arguments build only those kinds: node tools/build-flower-meshes.mjs lavender eucalyptus.
    Usage: node tools/build-flower-meshes.mjs   (kinds without a raw model are listed and nothing is built) */
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
@@ -19,9 +20,14 @@ async function triangles(file) {
   const buf = await readFile(file), json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
   return json.meshes.flatMap(m => m.primitives).reduce((n, p) => n + (p.indices === undefined ? 0 : json.accessors[p.indices].count / 3), 0);
 }
+/* kinds generated from another photo than the 3/4 one (tools/gen-flowers-3d.mjs --photo=): the colours match that photo.
+   Empty for now: R12 sets lavender and eucalyptus to 's55_1' when they are regenerated from it */
+const PHOTO_OF = {};
 const exists = f => access(f).then(() => true, () => false);
 
-const kinds = Object.keys(LIBRARY.flowers);
+const all = Object.keys(LIBRARY.flowers), asked = process.argv.slice(2);
+if (asked.some(k => !all.includes(k))) throw new Error('unknown kind in arguments');
+const kinds = asked.length ? asked : all;
 const missing = [];
 for (const k of kinds) if (!await exists(`${SRC}/${k}.glb`)) missing.push(k);
 if (missing.length) {
@@ -35,7 +41,7 @@ for (const kind of kinds) {
   const row = { kind };
   for (const level of LEVELS) {
     const { tex, tris } = QUALITY[level], dst = `${OUT}/${kind}-${level}.glb`;
-    await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_q34.png`, '--tris', String(tris)]);
+    await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`, '--tris', String(tris)]);
     row[level] = (await stat(dst)).size / MB;
     row[`${level}Tris`] = await triangles(dst);
   }
