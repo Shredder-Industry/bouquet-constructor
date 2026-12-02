@@ -314,3 +314,8 @@ body.ordering .shop,body.ordering .builder{display:none}
 .real-card figcaption{font-size:13px;font-weight:700;color:var(--text2);text-align:center}
 .real-card .real-wait,.real-card .real-error{min-height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:var(--r-md);background:var(--surface2)}
 .real-grid .real-photo{max-height:calc(100dvh - 260px)}
+
+/* the 3D stage's wrap photo after a size change: the old picture fades over the new one (js/scene.js) */
+@keyframes wrap-out{to{opacity:0}}
+.wrap-out{animation:wrap-out .2s ease forwards;pointer-events:none}
+@media (prefers-reduced-motion: reduce){.wrap-out{display:none}}

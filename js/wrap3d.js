@@ -56,7 +56,8 @@ function wrap3dPick(views, rimR, keep) {
  * @param {object} views @param {string} sizeKey @param {'side'|'top'} view
  * @param {{cx: number, cy: number, r: number} | null} rim null (no flowers): the smallest paper over the binding
  * @returns {{href: string, x: number, y: number, width: number, height: number, lip: string|null, tie: {x, y}|null,
- *   outline: Array<[number, number]>, box: {x, y, width, height}, sink: number}} sink: how far the paper is raised round a
+ *   outline: Array<[number, number]>, box: {x, y, width, height}, open: {cx, cy, rx, ry} | {cx, cy, r}, sink: number}}
+ *   open: the drawn opening; sink: how far the paper is raised round a
  *   dome smaller than its floor, so the dome sits deeper in it (0 normally)
  */
 function wrap3dPlace(views, sizeKey, view, rim) {
@@ -78,7 +79,8 @@ function wrap3dPlace(views, sizeKey, view, rim) {
       + `L${f(x + width)} ${f(cy)}L${f(x + width)} ${f(y + height)}L${f(x)} ${f(y + height)}Z`;
     tie = { x: x + v.tie.x * width, y: y + v.tie.y * height };
   }
-  return { href: v.src, x, y, width, height, lip, tie, outline, box, sink };
+  const open = view === 'side' ? { cx: at.cx, cy, rx: v.open.rx * width, ry } : { cx: at.cx, cy, r: v.open.r * width };
+  return { href: v.src, x, y, width, height, lip, tie, outline, box, open, sink };
 }
 
 /**

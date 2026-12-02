@@ -158,13 +158,13 @@ test('3D heads are v2 sprites: side view mixes shots by angle, top view shows to
   const side = scene3d.render({ ...baseState, view: 'side', stems: s }, null).markup;
   assert.match(side, /assets\/flowers\/v2\/\w+_(side|q34)\.webp/);
   const top = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup;
-  const flowerSrcs = [...top.matchAll(/v2\/(\w+?)_(side|q34|top)\.webp/g)].filter(m => !catalog.kinds[m[1]].filler);
+  const flowerSrcs = [...top.matchAll(/flowers\/v2\/(\w+?)_(side|q34|top)\.webp/g)].filter(m => !catalog.kinds[m[1]].filler);
   assert.ok(flowerSrcs.length && flowerSrcs.every(m => m[2] === 'top'));
 });
 
 test('from above a 3D head covers exactly its model disc: its petals, not its box, are the model size', () => {
   const s = scene3d.arrange([{ id: 1, kind: 'rose_red', rot: 0 }], 1);
-  const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/_top\.webp"[^>]*width="([\d.]+)"/);
+  const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/flowers\/v2\/\w+_top\.webp"[^>]*width="([\d.]+)"/);
   const v = catalog.kinds.rose_red.views.top;
   assert.ok(m && Math.abs(Number(m[1]) * v.w * Math.sqrt(v.fill) - scene3d.headSize('rose_red')) < .2, m && m[1]);
   const box = scene3d.headBoxes(s, 'top')[0];
@@ -326,4 +326,87 @@ test('taken apart with − from 20 to 11 flowers, the bouquet stays closed from 
   for (let i = 0; i < 9; i++) s = scene3d.remove(s, s[(i * 5) % s.length].id);
   const share = openShare(s);
   assert.ok(share <= .06, `${(share * 100).toFixed(1)}% open`);
+});
+
+/* ---------- stage 3: the bouquet in a photo wrap ---------- */
+const tender = catalog.presets.find(p => p.name === 'Нежный');
+const wrapped = (over = {}) => ({ ...baseState, wrap: 'white', ribbon: 'sage', stems: scene3d.arrange(stemsOf(tender), 1), ...over });
+const firstHead = (markup, ids) => Math.min(...ids.map(id => markup.indexOf(`<g class="head" data-id="${id}"`)).filter(i => i >= 0));
+const idsOf = (stemList, filler) => stemList.filter(s => isFiller(s) === filler).map(s => s.id);
+/* the opening drawn from the side, read off the lip clip: M x cy L … A rx ry */
+function openingOf(markup) {
+  const m = markup.match(/class="wrap-lip"[^>]*clip-path="url\(#([\w-]+)\)"/), clip = m && markup.match(new RegExp(`<clipPath id="${m[1]}"><path d="M[-\\d.]+ ([-\\d.]+)L[-\\d.]+ [-\\d.]+A([-\\d.]+) ([-\\d.]+)`));
+  return clip && { cy: +clip[1], rx: +clip[2], ry: +clip[3] };
+}
+
+test('side: layers go back paper → flowers → lip → greenery → bow', () => {
+  const state = wrapped(), m = scene3d.render(state, null).markup;
+  const back = m.indexOf('class="wrap-back"'), lip = m.indexOf('class="wrap-lip"'), bow = m.indexOf('class="wrap-bow"');
+  const flower = firstHead(m, idsOf(state.stems, false)), green = firstHead(m, idsOf(state.stems, true));
+  assert.ok(back >= 0 && back < flower && flower < lip && lip < green && green < bow, JSON.stringify({ back, flower, lip, green, bow }));
+  assert.match(m, /assets\/wraps\/v2\/white_\w+_side\.webp/);
+});
+
+test('top: paper → greenery → flowers, no lip, no bow', () => {
+  const state = wrapped({ view: 'top' }), m = scene3d.render(state, null).markup;
+  const back = m.indexOf('class="wrap-back"');
+  assert.ok(back >= 0 && back < firstHead(m, idsOf(state.stems, true)) && firstHead(m, idsOf(state.stems, true)) < firstHead(m, idsOf(state.stems, false)));
+  assert.doesNotMatch(m, /wrap-lip|wrap-bow/);
+  assert.match(m, /assets\/wraps\/v2\/white_\w+_top\.webp/);
+});
+
+test('wrap none in 3D draws the old stems and bow, no wrap photos', () => {
+  const m = scene3d.render(wrapped({ wrap: 'none' }), null).markup;
+  assert.doesNotMatch(m, /assets\/wraps\/v2\/|wrap-back|wrap-lip/);
+  assert.match(m, /bow-knot/);
+});
+
+test('the flat stage never draws wrap photos', () => {
+  const { createScene } = require('../js/scene.js');
+  const flat = createScene({ ...catalog, library: LIBRARY });
+  const m = flat.render({ ...baseState, wrap: 'white', stems: flat.arrange(stemsOf(tender), 1) }, null).markup;
+  assert.doesNotMatch(m, /assets\/wraps\/v2\/|assets\/ribbons\/v2\//);
+});
+
+test('changing the ribbon swaps only the bow photo', () => {
+  scene3d.render(wrapped(), null);   // the same wrap and size drawn before: no old photo fading out
+  const a = scene3d.render(wrapped({ ribbon: 'sage' }), null).markup, b = scene3d.render(wrapped({ ribbon: 'wine' }), null).markup;
+  assert.match(a, /assets\/ribbons\/v2\/sage\.webp/);
+  assert.match(b, /assets\/ribbons\/v2\/wine\.webp/);
+  // each bow photo has its own proportions and knot, so its box differs; everything else stays
+  const noBow = m => m.replace(/<image class="wrap-bow"[^>]*>/g, '');
+  assert.equal(noBow(a), noBow(b));
+});
+
+test('the frame box covers the paper and the heads', () => {
+  const state = wrapped(), m = scene3d.render(state, null).markup;
+  const r = m.match(/<rect class="wrap-box" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="none"/);
+  assert.ok(r, 'wrap-box drawn');
+  const [x, y, w, h] = r.slice(1).map(Number), xs = state.stems.map(s => scene3d.toView(s, 'side', state.stems).x);
+  assert.ok(x <= Math.min(...xs) && x + w >= Math.max(...xs) && h > 0 && Number.isFinite(y));
+});
+
+test('gifts stand by the paper, not in front of its middle', () => {
+  const m = scene3d.render(wrapped({ gifts: { bear_small: 1 } }), null).markup;
+  const o = openingOf(m), gift = m.match(/<g pointer-events="none"><g transform="translate\(([-\d.]+) /), centre = 200;
+  assert.ok(o && gift, 'opening and gift found');
+  assert.ok(Math.abs(+gift[1] - centre) > o.rx * .5, `gift at ${gift[1]}, opening half-width ${o.rx}`);
+});
+
+test('the cap rises above the back paper edge from the side', () => {
+  const state = wrapped(), m = scene3d.render(state, null).markup, o = openingOf(m);
+  const tops = state.stems.filter(s => !isFiller(s)).map(s => scene3d.toView(s, 'side', state.stems).y - scene3d.headSize(s.kind) / 2);
+  assert.ok(Math.min(...tops) < o.cy - o.ry, `top of the cap ${Math.min(...tops).toFixed(0)}, back edge ${(o.cy - o.ry).toFixed(0)}`);
+});
+
+test('while a bud is dragged the paper keeps its size; after a size change the old photo fades out', () => {
+  const scene = createScene3d({ ...catalog, library: LIBRARY });
+  const big = { ...baseState, wrap: 'kraft', ribbon: 'jute', stems: scene.arrange(MIX51, 3) };
+  const small = { ...big, stems: scene.arrange(stemsOf(tender), 1) };
+  const size = m => m.match(/wraps\/v2\/kraft_(\w+?)_side\.webp/)[1];
+  const first = size(scene.render(big, null).markup);
+  assert.equal(size(scene.render(small, null, { dragging: true }).markup), first);
+  const after = scene.render(small, null).markup;
+  assert.notEqual(size(after), first);
+  assert.match(after, /class="wrap-out"/);
 });

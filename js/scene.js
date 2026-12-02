@@ -374,6 +374,38 @@
         return `<g pointer-events="none">` + shown.map((k, i) => giftAt(k, GIFT_SLOTS[view][i].x, GIFT_SLOTS[view][i].y,
           (gifts[k].scale || 1) * TOP_GIFT_SCALE, view)).join('') + `</g>`;
       }
+      /* ---------- the 3D bouquet in a photo wrap (state.wrapPhoto, js/scene3d.js + js/wrap3d.js) ---------- */
+      const n1 = v => v.toFixed(1);
+      const wrapImg = (p, cls, clip = '') => `<image class="${cls}" href="${p.href}" x="${n1(p.x)}" y="${n1(p.y)}" width="${n1(p.width)}" height="${n1(p.height)}"`
+        + ` preserveAspectRatio="none"${clip ? ` clip-path="url(#${clip})"` : ''} pointer-events="none"/>`;
+      const WRAP_SOFT = '<filter id="wrapSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>';
+      /* side: back paper → the shade inside it → flowers by depth → the front edge → greenery peeking over it → the bow photo */
+      function photoSide(heads, depthOf, e) {
+        const wp = state.wrapPhoto, p = wp.side, o = p.open, old = wp.prev && wp.prev.side;
+        const flowers = heads.filter(s => !kinds[s.kind].filler), greens = heads.filter(s => kinds[s.kind].filler);
+        const headR = flowers.length ? Math.max(...flowers.map(s => headSize(s.kind))) / 2 : 0;
+        const outline = {bind: p.tie, wrapped: true, flowersHalf: (e.maxX - e.minX) / 2 + headR * .8,
+          top: Math.min(e.minY - headR, p.box.y), flowersBottom: o.cy + o.ry, halfTop: o.rx};
+        const defs = `<defs>${WRAP_SOFT}<clipPath id="wrapLip"><path d="${p.lip}"/></clipPath>`
+          + (old ? `<clipPath id="wrapLipOld"><path d="${old.lip}"/></clipPath>` : '') + '</defs>';
+        return PHOTO_DEFS + defs + groundShadow(p.tie.x + GROUND_SHIFT, p.tie.y + GROUND_DY, groundWidth(e, true))
+          + wrapImg(p, 'wrap-back') + (old ? wrapImg(old, 'wrap-out') : '')
+          + `<ellipse cx="${n1(o.cx)}" cy="${n1(o.cy + o.ry * .25)}" rx="${n1(o.rx * .92)}" ry="${n1(o.ry * .8)}" fill="#3A2318" opacity=".3" filter="url(#wrapSoft)" pointer-events="none"/>`
+          + flowers.map(s => headSvg(s, depthOf(s))).join('')
+          + wrapImg(p, 'wrap-lip', 'wrapLip') + (old ? wrapImg(old, 'wrap-out', 'wrapLipOld') : '')
+          + greens.map(s => headSvg(s, depthOf(s))).join('')
+          + (wp.bow ? wrapImg(wp.bow, 'wrap-bow') : '')
+          + `<rect class="wrap-box" x="${n1(p.box.x)}" y="${n1(p.box.y)}" width="${n1(p.box.width)}" height="${n1(p.box.height)}" fill="none" pointer-events="none"/>`
+          + giftsScene('side', outline) + emptyNote(210);
+      }
+      /* top: the paper photo and the shade inside it, under the greenery and the flowers */
+      function photoTopPaper() {
+        const wp = state.wrapPhoto, p = wp.top, o = p.open, old = wp.prev && wp.prev.top;
+        return `<defs>${WRAP_SOFT}</defs>` + wrapImg(p, 'wrap-back') + (old ? wrapImg(old, 'wrap-out') : '')
+          + `<circle cx="${n1(o.cx)}" cy="${n1(o.cy)}" r="${n1(o.r * .95)}" fill="#3A2318" opacity=".25" filter="url(#wrapSoft)" pointer-events="none"/>`
+          + `<rect class="wrap-box" x="${n1(p.box.x)}" y="${n1(p.box.y)}" width="${n1(p.box.width)}" height="${n1(p.box.height)}" fill="none" pointer-events="none"/>`;
+      }
+
       /* the side-view bouquet's outline for js/gift-layout.js: how high it stands, where its flowers end, how wide they are */
       function bouquetOutline(e, bind, hasWrap, load) {
         const headR = state.stems.length ? Math.max(...state.stems.map(s => headSize(s.kind))) / 2 : 0;
@@ -405,6 +437,7 @@
         const depthOf = s => s.screen ? (zMax > zMin ? (zMax - s.screen.side.z) / (zMax - zMin) : 0)
           : e.maxY > e.minY ? (e.maxY - s.y) / (e.maxY - e.minY) : 0;
         const has = state.stems.length > 0;
+        if (state.wrapPhoto) return photoSide(heads, depthOf, e);
         const cx = (e.minX + e.maxX) / 2, cy = (e.minY + e.maxY) / 2, rx = (e.maxX - e.minX) / 2 + 30, ry = (e.maxY - e.minY) / 2 + 26;
         const bind = has ? wrapBinding(e) : BIND;
         return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + (has ? groundShadow(bind.x + GROUND_SHIFT, bind.y + GROUND_DY, groundWidth(e, hasWrap)) : '')
@@ -422,14 +455,15 @@
         const dist = s => { const p = toView(s); return Math.hypot(p.x - 200, p.y - TOP_CY); };
         const reach = state.stems.length ? Math.max(...state.stems.map(dist)) : 60;
         const R = clamp(reach + 44, 96, 192);
-        const paper = state.wrap === 'none' ? ''
+        const paper = state.wrapPhoto ? photoTopPaper() : state.wrap === 'none' ? ''
           : `<g pointer-events="none" transform="translate(200 ${TOP_CY})">${wrapTopSvg(w, R)}</g>`;
         const TOP_BED_INSET = .78, TOP_BED_SPRIG = .5;   // seen from above the greenery only peeks out from under the heads
         const bed = greeneryBed(200, TOP_CY, reach * TOP_BED_INSET + 10, reach * TOP_BED_INSET + 10, 200, TOP_CY, TOP_BED_SPRIG);
         // outer heads sit lower in the dome, so they are drawn first and the centre ends up on top
         const heads = [...state.stems].sort((a, b) => fillerFirst(a, b)
           || (a.screen && b.screen ? a.screen.top.z - b.screen.top.z : dist(b) - dist(a)));
-        return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + paper + (state.stems.length ? bed : '') + heads.map(s => headSvg(s, dist(s) / reach)).join('')
+        // in a photo wrap the drawn sprigs go: the greenery is its own photos
+        return PHOTO_DEFS + `<defs>${wrapDefs(w)}</defs>` + paper + (state.stems.length && !state.wrapPhoto ? bed : '') + heads.map(s => headSvg(s, dist(s) / reach)).join('')
           + giftsScene('top') + emptyNote(TOP_CY);
       }
 
