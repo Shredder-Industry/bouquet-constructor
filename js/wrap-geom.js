@@ -37,9 +37,16 @@ function wrapGeomFitTopR(heads, R, topY) {
   }, WRAP_GEOM_MIN_TOP_R * R);
 }
 
-/** @returns {{(y: number): number, topY: number}} the (back) paper cone's radius at height y; its top, above which heads are not checked */
+/* the back cone every sheet follows: its top height and the radius there. One source for the paper and for the tests */
+function wrapGeomCone(heads, R) {
+  const topY = WRAP_GEOM_BACK_TOP * R;
+  return { topY, topR: wrapGeomFitTopR(heads, R, topY) * 1.04 };
+}
+
+/** @param {{head: {x,y,z}, size: number, filler: boolean}[]} heads @param {number} R
+ * @returns {(y: number) => number} the (back) paper cone's radius at height y; its `topY` property is where heads are no longer checked */
 function wrapGeomPaperRadius(heads, R) {
-  const topY = WRAP_GEOM_BACK_TOP * R, topR = wrapGeomFitTopR(heads, R, topY) * 1.04;
+  const { topY, topR } = wrapGeomCone(heads, R);
   return Object.assign(y => wrapGeomConeR(y, R, topY, topR), { topY });
 }
 
@@ -74,8 +81,8 @@ function wrapGeomSheet({ R, phi, span, topY, topR, push, seed, endY }) {
 /** @param {{head: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads @param {number} R the dome's radius
  * @returns {{positions: Float32Array, uvs: Float32Array, indices: Uint32Array}[]} sheets: the back ones first, then the front skirt */
 function wrapGeomPaper(heads, R) {
-  const backTop = WRAP_GEOM_BACK_TOP * R, frontEnd = WRAP_GEOM_FRONT_END * R;
-  const backR = wrapGeomFitTopR(heads, R, backTop) * 1.04;
+  const { topY: backTop, topR: backR } = wrapGeomCone(heads, R);
+  const frontEnd = WRAP_GEOM_FRONT_END * R;
   /* the edge slopes from high at the back (-Z) to low at the front (+Z, towards the side camera): flowers show in front */
   const sloped = lift => a => frontEnd + lift + (backTop - frontEnd - lift) * Math.pow((1 - Math.sin(a)) / 2, .7);
   return WRAP_GEOM_LAYERS.flatMap((L, li) => Array.from({ length: L.n }, (_, k) => wrapGeomSheet({
