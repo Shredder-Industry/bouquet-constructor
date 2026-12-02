@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createWorld } from './world.js';
 import { createHeads } from './heads.js';
 import { createWrap } from './wrap.js';
+import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
 
 const QUALITY_KEY = 'bouquet-quality';
 const QUALITY_WINDOW_MS = 2000;   // qualityStep's window
@@ -233,13 +234,17 @@ export function createStage3d(opts) {
   }
 
   /* ---------- drawing ---------- */
+  let pending = null, shown = null;   // {stems, selectedId}
+  const overlay = fpsOverlayWanted()
+    ? createFpsOverlay({ canvas, read: () => ({ level: heads.level(), stems: shown ? shown.stems.length : 0, triangles: heads.triangles() }) })
+    : null;
   let raf = 0;
   function tick(now) {
     raf = requestAnimationFrame(tick);
     applyPending();
     if (fly) stepFly(now); else controls.update();
     const drew = dirty;
-    if (dirty) { renderer.render(scene, camera); dirty = false; }
+    if (dirty) { renderer.render(scene, camera); dirty = false; overlay?.frame(now); }
     measure(now, drew);
   }
 
@@ -250,7 +255,6 @@ export function createStage3d(opts) {
 
   /* update() only remembers the latest bouquet: pointermove can outrun the screen, and the paper, stems and heads are
      rebuilt at most once per frame, here */
-  let pending = null, shown = null;   // {stems, selectedId}
   function applyPending() {
     if (!pending) return;
     const { stems, selectedId } = pending;
@@ -307,6 +311,7 @@ export function createStage3d(opts) {
 
   function dispose() {
     cancelAnimationFrame(raf);
+    overlay?.dispose();
     observer.disconnect();
     controls.dispose();
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => canvas.removeEventListener(t, [onDown, onMove, onUp, onCancel][i]));
