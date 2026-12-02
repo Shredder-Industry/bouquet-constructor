@@ -201,7 +201,7 @@ test('3D heads take their size from centimetres, a shop override included; the f
   assert.ok(Math.abs(createScene({ ...catalog, library: LIBRARY }).headSize('sunflower') - 37.4) < .01);
 });
 
-const { domeHead: headAt, domeRadius: radiusFor, domeDir } = require('../js/dome.js');
+const { domeHead: headAt, domeRadius: radiusFor, domeDir, DOME_CAP } = require('../js/dome.js');
 const radiusOf = list => radiusFor(list.filter(s => !isFiller(s)).map(s => scene3d.headSize(s.kind)));
 for (const p of catalog.presets) test(`preset "${p.name}": the dome is round, not a flat cap`, () => {
   const s = scene3d.arrange(stemsOf(p), 1), flowers = s.filter(x => !isFiller(x)), R = radiusOf(s);
@@ -468,12 +468,14 @@ test('a v1 flat link opens in the 68° dome', () => {
   assert.ok(maxTilt(out, false) <= 68 + 1e-9);
 });
 
-test('dragTo puts the bud where asked, capped at 68°, neighbours make room', () => {
+/* one fixed case, not a rule: dragTo is settle(list, id), and its local settle (60 rounds, only near heads free) can leave small
+   overlaps elsewhere (measured over 105 drags at 68°: 64 left some, median ~2.6 units, worst 32). Tracked for the WebGL drag check */
+test('dragTo: a bud dropped into the 25-stem dome at seed 3 — capped at 68°, neighbours make room, no overlap past PHYS_PEN', () => {
   const s = steep.arrange(stems(25), 3), id = s[5].id;
   const out = steep.dragTo(s, id, 120, 80), bud = out.find(t => t.id === id);
   assert.deepEqual([bud.az, bud.tilt, bud.manual], [120, 68, true]);
   assert.ok(out.some((t, i) => t.id !== id && (t.az !== s[i].az || t.tilt !== s[i].tilt)), 'someone made room');
-  const R = radiusFor(out.filter(t => !isFiller(t)).map(t => steep.headSize(t.kind)), 80 * 68 / 88);
+  const R = radiusFor(out.filter(t => !isFiller(t)).map(t => steep.headSize(t.kind)), DOME_CAP * 68 / 88);
   const flowers = out.filter(t => !isFiller(t)).map(t => ({ ...headAt(t, catalog.kinds[t.kind], R), r: steep.headSize(t.kind) / 2 }));
   for (let i = 0; i < flowers.length; i++) for (let j = i + 1; j < flowers.length; j++) {
     const a = flowers[i], b = flowers[j], gap = Math.hypot(a.x - b.x, a.z - b.z);
@@ -493,7 +495,7 @@ test('without opts the scene is as before', () => {
 test(`layout3d gives the scene's own radius and head places`, () => {
   const list = steep.arrange(stems(25), 3), lay = steep.layout3d(list);
   const flowerSizes = list.filter(s => !isFiller(s)).map(s => steep.headSize(s.kind));
-  assert.equal(lay.R, radiusFor(flowerSizes, 80 * 68 / 88));
+  assert.equal(lay.R, radiusFor(flowerSizes, DOME_CAP * 68 / 88));
   assert.equal(lay.heads.length, list.length);
   lay.heads.forEach((h, i) => {
     const s = list[i], kind = catalog.kinds[s.kind];
