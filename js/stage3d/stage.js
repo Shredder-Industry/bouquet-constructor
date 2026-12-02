@@ -21,6 +21,8 @@ const TOP_DIR = new THREE.Vector3(0, 1, .001).normalize();   // a hair off the p
 const TARGET_Y = -.35;            // × R
 const DIST = 8, DIST_ASPECT = 1.05;   // × R; a tall phone canvas steps back so the bouquet's width still fits
 const SNAPSHOT_MAX = 4096;
+const SNAPSHOT_WAIT_MS = 8000;   // how long a snapshot waits for the flower models still downloading
+const FLOWERS_LOADING = 'Цветы ещё загружаются — попробуйте через пару секунд';
 /* a quality window counts only if nearly every rAF tick drew a frame: an idle stage draws nothing, and its quiet windows
    must not read as a slow phone and step the level down */
 const BUSY_SHARE = .9;
@@ -154,7 +156,7 @@ export function createStage3d(opts) {
   function endDrag(e, dropped) {
     const d = drag;
     drag = null;
-    controls.enabled = true;
+    controls.enabled = !fly;
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     if (dropped && d.moved) onDrop(d.id);
     if (fitPending) fitCamera();
@@ -289,10 +291,16 @@ export function createStage3d(opts) {
   /** @returns {Promise<string>} PNG base64 without the data: prefix, on white, from the current camera. The drawing buffer is
    * read in the same task it is drawn in, so no preserveDrawingBuffer is needed; the canvas is put back before the browser
    * paints, the customer never sees the white frame */
-  function snapshot(width) {
+  async function snapshot(width) {
+    applyPending();   // the heads know which kinds are drawn
+    let timer;
+    const timeout = new Promise(r => { timer = setTimeout(r, SNAPSHOT_WAIT_MS); });
+    await Promise.race([heads.ready(), timeout]);
+    clearTimeout(timer);
+    applyPending();   // the picture shows the latest bouquet, even if no frame has drawn it yet
+    if (heads.missing().length) throw new Error(FLOWERS_LOADING);   // never a frame without flowers
     return new Promise((resolve, reject) => {
       try {
-        applyPending();   // the picture shows the latest bouquet, even if no frame has drawn it yet
         const w = Math.max(1, Math.min(SNAPSHOT_MAX, Math.round(width))), h = Math.max(1, Math.round(w / camera.aspect));
         const ratio = renderer.getPixelRatio(), size = renderer.getSize(new THREE.Vector2());
         renderer.setPixelRatio(1);

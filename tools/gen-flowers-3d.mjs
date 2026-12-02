@@ -34,12 +34,19 @@ async function one(kind) {
   let sub;
   if (await exists(reqFile)) {
     sub = JSON.parse(await readFile(reqFile, 'utf8'));
+    if (sub.photo !== photo) {
+      throw new Error(`${label}: ${reqFile} was submitted with photo '${sub.photo}', this run uses '${photo}'; rerun with --photo=${sub.photo} or delete the request file`);
+    }
     console.log('resuming', label, sub.request_id);
   } else {
     const img = `data:image/png;base64,${(await readFile(photoFile(kind))).toString('base64')}`;
     sub = await falSubmit(key, MODEL_ID, input(img));
-    await writeFile(reqFile, JSON.stringify(sub));
-    console.log('submitted', label, sub.request_id);
+    console.log('submitted', label, sub.request_id);   // paid: the id is out before anything else can fail
+    sub = { ...sub, photo };
+    try { await writeFile(reqFile, JSON.stringify(sub)); } catch (err) {
+      console.error(`could not save ${reqFile}; recover by hand with:`, JSON.stringify(sub));
+      throw err;
+    }
   }
   const result = await falWait(key, sub, label, MAX_WAIT_MS);
   const url = glbUrl(result);

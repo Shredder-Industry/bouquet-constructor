@@ -36,6 +36,10 @@ export async function falSubmit(key, model, input) {
 
 /** wait for a submitted job (the request info falSubmit gave) and fetch it @returns {Promise<object>} the model's whole response */
 export async function falWait(key, sub, label, maxWaitMs = MAX_WAIT_MS) {
+  /* the key goes with these urls: a request file edited by hand must not send it elsewhere */
+  for (const u of [sub.status_url, sub.response_url]) {
+    if (typeof u !== 'string' || !u.startsWith(QUEUE)) throw new Error(`${label}: request url is not on ${QUEUE}`);
+  }
   const start = Date.now();
   for (;;) {
     if (Date.now() - start > maxWaitMs) throw new Error(`${label}: timed out`);

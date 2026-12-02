@@ -222,6 +222,19 @@ export function createHeads({ base, kinds, onChange }) {
     }
   }
 
+  const drawnKinds = () => (last ? [...new Set(last.heads.map(h => h.kind))] : []);
+
+  /** @returns {Promise<void>} every drawn kind's load for the active level has settled (loaded or failed: never rejects) */
+  async function ready() {
+    if (active === null) return;
+    await Promise.all(drawnKinds().map(k => load(k, active)));
+  }
+
+  /** @returns {string[]} the drawn kinds that have no model to draw with (still loading, or failed) */
+  function missing() {
+    return drawnKinds().filter(k => !meshes.has(k) && !modelFor(k));
+  }
+
   const raycaster = new THREE.Raycaster();
   /** @returns {{id: number, point: THREE.Vector3}|null} the nearest head under the ray */
   function pick(ray) {
@@ -233,5 +246,5 @@ export function createHeads({ base, kinds, onChange }) {
     return id == null ? null : { id, point: hit.point };
   }
 
-  return { group, set, select, setLevel, pick, level: () => active };
+  return { group, set, select, setLevel, ready, missing, pick, level: () => active };
 }
