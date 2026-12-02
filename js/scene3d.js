@@ -13,12 +13,11 @@
   const { rng } = root.ART;   // js/art.js; in Node it is loaded by js/scene.js above
 
   const DEG = 180 / Math.PI, GOLDEN = Math.PI * (3 - Math.sqrt(5));
-  const START_TILT = 62;       // the outermost flower's lean on the starting spiral, before the dome closes up
-  const FILLER_TILT = 66;      // greenery starts just outside the flowers; physics tucks it under their outer ring
-  /* visibility rule (spec, goal 3): from above every flower head this much, a big bouquet less; from the side only the
-     heads on the front half of the dome (js/camera.js camFrontHalf): the back of a round dome is behind it, as in a real
-     bouquet. Measured in the shape drawn (createScene bloomAspect) */
-  const SEEN_TOP = .6, SEEN_TOP_BIG = .5, SEEN_SIDE = .5, BIG_BOUQUET = 25;
+  const START_TILT = 80;       // the outermost flower's lean on the starting spiral, before the dome closes up
+  const FILLER_TILT = Math.min(DOME_TILT_MAX, 84);     // greenery starts just outside the flowers; physics tucks it under their outer ring
+  /* visibility rule (stage 3 spec): from above every flower head at least this much; the dome is dense, heads overlap and
+     the back of it hides from the side, as in a real big bouquet (the old 50–60% rule spread the flowers apart) */
+  const SEEN_TOP = .35, BIG_BOUQUET = 25;
   const PULLS = [1, .6, .3];   // a dome too tight to show every flower is gathered less hard
   const LOCAL_ROUNDS = 60;
   /* old flat layout → direction (js/scene.js: dome centre 200,205, squash .62, plan radius up to about 150) */
@@ -82,12 +81,9 @@
     function seenEnough(list) {
       const R = radiusOf(list);
       const flowers = list.filter(s => !kinds[s.kind].filler);
-      const top = list.length > BIG_BOUQUET ? SEEN_TOP_BIG : SEEN_TOP;
-      return ['top', 'side'].every(view => {
-        // in the shape drawn: the shot's own box (drawnAspect)
-        const shares = camVisibleShares(flowers.map(s => ({ ...place(s, view, R), r: headR(s), aspect: drawnAspect(s, view) })));
-        return flowers.every((s, i) => (view === 'top' ? shares[i] >= top : !camFrontHalf(s) || shares[i] >= SEEN_SIDE));
-      });
+      // from above, in the shape drawn (drawnAspect); from the side the back row and the bottom hide, as in a real bouquet
+      const shares = camVisibleShares(flowers.map(s => ({ ...place(s, 'top', R), r: headR(s), aspect: drawnAspect(s, 'top') })));
+      return flowers.every((_, i) => shares[i] >= SEEN_TOP);
     }
 
     /* the whole dome settles (hand-placed buds stay); after a drop only the moved bud's neighbours make room */

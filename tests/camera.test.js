@@ -55,11 +55,11 @@ test('camScreenToDome with far = true finds a head on the far side of the dome',
   assert.ok(camFacing(camScreenToDome(p.x, p.y, 'side', 250), 'side') > 0, 'the near side by default');
 });
 
-test('a finger beyond the dome edge stops the stem at the 75° limit, never NaN', () => {
+test('a finger beyond the dome edge stops the stem at the 88° limit, never NaN', () => {
   for (const view of ['side', 'top']) for (const [x, y] of [[2000, 50], [-900, 900], [200, -3000]]) {
     const d = camScreenToDome(x, y, view, 250);
     assert.ok(Number.isFinite(d.az) && Number.isFinite(d.tilt), `${view} ${x},${y}`);
-    assert.ok(d.tilt <= 75 + 1e-9, `${view} ${x},${y} tilt ${d.tilt}`);
+    assert.ok(d.tilt <= 88 + 1e-9, `${view} ${x},${y} tilt ${d.tilt}`);
   }
 });
 

@@ -12,15 +12,15 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const pairs = list => list.flatMap((a, i) => list.slice(i + 1).map(b => [a, b]));
 const tiltOf = b => Math.acos(b.y / b.len);
 
-test('no two flower heads end up closer than r_i + r_j − 15% of the smaller', () => {
+test('no two flower heads end up closer than r_i + r_j − 30% of the smaller', () => {
   const out = physSolve(dome(25), { gather: true });
-  for (const [a, b] of pairs(out.filter(b => !b.filler))) assert.ok(dist(a, b) >= a.r + b.r - .3 * Math.min(a.r, b.r) - .5, `${dist(a, b)}`);
+  for (const [a, b] of pairs(out.filter(b => !b.filler))) assert.ok(dist(a, b) >= a.r + b.r - .6 * Math.min(a.r, b.r) - .5, `${dist(a, b)}`);
 });
 
-test('every head stays on its stem length and inside the 75° cone', () => {
+test('every head stays on its stem length and inside the 88° cone', () => {
   for (const b of physSolve(dome(51), { gather: true })) {
     assert.ok(Math.abs(Math.hypot(b.x, b.y, b.z) - b.len) < .01);
-    assert.ok(tiltOf(b) / RAD <= 75 + 1e-6);
+    assert.ok(tiltOf(b) / RAD <= 88 + 1e-6);
   }
 });
 
@@ -39,14 +39,14 @@ test('two heads on exactly the same spot are pulled apart without NaN', () => {
   const b = { x: 0, y: 250, z: 0, r: 40, len: 250 };
   const out = physSolve([b, { ...b }], { gather: false });
   assert.ok(out.every(o => [o.x, o.y, o.z].every(Number.isFinite)));
-  assert.ok(dist(out[0], out[1]) >= 80 - 12 - .5);
+  assert.ok(dist(out[0], out[1]) >= 80 - 24 - .5);
 });
 
 test('greenery gives way to flowers and sits just under the outer ring', () => {
   const bodies = [...dome(10), { x: 0, y: 250, z: 0, r: 30, len: 200, filler: true }];
   const out = physSolve(bodies, { gather: true });
   const rim = Math.max(...out.slice(0, 10).map(tiltOf));
-  assert.ok(Math.abs(tiltOf(out[10]) - Math.min(75 * RAD, rim + 6 * RAD)) < 1e-6);
+  assert.ok(Math.abs(tiltOf(out[10]) - Math.min(88 * RAD, rim + 6 * RAD)) < 1e-6);
 });
 
 test('gather closes the dome: heads end nearer the axis than they started', () => {
@@ -60,7 +60,7 @@ test('a head on a shorter stem is not left standing under a taller neighbour (se
   const tulip = { x: 120, y: 190, z: 0, r: 23, len: Math.hypot(120, 190) };
   const over = { x: 140, y: 223, z: 0, r: 19, len: Math.hypot(140, 223) };
   const [a, b] = physSolve([tulip, over], { gather: false });
-  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= a.r + b.r - .3 * Math.min(a.r, b.r) - .5, `plan gap ${Math.hypot(a.x - b.x, a.z - b.z)}`);
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= a.r + b.r - .6 * Math.min(a.r, b.r) - .5, `plan gap ${Math.hypot(a.x - b.x, a.z - b.z)}`);
 });
 
 test('physNear lists the body itself and its close neighbours, in order', () => {

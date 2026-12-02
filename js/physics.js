@@ -4,12 +4,12 @@
    Position-based, fixed rounds, pairs in a fixed order: the same bouquet always settles the same way (the florist must see
    the customer's layout). Pure functions. Classic script, see js/order.js. */
 
-const PHYS_PEN = .15;            // a head may sink into a neighbour by this share of the smaller one's radius
+const PHYS_PEN = .3;             // a head may sink into a neighbour by this share of the smaller one's radius
 const PHYS_ROUNDS = 400;
 const PHYS_GATHER_ROUNDS = 220, PHYS_GATHER_PULL = .05;
 const PHYS_FILLER_SOFT = .6;     // greenery is soft: flowers press this share of the smaller radius further into it
 const PHYS_FILLER_RIM = 6;       // degrees greenery leans out past the outermost flower
-const PHYS_TILT_MAX = 75;
+const PHYS_TILT_MAX = 88;
 const PHYS_STILL = .01;          // a round in which nothing moved further than this ends the solve
 const PHYS_NEAR_REACH = 1.6;
 const PHYS_RAD = Math.PI / 180;

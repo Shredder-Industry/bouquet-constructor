@@ -26,12 +26,12 @@ test('domeAngles of a vertical vector gives az 0, and works for vectors that are
   assert.ok(Math.abs(back.az - 90) < 1e-9 && Math.abs(back.tilt - 90) < 1e-9);
 });
 
-test('every flower is cut to the same dome length whatever its natural height; greenery is shorter', () => {
+test('every flower is cut to the same dome length whatever its natural height; greenery a little longer, peeking out round the cap', () => {
   // a 55 cm sunflower left long stood over the 40 cm daisies and hid them: a florist cuts all stems to the dome
   assert.equal(domeStemLength({ cm: { height: 50 } }), 250);
   assert.equal(domeStemLength({ cm: { height: 40 } }), 250);
   assert.equal(domeStemLength({ cm: { height: 55 } }), 250);
-  assert.equal(domeStemLength({ cm: { height: 50 }, filler: true }), 200);
+  assert.ok(Math.abs(domeStemLength({ cm: { height: 50 }, filler: true }) - 300) < 1e-9);
   assert.equal(domeStemLength({}), 250);
 });
 
@@ -62,8 +62,14 @@ test('the dome radius grows with the flowers it must hold, within its limits', (
   assert.ok(domeRadius(Array(51).fill(86)) <= DOME_R_MAX);
 });
 
-test('a stem as long as the radius it is given; greenery a little shorter', () => {
+test('the dome is a dense, tall cap: heads fill a cap down to 80° with 0.78 of their area (they overlap)', () => {
+  const sizes = Array(25).fill(86), area = sizes.reduce((s, d) => s + Math.PI * (d / 2) ** 2, 0) * .78;
+  const expected = Math.sqrt(area / (2 * Math.PI * (1 - Math.cos(80 * Math.PI / 180))));
+  assert.ok(Math.abs(domeRadius(sizes) - expected) < 1e-9, `${domeRadius(sizes)} vs ${expected}`);
+});
+
+test('a stem as long as the radius it is given; greenery a little longer', () => {
   assert.equal(domeStemLength({}, 150), 150);
-  assert.equal(domeStemLength({ filler: true }, 150), 120);
+  assert.ok(Math.abs(domeStemLength({ filler: true }, 150) - 180) < 1e-9);
   assert.deepEqual(round3(domeHead({ az: 0, tilt: 90 }, {}, 150)), { x: 150, y: 0, z: 0 });
 });
