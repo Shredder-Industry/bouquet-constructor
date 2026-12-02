@@ -27,9 +27,15 @@ async function falOnce(key, url, init) {
 
 const fal = (key, url, init = {}) => (init.method ? falOnce(key, url, init) : retry(() => falOnce(key, url, init)));
 
-/** submit one queue job and wait for it @returns {Promise<object>} the model's whole response */
-export async function falResult(key, model, input, label, maxWaitMs = MAX_WAIT_MS) {
-  const sub = await fal(key, `${QUEUE}${model}`, { method: 'POST', body: JSON.stringify(input) });
+/** submit one queue job (paid: never retried) @returns {Promise<{request_id: string, status_url: string, response_url: string}>} */
+export async function falSubmit(key, model, input) {
+  const { request_id, status_url, response_url } = await fal(key, `${QUEUE}${model}`, { method: 'POST', body: JSON.stringify(input) });
+  if (!request_id || !status_url || !response_url) throw new Error('fal: submit answered without request urls');
+  return { request_id, status_url, response_url };
+}
+
+/** wait for a submitted job (the request info falSubmit gave) and fetch it @returns {Promise<object>} the model's whole response */
+export async function falWait(key, sub, label, maxWaitMs = MAX_WAIT_MS) {
   const start = Date.now();
   for (;;) {
     if (Date.now() - start > maxWaitMs) throw new Error(`${label}: timed out`);
@@ -39,6 +45,11 @@ export async function falResult(key, model, input, label, maxWaitMs = MAX_WAIT_M
     if (status !== 'IN_QUEUE' && status !== 'IN_PROGRESS') throw new Error(`${label}: status ${status}`);
   }
   return fal(key, sub.response_url);
+}
+
+/** submit one queue job and wait for it @returns {Promise<object>} the model's whole response */
+export async function falResult(key, model, input, label, maxWaitMs = MAX_WAIT_MS) {
+  return falWait(key, await falSubmit(key, model, input), label, maxWaitMs);
 }
 
 /** download a file fal made (only from its media host) @returns {Promise<Buffer>} */

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flower models check</title>
+<script type="importmap">{"imports":{"three":"../../vendor/three/three.module.min.js","three/addons/":"../../vendor/three/addons/"}}</script>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; background: #f4f1ec; color: #222; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: #fff; border-bottom: 1px solid #ddd; }
+  header button { padding: 6px 14px; border: 1px solid #999; border-radius: 6px; background: #fff; cursor: pointer; }
+  header button[aria-pressed="true"] { background: #222; color: #fff; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; padding: 16px; }
+  .card { background: #fff; border-radius: 8px; padding: 8px; }
+  .card h3 { margin: 0 0 6px; font-size: 14px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { width: 50%; aspect-ratio: 1; border-radius: 6px; background: #eee; }
+  .row img { object-fit: contain; }
+  .info { margin-top: 4px; color: #666; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Level</strong>
+  <button data-level="low" aria-pressed="false">low</button>
+  <button data-level="mid" aria-pressed="true">mid</button>
+  <button data-level="high" aria-pressed="false">high</button>
+  <span id="status"></span>
+</header>
+<main id="grid"></main>
+<script type="module" src="mesh-check.js"></script>
+</body>
+</html>
