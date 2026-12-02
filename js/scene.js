@@ -379,10 +379,15 @@
       const wrapImg = (p, cls, clip = '') => `<image class="${cls}" href="${p.href}" x="${n1(p.x)}" y="${n1(p.y)}" width="${n1(p.width)}" height="${n1(p.height)}"`
         + ` preserveAspectRatio="none"${clip ? ` clip-path="url(#${clip})"` : ''} pointer-events="none"/>`;
       const WRAP_SOFT = '<filter id="wrapSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>';
-      /* side: back paper → the shade inside it → flowers by depth → the front edge → greenery peeking over it → the bow photo */
+      /* side: back paper → the shade inside it → flowers (and the sprigs at the back of the dome) by depth → the front edge →
+         the sprigs at the front peeking over it → the bow photo. A back sprig drawn after the front edge hid the back flowers */
+      const D2R = Math.PI / 180;
+      const frontHalf = s => Math.sin(s.tilt * D2R) * Math.sin(s.az * D2R) >= 0;   // js/camera.js camFrontHalf
       function photoSide(heads, depthOf, e) {
         const wp = state.wrapPhoto, p = wp.side, o = p.open, old = wp.prev && wp.prev.side;
-        const flowers = heads.filter(s => !kinds[s.kind].filler), greens = heads.filter(s => kinds[s.kind].filler);
+        const isGreen = s => kinds[s.kind].filler;
+        const flowers = heads.filter(s => !isGreen(s)), greens = heads.filter(s => isGreen(s) && frontHalf(s));
+        const inside = heads.filter(s => !isGreen(s) || !frontHalf(s)).sort((a, b) => a.screen.side.z - b.screen.side.z);
         const headR = flowers.length ? Math.max(...flowers.map(s => headSize(s.kind))) / 2 : 0;
         const outline = {bind: p.tie, wrapped: true, flowersHalf: (e.maxX - e.minX) / 2 + headR * .8,
           top: Math.min(e.minY - headR, p.box.y), flowersBottom: o.cy + o.ry, halfTop: o.rx};
@@ -391,7 +396,7 @@
         return PHOTO_DEFS + defs + groundShadow(p.tie.x + GROUND_SHIFT, p.tie.y + GROUND_DY, groundWidth(e, true))
           + wrapImg(p, 'wrap-back') + (old ? wrapImg(old, 'wrap-out') : '')
           + `<ellipse cx="${n1(o.cx)}" cy="${n1(o.cy + o.ry * .25)}" rx="${n1(o.rx * .92)}" ry="${n1(o.ry * .8)}" fill="#3A2318" opacity=".3" filter="url(#wrapSoft)" pointer-events="none"/>`
-          + flowers.map(s => headSvg(s, depthOf(s))).join('')
+          + inside.map(s => headSvg(s, depthOf(s))).join('')
           + wrapImg(p, 'wrap-lip', 'wrapLip') + (old ? wrapImg(old, 'wrap-out', 'wrapLipOld') : '')
           + greens.map(s => headSvg(s, depthOf(s))).join('')
           + (wp.bow ? wrapImg(wp.bow, 'wrap-bow') : '')

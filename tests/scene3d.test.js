@@ -339,10 +339,11 @@ function openingOf(markup) {
   return clip && { cy: +clip[1], rx: +clip[2], ry: +clip[3] };
 }
 
-test('side: layers go back paper → flowers → lip → greenery → bow', () => {
-  const state = wrapped(), m = scene3d.render(state, null).markup;
+test('side: layers go back paper → flowers → lip → greenery at the front → bow', () => {
+  const state = wrapped(), m = scene3d.render(state, null).markup, D = Math.PI / 180;
   const back = m.indexOf('class="wrap-back"'), lip = m.indexOf('class="wrap-lip"'), bow = m.indexOf('class="wrap-bow"');
-  const flower = firstHead(m, idsOf(state.stems, false)), green = firstHead(m, idsOf(state.stems, true));
+  const frontGreens = state.stems.filter(s => isFiller(s) && Math.sin(s.tilt * D) * Math.sin(s.az * D) >= 0).map(s => s.id);
+  const flower = firstHead(m, idsOf(state.stems, false)), green = firstHead(m, frontGreens);
   assert.ok(back >= 0 && back < flower && flower < lip && lip < green && green < bow, JSON.stringify({ back, flower, lip, green, bow }));
   assert.match(m, /assets\/wraps\/v2\/white_\w+_side\.webp/);
 });
@@ -409,4 +410,17 @@ test('while a bud is dragged the paper keeps its size; after a size change the o
   const after = scene.render(small, null).markup;
   assert.notEqual(size(after), first);
   assert.match(after, /class="wrap-out"/);
+});
+
+test('side: greenery at the back of the dome is drawn by depth among the flowers, under the front edge; front sprigs over it', () => {
+  const state = wrapped(), m = scene3d.render(state, null).markup, lip = m.indexOf('class="wrap-lip"');
+  const at = s => m.indexOf(`<g class="head" data-id="${s.id}"`), D = Math.PI / 180;
+  const front = s => Math.sin(s.tilt * D) * Math.sin(s.az * D) >= 0, depth = s => scene3d.toView(s, 'side', state.stems).z;
+  const greens = state.stems.filter(isFiller), flowers = state.stems.filter(s => !isFiller(s));
+  assert.ok(greens.some(s => !front(s)) && greens.some(front), 'the preset has sprigs at the back and at the front');
+  for (const g of greens) {
+    if (front(g)) { assert.ok(at(g) > lip, `front sprig #${g.id} over the front edge`); continue; }
+    assert.ok(at(g) < lip, `back sprig #${g.id} under the front edge`);
+    for (const f of flowers.filter(f => depth(f) > depth(g))) assert.ok(at(f) > at(g), `nearer flower #${f.id} drawn over back sprig #${g.id}`);
+  }
 });
