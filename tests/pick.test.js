@@ -58,3 +58,7 @@ test('a sphere wholly behind the camera gives null: the drag keeps the bud where
   const a = pickDomeAngles({ x: 0, y: 0, z: ORIGIN_FAR }, { x: 0, y: 0, z: 1 }, R, false, TILT_MAX);
   assert.strictEqual(a, null);
 });
+
+test('a sphere behind an off-axis ray gives null, not the point behind the origin', () => {
+  assert.strictEqual(pickDomeAngles({ x: 5 * R, y: 0, z: ORIGIN_FAR }, { x: 0, y: 0, z: 1 }, R, false, TILT_MAX), null);
+});

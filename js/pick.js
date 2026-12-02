@@ -25,6 +25,7 @@ function pickHit(o, d, radius, far) {
    stem straight up whenever the finger slips off the bouquet */
 function pickRim(o, d) {
   const t = -(o.x * d.x + o.y * d.y + o.z * d.z);
+  if (t < 0) return null;   // the ray points away from the sphere: nothing it passes is the bouquet
   return { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
 }
 
@@ -39,7 +40,7 @@ function pickDomeAngles(origin, dir, radius, far, tiltMax) {
   if (!(len > 0) || !Number.isFinite(len)) return null;
   const d = { x: dir.x / len, y: dir.y / len, z: dir.z / len };
   const p = pickHit(origin, d, radius, far) || pickRim(origin, d);
-  if (!pickFinite(p) || !Math.hypot(p.x, p.y, p.z)) return null;
+  if (!p || !pickFinite(p) || !Math.hypot(p.x, p.y, p.z)) return null;
   const a = pickAngles(p);
   return { az: a.az, tilt: Math.min(a.tilt, tiltMax) };
 }
