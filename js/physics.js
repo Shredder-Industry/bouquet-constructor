@@ -24,11 +24,11 @@ function physPlace(p, len, tilt) {
 }
 
 /* back onto the stem's length, then inside the cone */
-function physHold(p, len) {
+function physHold(p, len, tiltMax) {
   const d = Math.hypot(p.x, p.y, p.z);
   if (d < 1e-9) { p.x = 0; p.y = len; p.z = 0; return; }
   p.x *= len / d; p.y *= len / d; p.z *= len / d;
-  if (physTiltOf(p, len) > PHYS_TILT_MAX * PHYS_RAD) physPlace(p, len, PHYS_TILT_MAX * PHYS_RAD);
+  if (physTiltOf(p, len) > tiltMax * PHYS_RAD) physPlace(p, len, tiltMax * PHYS_RAD);
 }
 
 /* how far apart two heads must stay; greenery against a flower is soft */
@@ -49,11 +49,13 @@ function physShares(a, b) {
 /**
  * @param {Array<{x: number, y: number, z: number, r: number, len: number, filler?: boolean, fixed?: boolean}>} bodies
  *   head centres relative to the binding
- * @param {{rounds?: number, gather?: boolean, pull?: number}} [opts] pull scales the gather (1 = full)
+ * @param {{rounds?: number, gather?: boolean, pull?: number, tiltMax?: number}} [opts] pull scales the gather (1 = full);
+ *   tiltMax: degrees the flowers may lean (PHYS_TILT_MAX), greenery PHYS_FILLER_RIM further
  * @returns {Array<object>} new bodies with new x, y, z; the input is not changed
  */
 function physSolve(bodies, opts = {}) {
   const rounds = opts.rounds || PHYS_ROUNDS, gather = Boolean(opts.gather), pullScale = opts.pull == null ? 1 : opts.pull;
+  const tiltMax = opts.tiltMax == null ? PHYS_TILT_MAX : opts.tiltMax;
   const P = bodies.map(b => ({ ...b }));
   const before = P.map(() => ({ x: 0, y: 0, z: 0 }));
   for (let round = 0; round < rounds; round++) {
@@ -75,11 +77,12 @@ function physSolve(bodies, opts = {}) {
         b.x += dx * push * gb; b.z += dz * push * gb;
       }
     }
-    for (const p of P) if (!p.fixed) physHold(p, p.len);
+    for (const p of P) if (!p.fixed) physHold(p, p.len, tiltMax);
     const flowers = P.filter(p => !p.filler);
     if (flowers.length) {
       const rim = Math.max(...flowers.map(p => physTiltOf(p, p.len)));
-      const tilt = Math.min(PHYS_TILT_MAX * PHYS_RAD, rim + PHYS_FILLER_RIM * PHYS_RAD);
+      /* greenery leans a little past the cone, but never past the bundle's own 88° */
+      const tilt = Math.min(Math.min(PHYS_TILT_MAX, tiltMax + PHYS_FILLER_RIM) * PHYS_RAD, rim + PHYS_FILLER_RIM * PHYS_RAD);
       for (const p of P) if (p.filler && !p.fixed) physPlace(p, p.len, tilt);
     }
     const moved = P.some((p, i) => Math.hypot(p.x - before[i].x, p.y - before[i].y, p.z - before[i].z) > PHYS_STILL);
