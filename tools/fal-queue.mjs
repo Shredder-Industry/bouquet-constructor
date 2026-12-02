@@ -27,18 +27,29 @@ async function falOnce(key, url, init) {
 
 const fal = (key, url, init = {}) => (init.method ? falOnce(key, url, init) : retry(() => falOnce(key, url, init)));
 
-/** submit one queue job, wait for it, download every image @returns {Promise<Buffer[]>} */
-export async function falRun(key, model, input, label) {
+/** submit one queue job and wait for it @returns {Promise<object>} the model's whole response */
+export async function falResult(key, model, input, label, maxWaitMs = MAX_WAIT_MS) {
   const sub = await fal(key, `${QUEUE}${model}`, { method: 'POST', body: JSON.stringify(input) });
   const start = Date.now();
   for (;;) {
-    if (Date.now() - start > MAX_WAIT_MS) throw new Error(`${label}: timed out`);
+    if (Date.now() - start > maxWaitMs) throw new Error(`${label}: timed out`);
     await new Promise(r => setTimeout(r, POLL_MS));
     const { status } = await fal(key, sub.status_url);
     if (status === 'COMPLETED') break;
     if (status !== 'IN_QUEUE' && status !== 'IN_PROGRESS') throw new Error(`${label}: status ${status}`);
   }
-  const result = await fal(key, sub.response_url);
+  return fal(key, sub.response_url);
+}
+
+/** download a file fal made (only from its media host) @returns {Promise<Buffer>} */
+export function falDownload(url, label) {
+  if (!MEDIA_HOST.test(url)) throw new Error(`${label}: unexpected host in ${url}`);
+  return retry(async () => Buffer.from(await (await fetch(url)).arrayBuffer()));
+}
+
+/** submit one queue job, wait for it, download every image @returns {Promise<Buffer[]>} */
+export async function falRun(key, model, input, label) {
+  const result = await falResult(key, model, input, label);
   const urls = (result.images || []).map(i => i.url).filter(u => MEDIA_HOST.test(u));
   if (!urls.length) throw new Error(`${label}: no image in ${JSON.stringify(result).slice(0, 200)}`);
   return Promise.all(urls.map(u => retry(async () => Buffer.from(await (await fetch(u)).arrayBuffer()))));
