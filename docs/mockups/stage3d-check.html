@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage 3D check</title>
+<!-- Check page for js/stage3d (task 7): the preset «Нежный» on the WebGL stage. Serve the repo root (node tools/dev-server.js)
+     and open /docs/mockups/stage3d-check.html. Drag a bud: the page calls scene.dragTo and update, on drop scene.settle -->
+<script type="importmap">{"imports":{"three":"../../vendor/three/three.module.min.js","three/addons/":"../../vendor/three/addons/"}}</script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #f3eee9; color: #3a2e2a; display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 16px; }
+  header button { font: inherit; background: #fff; border: 1px solid #ddd2c8; border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  #status { font-variant-numeric: tabular-nums; color: #6b5b52; }
+  /* the canvas is sized by CSS: the stage resizes its drawing buffer (and snapshot does for a moment) without moving the page */
+  canvas { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; }
+  #shot { position: fixed; right: 12px; bottom: 12px; width: 160px; border: 1px solid #ddd2c8; background: #fff; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Stage 3D · «Нежный»</strong>
+  <button type="button" data-view="side">Сбоку</button>
+  <button type="button" data-view="top">Сверху</button>
+  <button type="button" id="snap">Снимок</button>
+  <span id="status">загрузка…</span>
+</header>
+<canvas id="stage"></canvas>
+<img id="shot" alt="snapshot">
+<!-- the app's classic scripts, in index.html's order (without js/app.js, which starts the app, and the splash: petal-fall.js, splash.js draw the intro over the page) -->
+<script src="../../js/order.js"></script>
+<script src="../../js/library.js"></script>
+<script src="../../js/shop.js"></script>
+<script src="../../js/catalog.js"></script>
+<script src="../../js/bouquet.js"></script>
+<script src="../../js/share.js"></script>
+<script src="../../js/wrap.js"></script>
+<script src="../../js/bow.js"></script>
+<script src="../../js/layout.js"></script>
+<script src="../../js/dome.js"></script>
+<script src="../../js/wrap-geom.js"></script>
+<script src="../../js/camera.js"></script>
+<script src="../../js/pick.js"></script>
+<script src="../../js/wrap3d.js"></script>
+<script src="../../js/shot.js"></script>
+<script src="../../js/physics.js"></script>
+<script src="../../js/measure.js"></script>
+<script src="../../js/depth.js"></script>
+<script src="../../js/weight.js"></script>
+<script src="../../js/stem.js"></script>
+<script src="../../js/light.js"></script>
+<script src="../../js/gift-art.js"></script>
+<script src="../../js/gift-layout.js"></script>
+<script src="../../js/art.js"></script>
+<script src="../../js/scene.js"></script>
+<script src="../../js/scene3d.js"></script>
+<script src="../../js/realistic.js"></script>
+<script src="../../js/snapshot.js"></script>
+<script src="../../js/realistic-ui.js"></script>
+<script src="../../js/frame.js"></script>
+<script src="../../js/motion.js"></script>
+<script src="../../js/quality.js"></script>
+<script type="module">
+import { createStage3d } from '../../js/stage3d/stage.js';
+
+const TILT_MAX = 68, SEED = 1, PRESET = 'Нежный';
+const catalog = { ...applyShop(LIBRARY, SHOP), library: LIBRARY };
+const scene = createScene3d(catalog, { tiltMax: TILT_MAX });
+const preset = catalog.presets.find(p => p.name === PRESET);
+if (!preset) throw new Error(`preset ${PRESET} not in the catalogue`);
+const r = ART.rng(SEED);
+let nextId = 1;
+const fresh = Object.entries(preset.items).flatMap(([kind, n]) =>
+  Array.from({ length: n }, () => ({ id: nextId++, kind, x: 200, y: 200, rot: Math.round((r() - .5) * 60), manual: false })));
+let stems = scene.arrange(fresh, SEED), selected = null;
+const status = document.getElementById('status');
+
+const stage = createStage3d({
+  canvas: document.getElementById('stage'),
+  kinds: catalog.kinds,
+  tiltMax: TILT_MAX,
+  layoutOf: list => scene.layout3d(list),
+  onPick: id => { selected = id; stage.update(stems, selected); },
+  onDrag: (id, az, tilt) => { stems = scene.dragTo(stems, id, az, tilt); stage.update(stems, selected); },
+  onDrop: id => { stems = scene.settle(stems, id); stage.update(stems, selected); },
+  onEmpty: () => { selected = null; stage.update(stems, selected); },
+});
+stage.update(stems, selected);
+window.check = { stage, scene, get stems() { return stems; } };   // for poking from DevTools
+
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => stage.setView(b.dataset.view)));
+document.getElementById('snap').addEventListener('click', async () => {
+  const img = document.getElementById('shot');
+  img.src = `data:image/png;base64,${await stage.snapshot(800)}`;
+  img.style.display = 'block';
+});
+setInterval(() => { status.textContent = `${stems.length} стеблей · уровень ${stage.level()} · выбран ${selected ?? '—'}`; }, 500);
+</script>
+</body>
+</html>

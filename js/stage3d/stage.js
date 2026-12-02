@@ -1,8 +1,279 @@
+/* The WebGL stage (?engine=webgl): the bouquet drawn with three.js — 3D flower models, paper, stems, bow, light — turned
+   by OrbitControls, a bud dragged on its own sphere with a finger. The layout stays with the app: every head's place comes
+   from opts.layoutOf (js/scene3d.js layout3d), never worked out here. This file: the API, the camera and the pointer.
+   Classic-script globals used: pickDomeAngles (js/pick.js), qualityStart / qualityState / qualityStep
+   (js/quality.js), wrapGeom* (js/wrap-geom.js, through wrap.js). */
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createWorld } from './world.js';
+import { createHeads } from './heads.js';
+import { createWrap } from './wrap.js';
 
-// Task 7 replaces this stub with the real WebGL stage.
-export const THREE_REVISION = THREE.REVISION;
+const QUALITY_KEY = 'bouquet-quality';
+const QUALITY_WINDOW_MS = 2000;   // qualityStep's window
+const TAP_PX = 6;                 // a pointer that moved less than this is a tap, not a drag or a turn
+const FLY_MS = 600;               // setView's camera flight
+const FOV = 30;
+/* the trial's side view: a little above the bouquet, its target a third of R below the binding (the wrap hangs below) */
+const SIDE_DIR = new THREE.Vector3(0, .6, 8).normalize();
+const TOP_DIR = new THREE.Vector3(0, 1, .001).normalize();   // a hair off the pole: OrbitControls cannot look straight down
+const TARGET_Y = -.35;            // × R
+const DIST = 8, DIST_ASPECT = 1.05;   // × R; a tall phone canvas steps back so the bouquet's width still fits
+const SNAPSHOT_MAX = 4096;
 
-export function createStage3d() {
-  throw new Error('stage3d: not built yet (task 7)');
+function requireGlobals() {
+  /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
+  const found = { pickDomeAngles: typeof pickDomeAngles, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
+    qualityStep: typeof qualityStep, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM };
+  const missing = Object.keys(found).filter(name => found[name] === 'undefined');
+  if (missing.length) throw new Error(`stage3d: classic scripts not loaded first (${missing.join(', ')})`);
+}
+
+function readSavedLevel() {
+  try { return localStorage.getItem(QUALITY_KEY); } catch { return null; }
+}
+function saveLevel(level) {
+  try { localStorage.setItem(QUALITY_KEY, level); } catch { /* not remembered in this browser */ }
+}
+
+const ease = t => (t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * @param {{canvas: HTMLCanvasElement, kinds: object, tiltMax: number, layoutOf: (stems: object[]) => {R: number, heads: object[]},
+ *   onPick?: (id) => void, onDrag?: (id, az: number, tilt: number) => void, onDrop?: (id) => void, onEmpty?: () => void,
+ *   base?: string|URL}} opts base = the site root the model paths are relative to (default: two folders above this file)
+ */
+export function createStage3d(opts) {
+  requireGlobals();
+  const { canvas, kinds, tiltMax, layoutOf } = opts;
+  const noop = () => {};
+  const onPick = opts.onPick || noop, onDrag = opts.onDrag || noop, onDrop = opts.onDrop || noop, onEmpty = opts.onEmpty || noop;
+  const base = opts.base ? new URL(opts.base, document.baseURI) : new URL('../../', import.meta.url);
+
+  let quality = qualityState(qualityStart(readSavedLevel()), performance.now());
+  const world = createWorld(canvas, quality.level);
+  const { renderer, scene } = world;
+  const wrap = createWrap();
+  const heads = createHeads({ base, kinds, onChange: () => { renderer.shadowMap.needsUpdate = true; } });
+  scene.add(wrap.group, heads.group);
+  heads.setLevel(quality.level);
+
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 100);
+  const target = new THREE.Vector3();
+  let R = null, layout = { R: 0, heads: [] }, fitPending = false, fly = null;
+
+  /* ---------- camera ---------- */
+  const fitDistance = () => R * DIST * Math.max(1, DIST_ASPECT / camera.aspect);
+  /* the camera steps to the bouquet's size, keeping the way it looks (the first time, the trial's side view) */
+  function fitCamera() {
+    if (!R) return;
+    const dir = camera.position.lengthSq() ? camera.position.clone().sub(target).normalize() : SIDE_DIR.clone();
+    target.set(0, TARGET_Y * R, 0);
+    const dist = fitDistance();
+    camera.position.copy(target).addScaledVector(dir, dist);
+    camera.near = R * .05;
+    camera.far = R * 30;
+    camera.updateProjectionMatrix();
+    controls.target.copy(target);
+    controls.minDistance = R * 2;
+    controls.maxDistance = Math.max(R * 9, dist * 1.2);
+    fitPending = false;
+  }
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    if (drag) fitPending = true; else fitCamera();
+  }
+
+  /* pointerdown is listened to BEFORE OrbitControls connects: a press on a head switches the controls off before they see it */
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onCancel);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.enablePan = false;
+
+  /* ---------- pointer ---------- */
+  const pointers = new Set();
+  let drag = null;   // {id, pointerId, x0, y0, moved, far, radius}
+  let press = null;  // a press on the background: {pointerId, x0, y0, moved}
+
+  function rayAt(e) {
+    const r = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, camera);
+    return ray.ray;
+  }
+  const moved = (p, e) => Math.hypot(e.clientX - p.x0, e.clientY - p.y0) >= TAP_PX;
+
+  function onDown(e) {
+    pointers.add(e.pointerId);
+    // a second finger belongs to OrbitControls (pinch); only a lone first press may pick a head
+    if (pointers.size > 1 || drag || fly) { press = null; return; }
+    const hit = heads.pick(rayAt(e));
+    if (!hit) { press = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false }; return; }
+    const h = layout.heads.find(s => s.id === hit.id);
+    if (!h) return;
+    controls.enabled = false;
+    canvas.setPointerCapture(e.pointerId);
+    const head = new THREE.Vector3(h.head.x, h.head.y, h.head.z);
+    /* a head facing away from the camera is on the back of the dome: the finger moves it over the back, not through
+       the bouquet to the front (pickDomeAngles' far crossing) */
+    const far = new THREE.Vector3(h.dir.x, h.dir.y, h.dir.z).dot(camera.position.clone().sub(head)) < 0;
+    drag = { id: h.id, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, far, radius: head.length() };
+    onPick(h.id);
+  }
+
+  function onMove(e) {
+    if (press && e.pointerId === press.pointerId && moved(press, e)) press.moved = true;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag.moved && !moved(drag, e)) return;
+    drag.moved = true;
+    const ray = rayAt(e);
+    const a = pickDomeAngles(ray.origin, ray.direction, drag.radius, drag.far, tiltMax);
+    if (a) onDrag(drag.id, a.az, a.tilt);   // null: the sphere is behind the ray, the bud stays where it was
+  }
+
+  function endDrag(e, dropped) {
+    const d = drag;
+    drag = null;
+    controls.enabled = true;
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    if (dropped && d.moved) onDrop(d.id);
+    if (fitPending) fitCamera();
+  }
+
+  function onUp(e) {
+    pointers.delete(e.pointerId);
+    if (drag && e.pointerId === drag.pointerId) { endDrag(e, true); return; }
+    if (press && e.pointerId === press.pointerId) {
+      const tap = !press.moved && !moved(press, e);
+      press = null;
+      if (tap) onEmpty();
+    }
+  }
+
+  /* a cancelled drag (the system took the touch) still lets the neighbours settle where the bud was left */
+  function onCancel(e) {
+    pointers.delete(e.pointerId);
+    if (drag && e.pointerId === drag.pointerId) endDrag(e, true);
+    if (press && e.pointerId === press.pointerId) press = null;
+  }
+
+  /* ---------- views ---------- */
+  function setView(view) {
+    const dir = (view === 'top' ? TOP_DIR : SIDE_DIR).clone();
+    const dist = camera.position.distanceTo(target) || fitDistance();
+    const to = target.clone().addScaledVector(dir, dist);
+    if (reducedMotion()) { fly = null; camera.position.copy(to); controls.update(); return; }
+    /* fly on the sphere round the target (a straight line would dive through the bouquet between the two views) */
+    const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(target));
+    const end = new THREE.Spherical().setFromVector3(to.clone().sub(target));
+    let dTheta = end.theta - from.theta;
+    dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));   // the short way round
+    fly = { from, dTheta, dPhi: end.phi - from.phi, dRadius: end.radius - from.radius, start: performance.now() };
+  }
+
+  function stepFly(now) {
+    const t = Math.min(1, (now - fly.start) / FLY_MS), k = ease(t);
+    const s = new THREE.Spherical(fly.from.radius + fly.dRadius * k, fly.from.phi + fly.dPhi * k, fly.from.theta + fly.dTheta * k);
+    camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(s));
+    camera.lookAt(target);
+    if (t >= 1) fly = null;
+  }
+
+  /* ---------- quality ---------- */
+  let frames = 0, windowStart = performance.now();
+  function measure(now) {
+    frames++;
+    const span = now - windowStart;
+    if (span < QUALITY_WINDOW_MS) return;
+    // a window the tab spent hidden (rAF paused) says nothing about the phone's speed
+    if (span < QUALITY_WINDOW_MS * 2 && !document.hidden) {
+      const next = qualityStep(quality, frames * 1000 / span, now);
+      if (next.level !== quality.level) switchLevel(next.level);
+      quality = next;
+    }
+    frames = 0;
+    windowStart = now;
+  }
+
+  /* the new level's models load first; the old level stays on screen until they are in, then sharpness and shadows switch */
+  function switchLevel(level) {
+    saveLevel(level);
+    heads.setLevel(level).then(swapped => {
+      if (!swapped) return;
+      world.setLevel(level);
+      resize();
+      renderer.shadowMap.needsUpdate = true;
+    });
+  }
+
+  /* ---------- drawing ---------- */
+  let raf = 0;
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    if (fly) stepFly(now); else controls.update();
+    renderer.render(scene, camera);
+    measure(now);
+  }
+
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  resize();
+  raf = requestAnimationFrame(tick);
+
+  /** stems: the app's state; selectedId: the stem drawn a little brighter */
+  function update(stems, selectedId) {
+    layout = layoutOf(stems);
+    const rots = new Map(stems.map(s => [s.id, s.rot]));
+    heads.set(layout.heads, id => rots.get(id), selectedId);
+    wrap.set(layout.heads, layout.R);
+    if (layout.R !== R) {
+      R = layout.R;
+      world.fit(R);
+      // the camera does not jump under a dragging finger: it refits when the bud is dropped
+      if (drag) fitPending = true; else fitCamera();
+    }
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** @returns {Promise<string>} PNG base64 without the data: prefix, on white, from the current camera. The drawing buffer is
+   * read in the same task it is drawn in, so no preserveDrawingBuffer is needed; the canvas is put back before the browser
+   * paints, the customer never sees the white frame */
+  function snapshot(width) {
+    return new Promise((resolve, reject) => {
+      try {
+        const w = Math.max(1, Math.min(SNAPSHOT_MAX, Math.round(width))), h = Math.max(1, Math.round(w / camera.aspect));
+        const ratio = renderer.getPixelRatio(), size = renderer.getSize(new THREE.Vector2());
+        renderer.setPixelRatio(1);
+        renderer.setSize(w, h, false);
+        renderer.setClearColor('#ffffff');
+        renderer.render(scene, camera);
+        const png = canvas.toDataURL('image/png');
+        renderer.setClearColor(world.background);
+        renderer.setPixelRatio(ratio);
+        renderer.setSize(size.x, size.y, false);
+        renderer.render(scene, camera);
+        resolve(png.slice(png.indexOf(',') + 1));
+      } catch (err) { reject(err); }
+    });
+  }
+
+  function dispose() {
+    cancelAnimationFrame(raf);
+    observer.disconnect();
+    controls.dispose();
+    ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => canvas.removeEventListener(t, [onDown, onMove, onUp, onCancel][i]));
+    renderer.dispose();
+  }
+
+  return { update, setView, snapshot, level: () => heads.level(), dispose };
 }
