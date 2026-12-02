@@ -6,7 +6,7 @@ const TIE_Y = -.85, TIE_R = .085;        // × R: where the ribbon binds the bun
 const PAPER_BOTTOM = -.93;               // the paper gathers just under the tie
 const STEM_BOTTOM = -1.6;                // bare stems below
 const FLARE = .75;                       // the cone's profile: < 1 opens fast above the tie, like a real wrap
-const HEAD_CLEAR = .3;                   // share of a head's radius the paper keeps clear of it
+const HEAD_CLEAR = 1.05;                // the whole head stays inside (variant B draws heads 15% wider than their size)
 
 /* the paper's radius at height y for a cone through the tie and (topY, topR) */
 function coneR(y, R, topY, topR) {
@@ -64,7 +64,7 @@ function sheetGeometry({ R, phi, span, topY, topR, push, seed, endY = topY }) {
 export function makePaper(stems, R, { texture, color }) {
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ map: texture, color, roughness: .92, metalness: 0, side: THREE.DoubleSide });
-  const backTop = .5 * R, frontEnd = -.14 * R;
+  const backTop = .72 * R, frontEnd = .14 * R;
   const backR = fitTopR(stems, R, backTop) * 1.04;
   /* the edge slopes from high at the back (-Z) to low at the front (+Z, towards the side camera): flowers show in front */
   const sloped = lift => a => frontEnd + lift + (backTop - frontEnd - lift) * Math.pow((1 - Math.sin(a)) / 2, .7);
