@@ -58,4 +58,4 @@ function domeAngles(p) {
   return { az, tilt };
 }
 
-if (typeof module !== 'undefined') module.exports = { domeHeadSize, domeRadius, DOME_R_MIN, DOME_R_MAX, DOME_LEN_BASE, DOME_FILLER_LEN, DOME_TILT_MAX, domeStemLength, domeDir, domeHead, domeAngles };
+if (typeof module !== 'undefined') module.exports = { domeHeadSize, domeRadius, DOME_CAP, DOME_R_MIN, DOME_R_MAX, DOME_LEN_BASE, DOME_FILLER_LEN, DOME_TILT_MAX, domeStemLength, domeDir, domeHead, domeAngles };
