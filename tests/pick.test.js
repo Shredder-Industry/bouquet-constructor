@@ -24,6 +24,7 @@ test('far picks the back side', () => {
 test('a ray that misses the sphere gives its nearest rim point, not the origin', () => {
   const a = pickDomeAngles({ x: 3 * R, y: 0.5 * R, z: ORIGIN_FAR }, { x: 0, y: 0, z: -1 }, R, false, TILT_MAX);
   assert.ok(Number.isFinite(a.az) && Number.isFinite(a.tilt));
+  assert.ok(a.tilt >= 0 && a.tilt <= TILT_MAX);
   const off = Math.min(a.az, 360 - a.az);
   assert.ok(off <= 15, `az ${a.az}`);
 });
@@ -45,4 +46,15 @@ test('a non-unit dir gives the same answer as a unit one', () => {
   const o = { x: 0, y: 0, z: ORIGIN_FAR };
   const a = pickDomeAngles(o, { x: 0, y: 0, z: -5 }, R, true, TILT_MAX);
   near(a.az, 270);
+});
+
+test('from inside the sphere the crossing ahead is taken, not the one behind the camera', () => {
+  const o = { x: 0, y: 0, z: 0.5 * R }, d = { x: 0, y: 0, z: -1 };
+  near(pickDomeAngles(o, d, R, false, TILT_MAX).az, 270);
+  near(pickDomeAngles(o, d, R, true, TILT_MAX).az, 270);
+});
+
+test('a sphere wholly behind the camera is a miss with finite angles', () => {
+  const a = pickDomeAngles({ x: 0, y: 0, z: ORIGIN_FAR }, { x: 0, y: 0, z: 1 }, R, false, TILT_MAX);
+  assert.ok(a === null || (Number.isFinite(a.az) && Number.isFinite(a.tilt)));
 });

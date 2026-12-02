@@ -6,17 +6,23 @@ const pickAngles = typeof domeAngles === 'function' ? domeAngles : require('./do
 
 const pickFinite = (v) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 
-/* where the ray meets the sphere (near or far crossing), or null when it misses */
+/* where the ray meets the sphere AHEAD of its origin (near or far crossing), or null when it misses or the sphere is
+   wholly behind. From inside the sphere the near crossing is behind the camera: the other one is taken, a stem must
+   never flip to the side the finger is not pointing at */
 function pickHit(o, d, radius, far) {
   const b = o.x * d.x + o.y * d.y + o.z * d.z;
   const disc = b * b - (o.x * o.x + o.y * o.y + o.z * o.z - radius * radius);
   if (disc < 0) return null;
-  const t = -b + (far ? 1 : -1) * Math.sqrt(disc);
+  const root = Math.sqrt(disc), t0 = -b - root, t1 = -b + root;
+  const [first, second] = far ? [t1, t0] : [t0, t1];
+  const t = first >= 0 ? first : second;
+  if (t < 0) return null;
   return { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
 }
 
-/* a missed ray still has a point nearest to the centre: dropped onto the sphere it is the rim the finger is pointing at.
-   Returning the origin instead would snap the stem straight up whenever the finger slips off the bouquet */
+/* a missed ray still has a closest-approach point to the centre: its direction is the rim the finger is pointing at
+   (angles do not depend on length, so it is not rescaled to the radius). Returning the origin instead would snap the
+   stem straight up whenever the finger slips off the bouquet */
 function pickRim(o, d) {
   const t = -(o.x * d.x + o.y * d.y + o.z * d.z);
   return { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
