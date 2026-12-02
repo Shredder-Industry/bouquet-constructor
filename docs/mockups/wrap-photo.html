@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Черновик: упаковка из фото и плотный букет</title>
+<style>
+  body{margin:0;background:#F3EEE8;font:14px/1.45 -apple-system,"Helvetica Neue",sans-serif;color:#3A3330}
+  h1{font:italic 28px Georgia,serif;color:#9C4A5E;margin:22px 28px 2px}
+  .sub{margin:0 28px 14px;color:#6E645E;max-width:1100px}
+  .controls{display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap;margin:0 28px 16px}
+  .group{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .group span{color:#8A7F78;margin-right:4px}
+  button{border:1px solid #CDBFB3;background:#FBF8F4;border-radius:99px;padding:5px 13px;font:inherit;cursor:pointer}
+  button[aria-pressed=true]{background:#3A3330;color:#fff;border-color:#3A3330}
+  label{display:flex;gap:8px;align-items:center}
+  details{margin:0 28px 14px;color:#6E645E}
+  .row{display:flex;gap:18px;padding:0 28px 30px;flex-wrap:wrap;align-items:flex-start}
+  figure{margin:0}
+  svg.stage{width:420px;height:470px;border-radius:20px;display:block;
+    background:radial-gradient(120% 90% at 50% 35%,#FBF8F4 0%,#EFE8E0 70%,#E6DDD3 100%)}
+  img.ref{height:470px;border-radius:20px;display:block;object-fit:cover;width:264px}
+  figcaption{margin:8px 4px;font-size:13px;color:#6E645E}
+</style>
+</head>
+<body>
+<h1>Черновик: упаковка из фото и плотный букет</h1>
+<p class="sub">Черновик, в конструктор не идёт. Упаковка — фото пустой завёрнутой бумаги (fal Seedream 5.5). Сбоку она разрезана на две части: задняя за цветами, передний край перед ними. Цветы стоят плотным куполом: головки касаются и заходят друг на друга, задние частично спрятаны, как в настоящем букете.</p>
+<div class="controls">
+  <div class="group" id="counts"><span>Цветов</span></div>
+  <div class="group" id="mixes"><span>Состав</span></div>
+  <label>Плотность <input id="dense" type="range" min="50" max="110" value="78"></label>
+  <label>Купол <input id="cap" type="range" min="45" max="88" value="80"></label>
+  <label>Размер упаковки <input id="fit" type="range" min="70" max="140" value="90"></label>
+</div>
+<details><summary>Где у фото вход в упаковку (для подгонки)</summary>
+  <label>Центр X <input id="ocx" type="range" min="380" max="640" value="512"></label>
+  <label>Центр Y <input id="ocy" type="range" min="250" max="520" value="372"></label>
+  <label>Ширина <input id="orx" type="range" min="150" max="360" value="250"></label>
+  <label>Высота <input id="ory" type="range" min="50" max="220" value="118"></label>
+  <label><input id="showOpen" type="checkbox"> показать</label>
+</details>
+<div class="row">
+  <figure><svg class="stage" id="side" viewBox="0 0 1024 1024"></svg><figcaption>Сбоку (сверху под 40°)</figcaption></figure>
+  <figure><svg class="stage" id="topv" viewBox="0 0 1024 1024"></svg><figcaption>Сверху</figcaption></figure>
+  <figure><img class="ref" src="https://vverx-flowers.kz/_astro/gallery-034.B31u507e_Z2nEGHz.webp" alt=""><figcaption>Vverx</figcaption></figure>
+  <figure><img class="ref" src="https://vverx-flowers.kz/_astro/gallery-037.3ClHqCZj_Z1RJIUr.webp" alt=""><figcaption>Vverx</figcaption></figure>
+</div>
+
+<script src="../../js/library.js?v=4"></script>
+<script src="../../js/dome.js?v=4"></script>
+<script>
+const K = LIBRARY.flowers;
+const MIXES = {
+  'Пудровые розы': { rose_powder: 1 },
+  'Красные розы':  { rose_red: 1 },
+  'Нежный микс':   { rose_powder: 4, peony_white: 2, rose_cream: 3, rose_spray: 1 },
+  'Яркий микс':    { rose_red: 3, rose_white: 3, hydrangea_blue: 1, rose_spray: 2, peony_pink: 1 },
+};
+const COUNTS = [15, 31, 51, 101];
+let count = 51, mixKey = 'Нежный микс';
+
+const RAD = Math.PI / 180, GOLDEN = Math.PI * (3 - Math.sqrt(5)), ELEV = 40 * RAD;
+const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const f1 = v => v.toFixed(1);
+
+/* kinds for n flowers in the mix's proportions, spread through the dome */
+function kindsFor(n, mix) {
+  const total = Object.values(mix).reduce((a, b) => a + b, 0);
+  const list = [];
+  Object.entries(mix).forEach(([k, w]) => { for (let i = 0; i < Math.round(n * w / total); i++) list.push(k); });
+  while (list.length < n) list.push(Object.keys(mix)[0]);
+  return list.slice(0, n).map((k, i) => ({ k, key: hash(i * 3.7) })).sort((a, b) => a.key - b.key).map(o => o.k);
+}
+
+/* a dense dome: heads on a golden spiral over a spherical cap whose area is a share of the heads' area (< 1 = they overlap) */
+function dome(n, mix, opts) {
+  const kinds = kindsFor(n, mix), sizes = kinds.map(k => domeHeadSize(K[k]));
+  const cap = opts.cap * RAD;
+  const area = sizes.reduce((s, d) => s + Math.PI * (d / 2) ** 2, 0) * opts.dense / 100;
+  const R = Math.sqrt(area / (2 * Math.PI * (1 - Math.cos(cap))));
+  const heads = kinds.map((k, i) => {
+    const t = Math.acos(1 - (1 - Math.cos(cap)) * (i + .5) / n), a = i * GOLDEN + .4;
+    const d = { x: Math.sin(t) * Math.cos(a), y: Math.cos(t), z: Math.sin(t) * Math.sin(a) };
+    return { k, size: sizes[i], d, p: { x: d.x * R, y: d.y * R, z: d.z * R }, roll: hash(i + 9) * 360 };
+  });
+  const rimRho = R * Math.sin(cap) + Math.max(...sizes) * .35;
+  return { heads, R, cap, rimRho, rimY: R * Math.cos(cap) };
+}
+
+/* camera from the side, raised 40°: screen units = scene units × s, rim centre put on the paper's opening */
+const proj = (p, view) => view === 'top' ? { x: p.x, y: p.z, z: p.y }
+  : { x: p.x, y: -(p.y * Math.cos(ELEV) - p.z * Math.sin(ELEV)), z: p.z * Math.cos(ELEV) + p.y * Math.sin(ELEV) };
+const toward = view => view === 'top' ? { x: 0, y: 1, z: 0 } : { x: 0, y: Math.sin(ELEV), z: Math.cos(ELEV) };
+
+function headSvg(h, view, s, ox, oy, light) {
+  const v0 = toward(view), dot = h.d.x * v0.x + h.d.y * v0.y + h.d.z * v0.z;
+  const ang = Math.acos(Math.max(-1, Math.min(1, dot))) / RAD;
+  const shot = ang < 30 ? 'top' : ang < 60 ? 'q34' : 'side';
+  const v = K[h.k].views[shot];
+  const p = proj(h.p, view), x = ox + p.x * s, y = oy + p.y * s;
+  const size = h.size * s / v.w;
+  const rot = shot === 'top' ? h.roll : Math.atan2(p.x, -p.y + (view === 'top' ? 0 : 0)) / RAD * (view === 'top' ? 1 : .8);
+  return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(rot)})" style="filter:brightness(${light.toFixed(2)})">`
+    + `<image href="../../${v.src}" x="${f1(-v.cx * size)}" y="${f1(-v.cy * size)}" width="${f1(size)}" height="${f1(size)}"/></g>`;
+}
+
+function draw() {
+  const opts = { dense: +dense.value, cap: +cap.value, fit: +fit.value / 100 };
+  const o = { cx: +ocx.value, cy: +ocy.value, rx: +orx.value, ry: +ory.value };
+  const D = dome(count, MIXES[mixKey], opts);
+
+  /* side: the rim circle (radius rimRho at height rimY) lands on the opening ellipse */
+  {
+    const s = o.rx / D.rimRho / opts.fit;
+    const rimC = proj({ x: 0, y: D.rimY, z: 0 }, 'side');
+    const ox = o.cx - rimC.x * s, oy = o.cy - rimC.y * s;
+    const heads = [...D.heads].sort((a, b) => proj(a.p, 'side').z - proj(b.p, 'side').z);
+    const zs = heads.map(h => proj(h.p, 'side').z), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    // the front lip: the shell below the front half of the opening
+    const lip = `M0 ${o.cy}L${o.cx - o.rx} ${o.cy}A${o.rx} ${o.ry} 0 0 0 ${o.cx + o.rx} ${o.cy}L1024 ${o.cy}L1024 1024L0 1024Z`;
+    side.innerHTML = '<defs><filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14"/></filter>'
+      + `<clipPath id="lip"><path d="${lip}"/></clipPath></defs>`
+      + '<image href="wrap-shells/side.png" width="1024" height="1024"/>'
+      // inside the paper it is darker: the flowers sit in its shadow
+      + `<ellipse cx="${o.cx}" cy="${o.cy + o.ry * .25}" rx="${o.rx * .92}" ry="${o.ry * .8}" fill="#3A2318" opacity=".35" filter="url(#soft)"/>`
+      + heads.map(h => headSvg(h, 'side', s, ox, oy, .8 + .2 * (proj(h.p, 'side').z - z0) / (z1 - z0 || 1))).join('')
+      + '<image href="wrap-shells/side.png" width="1024" height="1024" clip-path="url(#lip)"/>'
+      + (showOpen.checked ? `<ellipse cx="${o.cx}" cy="${o.cy}" rx="${o.rx}" ry="${o.ry}" fill="none" stroke="#e00" stroke-width="3"/>` : '');
+  }
+  /* top: the opening of the top photo is a circle; heads all over the paper */
+  {
+    const T = { cx: 505, cy: 485, r: 300 };
+    const s = T.r / D.rimRho / opts.fit;
+    const heads = [...D.heads].sort((a, b) => a.p.y - b.p.y);
+    topv.innerHTML = '<defs><filter id="soft2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter></defs>'
+      + '<image href="wrap-shells/top.png" width="1024" height="1024"/>'
+      + `<circle cx="${T.cx}" cy="${T.cy}" r="${T.r * .95}" fill="#3A2318" opacity=".3" filter="url(#soft2)"/>`
+      + heads.map(h => headSvg(h, 'top', s, T.cx, T.cy, .82 + .18 * h.d.y)).join('');
+  }
+}
+
+function buttons(id, keys, get, set) {
+  const box = document.getElementById(id);
+  keys.forEach(key => {
+    const b = document.createElement('button'); b.textContent = key;
+    b.onclick = () => { set(key); [...box.querySelectorAll('button')].forEach(x => x.setAttribute('aria-pressed', x.textContent === String(get()))); draw(); };
+    b.setAttribute('aria-pressed', String(key) === String(get()));
+    box.appendChild(b);
+  });
+}
+buttons('counts', COUNTS, () => count, k => { count = k; });
+buttons('mixes', Object.keys(MIXES), () => mixKey, k => { mixKey = k; });
+document.querySelectorAll('input').forEach(i => i.addEventListener('input', draw));
+const SRCS = [...new Set(Object.values(K).flatMap(k => (k.views ? Object.values(k.views).map(v => '../../' + v.src) : [])))]
+  .concat(['wrap-shells/side.png', 'wrap-shells/top.png']);
+Promise.all(SRCS.map(src => new Promise(done => { const i = new Image(); i.onload = i.onerror = done; i.src = src; }))).then(draw);
+</script>
+</body>
+</html>

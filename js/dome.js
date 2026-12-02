@@ -5,8 +5,8 @@
 /* a florist cuts every flower to the dome, whatever its natural height (cm.height still gives the bouquet's size in cm,
    js/measure.js): left at their own lengths, a 55 cm sunflower stood over 40 cm daisies and hid them */
 const DOME_LEN_BASE = 250;      // scene units of stem above the binding
-const DOME_FILLER_LEN = .8;     // greenery is cut shorter: it tucks in under the flower heads
-const DOME_TILT_MAX = 75;       // the steepest a stem may lean out of the bundle
+const DOME_FILLER_LEN = 1.2;    // greenery stands a little longer: it peeks out round the cap, between the flowers and the paper
+const DOME_TILT_MAX = 88;       // the steepest a stem may lean out of the bundle: a tall cap reaches down its sides
 const DOME_RAD = Math.PI / 180;
 
 /* a head's width in scene units from its real size: a rose (7 cm) is 86, softened by a power so a 18 cm hydrangea does
@@ -22,8 +22,8 @@ function domeHeadSize(kind) {
 /* the dome's radius (the flowers' stem length) follows the bouquet: its flower heads fill a cap
    down to DOME_CAP from the vertical. One radius for every bouquet left a few flowers on the flat top of a big sphere:
    seen from the side they stood in rows like a wall, not a dome */
-const DOME_FILL = 1;            // cap area per head area: heads may touch and overlap a little (physics PHYS_PEN)
-const DOME_CAP = 62;            // degrees: the outermost flowers lean about this far
+const DOME_FILL = .78;          // cap area per head area: heads overlap (physics PHYS_PEN), the bouquet reads as a mass of flowers
+const DOME_CAP = 80;            // degrees: the outermost flowers lean about this far (a round, tall cap as in a real big bouquet)
 const DOME_R_MIN = 70, DOME_R_MAX = 400;   // a single flower still has a stem; 51 of the biggest heads (hydrangea) fit
 /** @param {number[]} sizes the flower heads' widths (greenery not counted) @returns {number} dome radius */
 function domeRadius(sizes) {
@@ -58,4 +58,4 @@ function domeAngles(p) {
   return { az, tilt };
 }
 
-if (typeof module !== 'undefined') module.exports = { domeHeadSize, domeRadius, DOME_R_MIN, DOME_R_MAX, DOME_LEN_BASE, DOME_FILLER_LEN, DOME_TILT_MAX, domeStemLength, domeDir, domeHead, domeAngles };
+if (typeof module !== 'undefined') module.exports = { domeHeadSize, domeRadius, DOME_CAP, DOME_R_MIN, DOME_R_MAX, DOME_LEN_BASE, DOME_FILLER_LEN, DOME_TILT_MAX, domeStemLength, domeDir, domeHead, domeAngles };

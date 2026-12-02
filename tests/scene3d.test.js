@@ -16,21 +16,13 @@ const stemsOf = p => Object.entries(p.items).flatMap(([kind, n]) => Array.from({
 const baseState = { gifts: {}, wrap: 'kraft', ribbon: 'sage', seed: 3, view: 'side' };
 const isFiller = s => Boolean(catalog.kinds[s.kind].filler);
 
-/* the visibility rule (spec, goal 3): from above every flower head at least `top`; from the side, heads on the front half of the dome
-   at least `side`. Greenery does not count, but it does not cover flowers either: it sits under them */
-function assertVisibility(list, { top, side }) {
-  for (const view of ['top', 'side']) {
-    const flowers = list.filter(s => !isFiller(s));
-    // measured in the shape drawn: from the side an open rose or peony is a flat ellipse, a tulip a tall cup (scene3d.drawnAspect: the shot picked, js/shot.js)
-    const heads = flowers.map(s => ({ ...scene3d.toView(s, view, list), r: scene3d.headSize(s.kind) / 2,
-      aspect: scene3d.drawnAspect(s, view) }));
-    const shares = camVisibleShares(heads);
-    flowers.forEach((s, i) => {
-      if (view === 'side' && !camFrontHalf(s)) return;
-      const min = view === 'top' ? top : side;
-      assert.ok(shares[i] >= min, `${view}: ${s.kind} #${s.id} seen ${shares[i]}, needs ${min}`);
-    });
-  }
+/* the visibility rule (stage 3 spec, "Плотный букет"): from above every flower head at least `top`; from the side there is no
+   rule — the back row and the bottom hide, as in a real bouquet. Greenery does not count here (its own rule below) */
+function assertVisibility(list, { top }) {
+  const flowers = list.filter(s => !isFiller(s));
+  const heads = flowers.map(s => ({ ...scene3d.toView(s, 'top', list), r: scene3d.headSize(s.kind) / 2, aspect: scene3d.drawnAspect(s, 'top') }));
+  const shares = camVisibleShares(heads);
+  flowers.forEach((s, i) => assert.ok(shares[i] >= top, `top: ${s.kind} #${s.id} seen ${shares[i]}, needs ${top}`));
 }
 
 test('createScene3d offers everything app.js uses from createScene', () => {
@@ -48,14 +40,18 @@ test('arrange is repeatable and keeps hand-placed stems where they were', () => 
   assert.ok(a.every(s => s.screen === undefined && s.x === undefined), 'screen places are not stored in the state');
 });
 
+/* the 51-stem mix of the stage 3 plan */
+const MIX51 = Object.entries({ rose_red: 15, rose_white: 15, hydrangea_blue: 6, rose_spray: 10, peony_pink: 5 })
+  .flatMap(([kind, n]) => Array.from({ length: n }, () => kind)).map((kind, i) => ({ id: i + 1, kind, rot: (i * 7) % 30, manual: false }));
+
 for (const p of catalog.presets) {
-  test(`preset "${p.name}": the visibility rule holds in both views`, () => {
-    assertVisibility(scene3d.arrange(stemsOf(p), 1), { top: .6, side: .5 });
+  test(`preset "${p.name}": top: every flower head is at least 35% seen`, () => {
+    assertVisibility(scene3d.arrange(stemsOf(p), 1), { top: .35 });
   });
 }
 
-test('51 stems: the visibility rule holds with the big-bouquet threshold', () => {
-  assertVisibility(scene3d.arrange(stems(51), 3), { top: .5, side: .5 });
+test('51 stems: top: every flower head is at least 35% seen', () => {
+  assertVisibility(scene3d.arrange(MIX51, 3), { top: .35 });
 });
 
 test('arranging 51 stems takes under 100 ms', () => {
@@ -162,13 +158,13 @@ test('3D heads are v2 sprites: side view mixes shots by angle, top view shows to
   const side = scene3d.render({ ...baseState, view: 'side', stems: s }, null).markup;
   assert.match(side, /assets\/flowers\/v2\/\w+_(side|q34)\.webp/);
   const top = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup;
-  const flowerSrcs = [...top.matchAll(/v2\/(\w+?)_(side|q34|top)\.webp/g)].filter(m => !catalog.kinds[m[1]].filler);
+  const flowerSrcs = [...top.matchAll(/flowers\/v2\/(\w+?)_(side|q34|top)\.webp/g)].filter(m => !catalog.kinds[m[1]].filler);
   assert.ok(flowerSrcs.length && flowerSrcs.every(m => m[2] === 'top'));
 });
 
 test('from above a 3D head covers exactly its model disc: its petals, not its box, are the model size', () => {
   const s = scene3d.arrange([{ id: 1, kind: 'rose_red', rot: 0 }], 1);
-  const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/_top\.webp"[^>]*width="([\d.]+)"/);
+  const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/flowers\/v2\/\w+_top\.webp"[^>]*width="([\d.]+)"/);
   const v = catalog.kinds.rose_red.views.top;
   assert.ok(m && Math.abs(Number(m[1]) * v.w * Math.sqrt(v.fill) - scene3d.headSize('rose_red')) < .2, m && m[1]);
   const box = scene3d.headBoxes(s, 'top')[0];
@@ -213,7 +209,8 @@ for (const p of catalog.presets) test(`preset "${p.name}": the dome is round, no
   const height = Math.max(...H.map(h => h.y)) - Math.min(...H.map(h => h.y));
   const width = 2 * Math.max(...H.map(h => Math.hypot(h.x, h.z)));
   assert.ok(height / width >= .15, `height/width ${(height / width).toFixed(2)}`);
-  assert.ok(Math.max(...flowers.map(x => x.tilt)) >= 40, `max tilt ${Math.max(...flowers.map(x => x.tilt))}`);
+  // the dome is a tall cap: a bouquet of 13 flowers or more reaches down its sides (a small one is gathered tighter)
+  if (flowers.length >= 13) assert.ok(Math.max(...flowers.map(x => x.tilt)) >= 70, `max tilt ${Math.max(...flowers.map(x => x.tilt))}`);
 });
 
 test('toView and lean take the bouquet to know its dome; alone a stem still gets a finite place', () => {
@@ -262,6 +259,36 @@ for (const p of catalog.presets) test(`preset "${p.name}": from above the heads 
   const share = openShare(scene3d.arrange(stemsOf(p), 1));
   assert.ok(share <= .02, `${(share * 100).toFixed(1)}% open`);
 });
+test('51 stems: from above the heads close up, at most 2% of paper shows inside', () => {
+  const share = openShare(scene3d.arrange(MIX51, 3));
+  assert.ok(share <= .02, `${(share * 100).toFixed(1)}% open`);
+});
+
+/* greenery (paid for, in most presets) shows: each sprig at least 30% seen from above, and from the side on the front half of
+   the dome (the back of a round bouquet hides, greenery as much as flowers), among all heads */
+for (const p of catalog.presets.filter(q => Object.keys(q.items).some(k => catalog.kinds[k].filler))) {
+  test(`preset "${p.name}": greenery sprigs are at least 30% seen in both views`, () => {
+    const list = scene3d.arrange(stemsOf(p), 1);
+    for (const view of ['top', 'side']) {
+      const heads = list.map(s => ({ ...scene3d.toView(s, view, list), r: scene3d.headSize(s.kind) / 2, aspect: scene3d.drawnAspect(s, view) }));
+      const shares = camVisibleShares(heads);
+      list.forEach((s, i) => {
+        if (!isFiller(s) || (view === 'side' && !camFrontHalf(s))) return;
+        assert.ok(shares[i] >= .3, `${view}: ${s.kind} #${s.id} seen ${shares[i]}`);
+      });
+    }
+  });
+}
+
+test('a v2 link with stems leaning up to 75° opens and settles', () => {
+  const { encodeBouquet, decodeBouquet } = require('../js/share.js');
+  const old = MIX51.slice(0, 15).map((s, i) => ({ ...s, az: (i * 47) % 360, tilt: 60 + i, manual: false }));
+  const back = decodeBouquet(encodeBouquet({ ...baseState, nextId: 16, card: { on: false, text: '' }, stems: old }));
+  const settled = scene3d.settle(scene3d.fromLegacy(back.stems));
+  const count = l => l.reduce((m, s) => ({ ...m, [s.kind]: (m[s.kind] || 0) + 1 }), {});
+  assert.deepEqual(count(settled), count(old));
+  assert.ok(settled.every(s => Number.isFinite(s.az) && s.tilt <= 88));
+});
 
 /* the top edge on screen of each drawn sprite (the head's translate, its sprite's rotate and image box), by kind */
 function spriteTops(markup) {
@@ -299,4 +326,101 @@ test('taken apart with − from 20 to 11 flowers, the bouquet stays closed from 
   for (let i = 0; i < 9; i++) s = scene3d.remove(s, s[(i * 5) % s.length].id);
   const share = openShare(s);
   assert.ok(share <= .06, `${(share * 100).toFixed(1)}% open`);
+});
+
+/* ---------- stage 3: the bouquet in a photo wrap ---------- */
+const tender = catalog.presets.find(p => p.name === 'Нежный');
+const wrapped = (over = {}) => ({ ...baseState, wrap: 'white', ribbon: 'sage', stems: scene3d.arrange(stemsOf(tender), 1), ...over });
+const firstHead = (markup, ids) => Math.min(...ids.map(id => markup.indexOf(`<g class="head" data-id="${id}"`)).filter(i => i >= 0));
+const idsOf = (stemList, filler) => stemList.filter(s => isFiller(s) === filler).map(s => s.id);
+/* the opening drawn from the side, read off the lip clip: M x cy L … A rx ry */
+function openingOf(markup) {
+  const m = markup.match(/class="wrap-lip"[^>]*clip-path="url\(#([\w-]+)\)"/), clip = m && markup.match(new RegExp(`<clipPath id="${m[1]}"><path d="M[-\\d.]+ ([-\\d.]+)L[-\\d.]+ [-\\d.]+A([-\\d.]+) ([-\\d.]+)`));
+  return clip && { cy: +clip[1], rx: +clip[2], ry: +clip[3] };
+}
+
+test('side: layers go back paper → flowers → lip → greenery at the front → bow', () => {
+  const state = wrapped(), m = scene3d.render(state, null).markup, D = Math.PI / 180;
+  const back = m.indexOf('class="wrap-back"'), lip = m.indexOf('class="wrap-lip"'), bow = m.indexOf('class="wrap-bow"');
+  const frontGreens = state.stems.filter(s => isFiller(s) && Math.sin(s.tilt * D) * Math.sin(s.az * D) >= 0).map(s => s.id);
+  const flower = firstHead(m, idsOf(state.stems, false)), green = firstHead(m, frontGreens);
+  assert.ok(back >= 0 && back < flower && flower < lip && lip < green && green < bow, JSON.stringify({ back, flower, lip, green, bow }));
+  assert.match(m, /assets\/wraps\/v2\/white_\w+_side\.webp/);
+});
+
+test('top: paper → greenery → flowers, no lip, no bow', () => {
+  const state = wrapped({ view: 'top' }), m = scene3d.render(state, null).markup;
+  const back = m.indexOf('class="wrap-back"');
+  assert.ok(back >= 0 && back < firstHead(m, idsOf(state.stems, true)) && firstHead(m, idsOf(state.stems, true)) < firstHead(m, idsOf(state.stems, false)));
+  assert.doesNotMatch(m, /wrap-lip|wrap-bow/);
+  assert.match(m, /assets\/wraps\/v2\/white_\w+_top\.webp/);
+});
+
+test('wrap none in 3D draws the old stems and bow, no wrap photos', () => {
+  const m = scene3d.render(wrapped({ wrap: 'none' }), null).markup;
+  assert.doesNotMatch(m, /assets\/wraps\/v2\/|wrap-back|wrap-lip/);
+  assert.match(m, /bow-knot/);
+});
+
+test('the flat stage never draws wrap photos', () => {
+  const { createScene } = require('../js/scene.js');
+  const flat = createScene({ ...catalog, library: LIBRARY });
+  const m = flat.render({ ...baseState, wrap: 'white', stems: flat.arrange(stemsOf(tender), 1) }, null).markup;
+  assert.doesNotMatch(m, /assets\/wraps\/v2\/|assets\/ribbons\/v2\//);
+});
+
+test('changing the ribbon swaps only the bow photo', () => {
+  scene3d.render(wrapped(), null);   // the same wrap and size drawn before: no old photo fading out
+  const a = scene3d.render(wrapped({ ribbon: 'sage' }), null).markup, b = scene3d.render(wrapped({ ribbon: 'wine' }), null).markup;
+  assert.match(a, /assets\/ribbons\/v2\/sage\.webp/);
+  assert.match(b, /assets\/ribbons\/v2\/wine\.webp/);
+  // each bow photo has its own proportions and knot, so its box differs; everything else stays
+  const noBow = m => m.replace(/<image class="wrap-bow"[^>]*>/g, '');
+  assert.equal(noBow(a), noBow(b));
+});
+
+test('the frame box covers the paper and the heads', () => {
+  const state = wrapped(), m = scene3d.render(state, null).markup;
+  const r = m.match(/<rect class="wrap-box" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)" fill="none"/);
+  assert.ok(r, 'wrap-box drawn');
+  const [x, y, w, h] = r.slice(1).map(Number), xs = state.stems.map(s => scene3d.toView(s, 'side', state.stems).x);
+  assert.ok(x <= Math.min(...xs) && x + w >= Math.max(...xs) && h > 0 && Number.isFinite(y));
+});
+
+test('gifts stand by the paper, not in front of its middle', () => {
+  const m = scene3d.render(wrapped({ gifts: { bear_small: 1 } }), null).markup;
+  const o = openingOf(m), gift = m.match(/<g pointer-events="none"><g transform="translate\(([-\d.]+) /), centre = 200;
+  assert.ok(o && gift, 'opening and gift found');
+  assert.ok(Math.abs(+gift[1] - centre) > o.rx * .5, `gift at ${gift[1]}, opening half-width ${o.rx}`);
+});
+
+test('the cap rises above the back paper edge from the side', () => {
+  const state = wrapped(), m = scene3d.render(state, null).markup, o = openingOf(m);
+  const tops = state.stems.filter(s => !isFiller(s)).map(s => scene3d.toView(s, 'side', state.stems).y - scene3d.headSize(s.kind) / 2);
+  assert.ok(Math.min(...tops) < o.cy - o.ry, `top of the cap ${Math.min(...tops).toFixed(0)}, back edge ${(o.cy - o.ry).toFixed(0)}`);
+});
+
+test('while a bud is dragged the paper keeps its size; after a size change the old photo fades out', () => {
+  const scene = createScene3d({ ...catalog, library: LIBRARY });
+  const big = { ...baseState, wrap: 'kraft', ribbon: 'jute', stems: scene.arrange(MIX51, 3) };
+  const small = { ...big, stems: scene.arrange(stemsOf(tender), 1) };
+  const size = m => m.match(/wraps\/v2\/kraft_(\w+?)_side\.webp/)[1];
+  const first = size(scene.render(big, null).markup);
+  assert.equal(size(scene.render(small, null, { dragging: true }).markup), first);
+  const after = scene.render(small, null).markup;
+  assert.notEqual(size(after), first);
+  assert.match(after, /class="wrap-out"/);
+});
+
+test('side: greenery at the back of the dome is drawn by depth among the flowers, under the front edge; front sprigs over it', () => {
+  const state = wrapped(), m = scene3d.render(state, null).markup, lip = m.indexOf('class="wrap-lip"');
+  const at = s => m.indexOf(`<g class="head" data-id="${s.id}"`), D = Math.PI / 180;
+  const front = s => Math.sin(s.tilt * D) * Math.sin(s.az * D) >= 0, depth = s => scene3d.toView(s, 'side', state.stems).z;
+  const greens = state.stems.filter(isFiller), flowers = state.stems.filter(s => !isFiller(s));
+  assert.ok(greens.some(s => !front(s)) && greens.some(front), 'the preset has sprigs at the back and at the front');
+  for (const g of greens) {
+    if (front(g)) { assert.ok(at(g) > lip, `front sprig #${g.id} over the front edge`); continue; }
+    assert.ok(at(g) < lip, `back sprig #${g.id} under the front edge`);
+    for (const f of flowers.filter(f => depth(f) > depth(g))) assert.ok(at(f) > at(g), `nearer flower #${f.id} drawn over back sprig #${g.id}`);
+  }
 });

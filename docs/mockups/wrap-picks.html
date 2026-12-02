@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Выбор фото упаковок и бантов</title>
+<style>
+  body{margin:0;background:#F3EEE8;font:14px/1.45 -apple-system,"Helvetica Neue",sans-serif;color:#3A3330;padding:18px 24px}
+  h1{font:italic 26px Georgia,serif;color:#9C4A5E;margin:4px 0 4px}
+  h2{font:600 15px/1 inherit;margin:22px 0 8px}
+  .grid{display:flex;flex-wrap:wrap;gap:10px}
+  figure{margin:0;background:radial-gradient(120% 90% at 50% 35%,#FBF8F4 0%,#EFE8E0 70%,#E6DDD3 100%);border-radius:14px;padding:6px}
+  figure img{width:210px;height:210px;object-fit:contain;display:block}
+  figcaption{font-size:12px;color:#6E645E;text-align:center}
+</style>
+</head>
+<body>
+<h1>Выбор фото упаковок и бантов</h1>
+<p>Сырые генерации fal из <code>assets/wraps/fal/</code> и <code>assets/ribbons/fal/</code> (в git не идут). Один ряд — один снимок, варианты рядом.</p>
+<div id="out"></div>
+<script>
+/* the folder listing of python's http.server: every .png in it */
+async function files(dir) {
+  const resp = await fetch(dir);
+  if (!resp.ok) return [];
+  const html = await resp.text();
+  return [...html.matchAll(/href="([^"]+\.png)"/g)].map(m => decodeURIComponent(m[1])).sort();
+}
+(async () => {
+  const out = document.getElementById('out');
+  for (const dir of ['../../assets/wraps/fal/', '../../assets/ribbons/fal/']) {
+    const groups = {};
+    for (const f of await files(dir)) (groups[f.replace(/_v\d+\.png$/, '')] ||= []).push(f);
+    for (const [name, list] of Object.entries(groups)) {
+      out.insertAdjacentHTML('beforeend', `<h2>${name}</h2><div class="grid">`
+        + list.map(f => `<figure><img src="${dir}${f}" alt=""><figcaption>${f}</figcaption></figure>`).join('') + '</div>');
+    }
+  }
+})();
+</script>
+</body>
+</html>

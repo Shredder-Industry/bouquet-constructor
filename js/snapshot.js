@@ -25,6 +25,10 @@ async function inlineImages(svg) {
   images.forEach(img => { const h = img.getAttribute('href'); if (map.has(h)) img.setAttribute('href', map.get(h)); });
 }
 
+/* the 3D stage's old wrap photo fading out after a size change (js/scene.js .wrap-out): the page's CSS hides it, the
+   snapshot is drawn without that CSS and would show it at full strength over the new one */
+const withoutFading = markup => markup.replace(/<image class="wrap-out"[^>]*\/>/g, '');
+
 /* CSS custom properties do not resolve outside the page: substitute their current values. */
 function resolveCssVars(markup) {
   const styles = getComputedStyle(document.documentElement);
@@ -54,7 +58,7 @@ async function svgToPngBase64(svg, width = SNAPSHOT_WIDTH) {
   clone.setAttribute('height', String(height));
   clone.querySelectorAll('[stroke-dasharray]').forEach(el => el.remove()); /* selection ring */
   await inlineImages(clone);
-  const markup = resolveCssVars(new XMLSerializer().serializeToString(clone));
+  const markup = withoutFading(resolveCssVars(new XMLSerializer().serializeToString(clone)));
   const img = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`);
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -65,3 +69,5 @@ async function svgToPngBase64(svg, width = SNAPSHOT_WIDTH) {
   ctx.drawImage(img, 0, 0, width, height);
   return canvas.toDataURL('image/png').split(',')[1];
 }
+
+if (typeof module !== 'undefined') module.exports = { withoutFading };

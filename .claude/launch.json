@@ -28,6 +28,16 @@
         "tools/dev-server.js"
       ],
       "port": 3000
+    },
+    {
+      "name": "mockups",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8015"
+      ],
+      "port": 8015
     }
   ]
 }

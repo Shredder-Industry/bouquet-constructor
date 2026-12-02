@@ -1,0 +1,53 @@
+/* fal.ai queue client shared by the photo generators (tools/gen-flowers-fal.mjs, tools/gen-wraps-fal.mjs): submit one job,
+   wait for it, download its images. The key is passed in (from .env.local), never printed. */
+
+const QUEUE = 'https://queue.fal.run/';
+const MEDIA_HOST = /^https:\/\/([a-z0-9-]+\.)*fal\.media\//;
+const POLL_MS = 3000, MAX_WAIT_MS = 240_000;
+/* GETs (status, result, download) are retried on network errors; a submit is not, a retry could pay twice */
+const RETRIES = 3;
+/* a few jobs at a time: 32 parallel uploads of 2 MB reference images dropped connections */
+export const FAL_CONCURRENCY = 4;
+
+async function retry(fn) {
+  for (let i = 1; ; i++) {
+    try { return await fn(); } catch (err) {
+      if (i >= RETRIES || !/fetch failed/.test(err.message)) throw err;
+      await new Promise(r => setTimeout(r, POLL_MS * i));
+    }
+  }
+}
+
+async function falOnce(key, url, init) {
+  const resp = await fetch(url, { ...init, headers: { authorization: `Key ${key}`, 'content-type': 'application/json', ...(init.headers || {}) } });
+  const body = await resp.json().catch(() => null);
+  if (!resp.ok) throw new Error(`fal ${resp.status}: ${JSON.stringify(body).slice(0, 300)}`);
+  return body;
+}
+
+const fal = (key, url, init = {}) => (init.method ? falOnce(key, url, init) : retry(() => falOnce(key, url, init)));
+
+/** submit one queue job, wait for it, download every image @returns {Promise<Buffer[]>} */
+export async function falRun(key, model, input, label) {
+  const sub = await fal(key, `${QUEUE}${model}`, { method: 'POST', body: JSON.stringify(input) });
+  const start = Date.now();
+  for (;;) {
+    if (Date.now() - start > MAX_WAIT_MS) throw new Error(`${label}: timed out`);
+    await new Promise(r => setTimeout(r, POLL_MS));
+    const { status } = await fal(key, sub.status_url);
+    if (status === 'COMPLETED') break;
+    if (status !== 'IN_QUEUE' && status !== 'IN_PROGRESS') throw new Error(`${label}: status ${status}`);
+  }
+  const result = await fal(key, sub.response_url);
+  const urls = (result.images || []).map(i => i.url).filter(u => MEDIA_HOST.test(u));
+  if (!urls.length) throw new Error(`${label}: no image in ${JSON.stringify(result).slice(0, 200)}`);
+  return Promise.all(urls.map(u => retry(async () => Buffer.from(await (await fetch(u)).arrayBuffer()))));
+}
+
+/** run async jobs FAL_CONCURRENCY at a time; print each failure; @returns {Promise<boolean>} true if all succeeded */
+export async function falAll(jobs) {
+  const results = [];
+  for (let i = 0; i < jobs.length; i += FAL_CONCURRENCY) results.push(...await Promise.allSettled(jobs.slice(i, i + FAL_CONCURRENCY).map(j => j())));
+  results.filter(r => r.status === 'rejected').forEach(r => console.error('FAILED', r.reason.message));
+  return results.every(r => r.status === 'fulfilled');
+}

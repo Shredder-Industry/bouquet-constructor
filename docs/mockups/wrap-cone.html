@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Черновик: упаковка-конус</title>
+<style>
+  body{margin:0;background:#F3EEE8;font:14px/1.45 -apple-system,"Helvetica Neue",sans-serif;color:#3A3330}
+  h1{font:italic 28px Georgia,serif;color:#9C4A5E;margin:22px 28px 2px}
+  .sub{margin:0 28px 14px;color:#6E645E;max-width:1100px}
+  .controls{display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap;margin:0 28px 16px}
+  .group{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .group span{color:#8A7F78;margin-right:4px}
+  button{border:1px solid #CDBFB3;background:#FBF8F4;border-radius:99px;padding:5px 13px;font:inherit;cursor:pointer}
+  button[aria-pressed=true]{background:#3A3330;color:#fff;border-color:#3A3330}
+  label{display:flex;gap:8px;align-items:center}
+  .row{display:flex;gap:18px;padding:0 28px 30px;flex-wrap:wrap;align-items:flex-start}
+  figure{margin:0}
+  svg.stage{width:420px;height:470px;border-radius:20px;display:block;
+    background:radial-gradient(120% 90% at 50% 35%,#FBF8F4 0%,#EFE8E0 70%,#E6DDD3 100%)}
+  img.ref{height:470px;border-radius:20px;display:block;object-fit:cover;width:264px}
+  figcaption{margin:8px 4px;font-size:13px;color:#6E645E}
+</style>
+</head>
+<body>
+<h1>Черновик: упаковка-конус</h1>
+<p class="sub">Черновик, в конструктор не идёт. Бумага — листы в той же 3D-модели, что и цветы: каждый лист выходит от перевязки, огибает купол и заканчивается острым кончиком. Свет слева сверху, изгиб и тень между слоями. Сбоку задние листы за цветами, передние перед ними; сверху — «звезда» листов вокруг шапки. Справа для сравнения — фото Vverx Flowers.</p>
+<div class="controls">
+  <div class="group" id="bouquets"><span>Букет</span></div>
+  <div class="group" id="wraps"><span>Бумага</span></div>
+  <label>Глубина бумаги <input id="depth" type="range" min="0" max="100" value="45"></label>
+  <label>Кончики <input id="tips" type="range" min="0" max="100" value="55"></label>
+  <label>Перевязка ниже <input id="tie" type="range" min="20" max="140" value="90"></label>
+  <label>Листов <input id="count" type="range" min="4" max="9" value="6"> <b id="countVal">6</b></label>
+</div>
+<div class="row">
+  <figure><svg class="stage" id="side"></svg><figcaption>Сбоку (камера сверху под 40°)</figcaption></figure>
+  <figure><svg class="stage" id="top"></svg><figcaption>Сверху</figcaption></figure>
+  <figure><img class="ref" src="https://vverx-flowers.kz/_astro/gallery-034.B31u507e_Z2nEGHz.webp" alt=""><figcaption>Vverx</figcaption></figure>
+  <figure><img class="ref" src="https://vverx-flowers.kz/_astro/gallery-037.3ClHqCZj_Z1RJIUr.webp" alt=""><figcaption>Vverx</figcaption></figure>
+</div>
+
+<script src="../../js/library.js?v=3"></script>
+<script src="../../js/dome.js?v=3"></script>
+<script src="../../js/camera.js?v=3"></script>
+<script src="../../js/wrap.js?v=3"></script>
+<script src="../../js/bow.js?v=3"></script>
+<script>
+/* ---------- data ---------- */
+const K = LIBRARY.flowers;
+const BOUQUETS = {
+  '7 роз':      { rose_red: 7, eucalyptus: 3 },
+  'Нежный, 15': { rose_powder: 6, peony_white: 3, rose_cream: 4, eucalyptus: 2 },
+  '31 роза':    { rose_powder: 31 },
+  '51 микс':    { rose_red: 14, rose_white: 14, hydrangea_blue: 6, rose_spray: 10, peony_pink: 5, eucalyptus: 2 },
+};
+/* inner (to the flowers) and outer sheet colours */
+const W = LIBRARY.wraps;
+const WRAPS = {
+  'Пудровый + белый': { inner: W.powder, outer: W.white, ribbon: LIBRARY.ribbons.satin },
+  'Белый':            { inner: W.white,  outer: W.white, ribbon: LIBRARY.ribbons.sage },
+  'Крафт':            { inner: W.kraft,  outer: W.kraft, ribbon: LIBRARY.ribbons.jute },
+  'Графит + белый':   { inner: W.white,  outer: W.graphite, ribbon: LIBRARY.ribbons.wine },
+  'Пудровый':         { inner: W.powder, outer: W.powder, ribbon: LIBRARY.ribbons.wine },
+};
+let bouquetKey = 'Нежный, 15', wrapKey = 'Пудровый + белый';
+
+/* ---------- small maths ---------- */
+const RAD = Math.PI / 180, GOLDEN = Math.PI * (3 - Math.sqrt(5));
+const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const lerp = (a, b, t) => a + (b - a) * t;
+const norm = v => { const l = Math.hypot(v.x, v.y, v.z) || 1; return { x: v.x / l, y: v.y / l, z: v.z / l }; };
+const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+const LIGHT = norm({ x: -.55, y: .75, z: .35 });   // f1 (one decimal) comes from js/wrap.js
+
+/* ---------- the dome ---------- */
+function layout(recipe) {
+  const all = Object.entries(recipe).flatMap(([kind, n]) => Array.from({ length: n }, () => kind));
+  const flowers = all.filter(k => !K[k].filler).sort((a, b) => domeHeadSize(K[b]) - domeHeadSize(K[a]));
+  // mix kinds through the dome instead of rings of one kind
+  const mixed = flowers.map((k, i) => ({ k, key: hash(i * 7.3 + k.length) })).sort((a, b) => a.key - b.key).map(o => o.k);
+  if (mixed.length) { const big = mixed.indexOf(flowers[0]); mixed.unshift(mixed.splice(big, 1)[0]); }
+  const R = domeRadius(mixed.map(k => domeHeadSize(K[k])));
+  const n = mixed.length;
+  const heads = mixed.map((kind, i) => {
+    const tilt = n < 2 ? 0 : DOME_CAP * Math.sqrt(i / (n - 1)) * .97, az = (i * GOLDEN * 180 / Math.PI + 17) % 360;
+    return { kind, az, tilt, size: domeHeadSize(K[kind]), roll: hash(i) * 360, ...domeHead({ az, tilt }, K[kind], R) };
+  });
+  const rim = Math.max(...heads.map(h => h.tilt));
+  const fill = all.filter(k => K[k].filler);
+  fill.forEach((kind, i) => {
+    const az = (i + .5) * 360 / fill.length + 40, tilt = Math.min(DOME_TILT_MAX, rim + 6);
+    heads.push({ kind, az, tilt, size: domeHeadSize(K[kind]), roll: 0, filler: true, ...domeHead({ az, tilt }, K[kind], R) });
+  });
+  const outer = heads.filter(h => !h.filler).reduce((m, h) => Math.max(m, Math.hypot(h.x, h.z) + h.size / 2), 0);
+  const rimY = R * Math.cos(rim * RAD);
+  const avg = heads.filter(h => !h.filler).reduce((s, h) => s + h.size, 0) / Math.max(1, n);
+  return { heads, R, rim, outer, rimY, avg };
+}
+
+/* ---------- a sheet of paper ----------
+   profile (rho, y) around the vertical: from where the paper is gathered on the bundle, up and out under the dome's
+   rim, then on to the sheet's top. Two kinds of paper:
+   - a folded sheet: a wide square folded corner-out — pleated narrow at the tie, full width under the rim, then a short,
+     broad corner (not a long point: long points read as feathers);
+   - a collar segment: the inner paper as one wavy ring round the dome, cut into segments only so that the front ones
+     can be drawn in front of the flowers and the back ones behind. */
+function sheetPoint(s, u, v) {
+  const azDeg = s.az + v * s.hw * (s.collar ? 1 : widthAt(u));
+  const b = bez(s.profAt(azDeg), u);
+  const az = azDeg * RAD;
+  let rho = b.x;
+  if (s.collar) rho += Math.sin(azDeg * RAD * 9 + s.seed) * 5 * u * u;          // soft pleats round the ring
+  else rho += s.bulge * (1 - v * v) * Math.sin(Math.PI * Math.min(1, u * 1.1)) * b.x * s.hw * RAD;
+  return { x: rho * Math.cos(az), y: b.y, z: rho * Math.sin(az) };
+}
+const CORNER_AT = .8;
+const widthAt = u => (u < CORNER_AT ? .4 + .6 * Math.sin(u / CORNER_AT * Math.PI / 2) : (1 - u) / (1 - CORNER_AT));
+function bez(p, t) {
+  const m = 1 - t;
+  const w = [m * m * m, 3 * m * m * t, 3 * m * t * t, t * t * t];
+  return { x: w.reduce((s, c, i) => s + c * p[i].x, 0), y: w.reduce((s, c, i) => s + c * p[i].y, 0) };
+}
+function normalAt(s, u, v) {
+  const e = .01, p = sheetPoint(s, u, v);
+  const du = sub(sheetPoint(s, Math.min(1, u + e), v), p), dv = sub(sheetPoint(s, u, Math.min(1, v + e)), p);
+  let n = norm(cross(dv, du));
+  const radial = norm({ x: p.x, y: 0, z: p.z });
+  if (dot(n, radial) < 0) n = { x: -n.x, y: -n.y, z: -n.z };
+  return n;   // outward
+}
+
+function sheets(dome, opts) {
+  const { outer, rimY, avg, R } = dome;
+  const depth = opts.depth / 100, tips = opts.tips / 100, N = opts.count;
+  const apexY = -R * opts.tie / 100;   // the paper is gathered and tied this far down the bundle
+  const edgeY = rimY - avg * depth * .8;
+  const profile = (rimRho, top, flare) => [
+    { x: 8, y: apexY },
+    { x: rimRho * .3, y: apexY + (edgeY - apexY) * .35 },
+    { x: rimRho * .9, y: edgeY - avg * .12 },
+    { x: rimRho + top * Math.cos(flare), y: edgeY + top * Math.sin(flare) },
+  ];
+  const out = [];
+  // inner: a wavy collar standing up round the dome
+  const M = 10, collarTop = avg * (.25 + tips * .5);
+  for (let i = 0; i < M; i++) {
+    const seed = 500 + i;
+    out.push({ layer: 'inner', collar: true, az: i * 360 / M + 90, hw: 360 / M / 2 * 1.06, seed: 3,
+      color: opts.wrap.inner,
+      profAt: az => profile(outer * .94, collarTop * (.7 + .3 * Math.sin(az * RAD * 3 + 1.3)), 72 * RAD) });
+  }
+  // outer: a few wide folded sheets, overlapping a lot, corners out
+  for (let i = 0; i < N; i++) {
+    const seed = i * 13 + 101;
+    const top = avg * (.35 + tips * .9) * (.85 + hash(seed + 1) * .3);
+    const flare = (34 + (hash(seed + 2) - .5) * 16) * RAD;
+    const prof = profile(outer * 1.02, top, flare);
+    out.push({ layer: 'outer', az: (i * 360 / N + (hash(seed) - .5) * 18 + 90) % 360, hw: 360 / N * .85, seed, bulge: .9,
+      color: opts.wrap.outer, profAt: () => prof });
+  }
+  return out;
+}
+
+/* ---------- drawing ---------- */
+let gid = 0;
+function sheetSvg(s, view, defs) {
+  const P = p => camProject(p, view);
+  const N = 22;
+  const left = [], right = [];
+  for (let k = 0; k <= N; k++) { const u = k / N; left.push(P(sheetPoint(s, u, -1))); right.push(P(sheetPoint(s, u, 1))); }
+  const pts = [...left, ...right.reverse()];
+  const d = 'M' + pts.map(p => `${f1(p.x)} ${f1(p.y)}`).join('L') + 'Z';
+  const toCam = camToward(view);
+  const n0 = normalAt(s, .6, 0);
+  const inside = dot(n0, toCam) < 0;            // we look at the side facing the flowers
+  const base = inside ? shade(s.color.front, -.05) : s.color.front;
+  // light across the sheet: it bows, so its two halves face the light differently
+  const across = [-1, -.4, .4, 1].map(v => {
+    let n = normalAt(s, .6, v); if (inside) n = { x: -n.x, y: -n.y, z: -n.z };
+    const b = .8 + .38 * Math.max(0, dot(n, LIGHT));   // paper is light: shadow sides stay soft
+    return shade(base, Math.max(-.5, Math.min(.5, (b - 1) * .9))) ;
+  });
+  const a = P(sheetPoint(s, .6, -1)), b = P(sheetPoint(s, .6, 1));
+  const g = `sg${++gid}`, h = `sh${gid}`;
+  defs.push(`<linearGradient id="${g}" gradientUnits="userSpaceOnUse" x1="${f1(a.x)}" y1="${f1(a.y)}" x2="${f1(b.x)}" y2="${f1(b.y)}">`
+    + across.map((c, i) => `<stop offset="${[0, .35, .65, 1][i]}" stop-color="${c}"/>`).join('') + '</linearGradient>');
+  // along the sheet: dark where it gathers under the dome, a light, thin, see-through tip
+  const lo = P(sheetPoint(s, .05, 0)), hi = P(sheetPoint(s, 1, 0));
+  defs.push(`<linearGradient id="${h}" gradientUnits="userSpaceOnUse" x1="${f1(lo.x)}" y1="${f1(lo.y)}" x2="${f1(hi.x)}" y2="${f1(hi.y)}">`
+    + `<stop offset="0" stop-color="#2A1E18" stop-opacity="${inside ? .5 : .32}"/><stop offset=".5" stop-color="#2A1E18" stop-opacity="0"/>`
+    + `<stop offset=".85" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".22"/></linearGradient>`);
+  // pleats only where the paper is gathered at the tie, fading out up the sheet
+  const crease = (s.collar ? [0] : [-.6, -.2, .25, .65]).map(v => {
+    const c = []; for (let k = 1; k <= 9; k++) c.push(P(sheetPoint(s, k / N, v)));
+    return `<path d="M${c.map(p => `${f1(p.x)} ${f1(p.y)}`).join('L')}" fill="none" stroke="${shade(base, -.35)}" stroke-opacity=".12" stroke-width="1.4"/>`;
+  }).join('');
+  const tex = s.color.texture ? `<path d="${d}" fill="url(#tex-${s.color.texture})" opacity=".35" style="mix-blend-mode:soft-light"/>` : '';
+  return `<path d="${d}" fill="#3A281E" opacity=".2" filter="url(#soft)" transform="translate(0 5)"/>`
+    + `<path d="${d}" fill="url(#${g})"/>` + tex + `<path d="${d}" fill="url(#${h})"/>` + crease
+    + `<path d="${d}" fill="none" stroke="${shade(base, -.2)}" stroke-opacity=".22" stroke-width=".8" stroke-linejoin="round"/>`;
+}
+
+function headSvg(h, view, depth01) {
+  const k = K[h.kind];
+  const toCam = camToward(view);
+  const dir = domeDir(h.az, h.tilt);
+  const ang = Math.acos(Math.max(-1, Math.min(1, dot(dir, toCam)))) / RAD;
+  const shot = h.filler ? 'side' : ang < 30 ? 'top' : ang < 60 ? 'q34' : 'side';
+  const v = k.views[shot];
+  const p = camProject(h, view), b = camProject({ x: 0, y: 0, z: 0 }, view);
+  const size = h.filler ? h.size * 1.6 / Math.max(v.w, v.h) : h.size / v.w;
+  let rot = shot === 'top' ? h.roll : Math.atan2(p.x - b.x, b.y - p.y) / RAD * .85;
+  if (view === 'top' && shot !== 'top') rot = Math.atan2(p.x - b.x, b.y - p.y) / RAD;
+  const bright = (.82 + .18 * depth01).toFixed(2);
+  return `<g transform="translate(${f1(p.x)} ${f1(p.y)}) rotate(${f1(rot)})" style="filter:brightness(${bright})">`
+    + `<image href="../../${v.src}" x="${f1(-v.cx * size)}" y="${f1(-v.cy * size)}" width="${f1(size)}" height="${f1(size)}"/></g>`;
+}
+
+function render(view, dome, list, opts) {
+  const defs = [];
+  const P = p => camProject(p, view);
+  const zOf = s => P(sheetPoint(s, .55, 0)).z;
+  const parts = [];
+  const heads = [...dome.heads].sort((a, b) => P(a).z - P(b).z || (a.filler ? -1 : 1));
+  const zs = heads.map(h => P(h).z), zMin = Math.min(...zs), zMax = Math.max(...zs);
+  const d01 = h => zMax > zMin ? (P(h).z - zMin) / (zMax - zMin) : 1;
+  const bind = P({ x: 0, y: 0, z: 0 });
+  const tieP = P({ x: 0, y: -dome.R * opts.tie / 100, z: 0 });   // where the paper is gathered and the bow tied
+  if (view === 'side') {
+    const back = list.filter(s => zOf(s) < bind.z - 1).sort((a, b) => zOf(a) - zOf(b));
+    const front = list.filter(s => zOf(s) >= bind.z - 1).sort((a, b) => zOf(a) - zOf(b));
+    // stems below the paper
+    for (let i = 0; i < 6; i++) {
+      const x = tieP.x + (i - 2.5) * 4;
+      parts.push(`<path d="M${x} ${tieP.y + 20}Q${x + (i - 2.5) * 2} ${tieP.y + 80} ${x + (i - 2.5) * 5} ${tieP.y + 120}" stroke="#5C7A45" stroke-width="3" fill="none"/>`);
+    }
+    parts.push(...back.map(s => sheetSvg(s, view, defs)));
+    // the dome sits in the cup of paper: a soft shade where the outer heads meet it
+    parts.push(`<ellipse cx="${bind.x}" cy="${f1(P({ x: 0, y: dome.rimY - dome.avg * .3, z: 0 }).y)}" rx="${f1(dome.outer * .95)}" ry="${f1(dome.outer * .5)}" fill="#2A1E18" opacity=".18" filter="url(#soft)"/>`);
+    parts.push(...heads.map(h => headSvg(h, view, d01(h))));
+    parts.push(...front.map(s => sheetSvg(s, view, defs)));
+    parts.push(`<g transform="translate(${tieP.x} ${tieP.y + 6}) scale(1.7)">${bowSvg(opts.wrap.ribbon)}</g>`);
+  } else {
+    const all = [...list].sort((a, b) => zOf(a) - zOf(b));
+    parts.push(...all.map(s => sheetSvg(s, view, defs)));
+    parts.push(`<circle cx="${bind.x}" cy="${bind.y}" r="${f1(dome.outer * .98)}" fill="#2A1E18" opacity=".22" filter="url(#soft)"/>`);
+    parts.push(...heads.map(h => headSvg(h, view, d01(h))));
+  }
+  // frame: everything drawn, with a margin
+  const pts = [...list.flatMap(s => [0, .5, 1].flatMap(u => [-1, 0, 1].map(v => P(sheetPoint(s, u, v))))), ...dome.heads.map(h => ({ ...P(h), r: h.size / 2 }))];
+  if (view === 'side') pts.push({ x: tieP.x, y: tieP.y + 120 });
+  const xs = pts.flatMap(p => [p.x - (p.r || 0), p.x + (p.r || 0)]), ys = pts.flatMap(p => [p.y - (p.r || 0), p.y + (p.r || 0)]);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const w = x1 - x0, hgt = y1 - y0, aspect = 420 / 470, pad = .08;
+  let vw = w * (1 + pad * 2), vh = hgt * (1 + pad * 2);
+  if (vw / vh > aspect) vh = vw / aspect; else vw = vh * aspect;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const el = document.getElementById(view);
+  el.setAttribute('viewBox', `${f1(cx - vw / 2)} ${f1(cy - vh / 2)} ${f1(vw)} ${f1(vh)}`);
+  el.innerHTML = `<defs><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>`
+    + ['kraft', 'paper', 'felt'].map(t => `<pattern id="tex-${t}" patternUnits="userSpaceOnUse" width="150" height="150"><image href="../../assets/wrap/${t}.jpg" width="150" height="150"/></pattern>`).join('')
+    + defs.join('') + '</defs>' + parts.join('');
+}
+
+function draw() {
+  const opts = { depth: +depth.value, tips: +tips.value, count: +count.value, tie: +tie.value, wrap: WRAPS[wrapKey] };
+  countVal.textContent = opts.count;
+  const dome = layout(BOUQUETS[bouquetKey]);
+  const list = sheets(dome, opts);
+  gid = 0;
+  render('side', dome, list, opts);
+  render('top', dome, list, opts);
+}
+
+function buttons(id, keys, get, set) {
+  const box = document.getElementById(id);
+  keys.forEach(key => {
+    const b = document.createElement('button'); b.textContent = key;
+    b.onclick = () => { set(key); [...box.querySelectorAll('button')].forEach(x => x.setAttribute('aria-pressed', x.textContent === get())); draw(); };
+    b.setAttribute('aria-pressed', key === get());
+    box.appendChild(b);
+  });
+}
+buttons('bouquets', Object.keys(BOUQUETS), () => bouquetKey, k => { bouquetKey = k; });
+buttons('wraps', Object.keys(WRAPS), () => wrapKey, k => { wrapKey = k; });
+[depth, tips, count, tie].forEach(i => i.addEventListener('input', draw));
+// the sprites first, or the first frame shows broken pictures
+const SRCS = [...new Set(Object.values(K).flatMap(k => (k.views ? Object.values(k.views).map(v => '../../' + v.src) : [])))];
+Promise.all(SRCS.map(src => new Promise(done => { const i = new Image(); i.onload = i.onerror = done; i.src = src; }))).then(draw);
+</script>
+</body>
+</html>

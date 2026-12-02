@@ -55,3 +55,41 @@ test('every v2 shot knows how much of its head box the petals cover', () => {
   for (const [k, f] of Object.entries(LIBRARY.flowers)) for (const shot of ['side', 'q34', 'top'])
     assert.ok(inUnit(f.views[shot].fill), `${k}.${shot}.fill`);
 });
+
+/* stage 3: wrap and ribbon photos for the 3D bouquet (tools/prep-wraps.mjs writes WRAP_VIEWS and RIBBON_VIEWS) */
+const inOpen = v => typeof v === 'number' && v > 0 && v < 1;
+const exists = src => fs.existsSync(path.join(__dirname, '..', src));
+
+test('every wrap but "none" has four photo sizes s, m, l, xl, growing in flowers, each with a side and a top view', () => {
+  for (const [key, w] of Object.entries(LIBRARY.wraps).filter(([k]) => k !== 'none')) {
+    const sizes = w.views && w.views.sizes;
+    assert.ok(Array.isArray(sizes), `${key}: views.sizes`);
+    assert.deepEqual(sizes.map(s => s.key), ['s', 'm', 'l', 'xl'], key);
+    assert.ok(sizes.every((s, i) => !i || s.flowers > sizes[i - 1].flowers), `${key}: flowers grow`);
+    for (const s of sizes) for (const view of ['side', 'top']) {
+      const v = s[view];
+      assert.ok(exists(v.src), `${key} ${s.key} ${view}: ${v.src}`);
+      assert.ok(inUnit(v.w) && inUnit(v.h) && Math.max(v.w, v.h) === 1, `${key} ${s.key} ${view}: w/h proportions`);
+      assert.ok(v.outline.length >= 12 && v.outline.every(([x, y]) => x >= 0 && x <= 1 && y >= 0 && y <= 1), `${key} ${s.key} ${view}: outline`);
+      if (view === 'side') {
+        assert.ok([v.open.cx, v.open.cy, v.open.rx, v.open.ry, v.tie.x, v.tie.y].every(inOpen), `${key} ${s.key} side: open/tie`);
+      } else assert.ok([v.open.cx, v.open.cy, v.open.r].every(inOpen), `${key} ${s.key} top: open`);
+    }
+  }
+  assert.equal(LIBRARY.wraps.none.views, undefined);
+});
+
+test('every ribbon has a bow photo with its knot marked', () => {
+  for (const [key, r] of Object.entries(LIBRARY.ribbons)) {
+    assert.ok(r.views && exists(r.views.src), `${key}: views.src`);
+    assert.ok(inOpen(r.views.knot.x) && inOpen(r.views.knot.y), `${key}: knot`);
+    assert.ok(inUnit(r.views.w) && inUnit(r.views.h), `${key}: w/h`);
+  }
+});
+
+test('one wrap with all its sizes and views weighs at most 1.2 MB', () => {
+  for (const [key, w] of Object.entries(LIBRARY.wraps).filter(([k]) => k !== 'none')) {
+    const bytes = w.views.sizes.flatMap(s => [s.side.src, s.top.src]).reduce((sum, src) => sum + fs.statSync(path.join(__dirname, '..', src)).size, 0);
+    assert.ok(bytes <= 1.2 * 1024 * 1024, `${key}: ${(bytes / 1024).toFixed(0)} KB`);
+  }
+});

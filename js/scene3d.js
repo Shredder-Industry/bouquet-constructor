@@ -7,18 +7,17 @@
 (function (root, globals) {
   const inNode = !globals;
   const { DOME_TILT_MAX, domeHeadSize, domeRadius, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
-    physSolve, physNear, interleave, spiralRadii, createScene, shotPose } = globals
-    || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'), ...require('./shot.js'),
+    physSolve, physNear, interleave, spiralRadii, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow } = globals
+    || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'), ...require('./shot.js'), ...require('./wrap3d.js'),
       createScene: require('./scene.js').createScene };
   const { rng } = root.ART;   // js/art.js; in Node it is loaded by js/scene.js above
 
   const DEG = 180 / Math.PI, GOLDEN = Math.PI * (3 - Math.sqrt(5));
-  const START_TILT = 62;       // the outermost flower's lean on the starting spiral, before the dome closes up
-  const FILLER_TILT = 66;      // greenery starts just outside the flowers; physics tucks it under their outer ring
-  /* visibility rule (spec, goal 3): from above every flower head this much, a big bouquet less; from the side only the
-     heads on the front half of the dome (js/camera.js camFrontHalf): the back of a round dome is behind it, as in a real
-     bouquet. Measured in the shape drawn (createScene bloomAspect) */
-  const SEEN_TOP = .6, SEEN_TOP_BIG = .5, SEEN_SIDE = .5, BIG_BOUQUET = 25;
+  const START_TILT = 80;       // the outermost flower's lean on the starting spiral, before the dome closes up
+  const FILLER_TILT = Math.min(DOME_TILT_MAX, 84);     // greenery starts just outside the flowers; physics tucks it under their outer ring
+  /* visibility rule (stage 3 spec): from above every flower head at least this much; the dome is dense, heads overlap and
+     the back of it hides from the side, as in a real big bouquet (the old 50–60% rule spread the flowers apart) */
+  const SEEN_TOP = .35, BIG_BOUQUET = 25;
   const PULLS = [1, .6, .3];   // a dome too tight to show every flower is gathered less hard
   const LOCAL_ROUNDS = 60;
   /* old flat layout → direction (js/scene.js: dome centre 200,205, squash .62, plan radius up to about 150) */
@@ -82,12 +81,9 @@
     function seenEnough(list) {
       const R = radiusOf(list);
       const flowers = list.filter(s => !kinds[s.kind].filler);
-      const top = list.length > BIG_BOUQUET ? SEEN_TOP_BIG : SEEN_TOP;
-      return ['top', 'side'].every(view => {
-        // in the shape drawn: the shot's own box (drawnAspect)
-        const shares = camVisibleShares(flowers.map(s => ({ ...place(s, view, R), r: headR(s), aspect: drawnAspect(s, view) })));
-        return flowers.every((s, i) => (view === 'top' ? shares[i] >= top : !camFrontHalf(s) || shares[i] >= SEEN_SIDE));
-      });
+      // from above, in the shape drawn (drawnAspect); from the side the back row and the bottom hide, as in a real bouquet
+      const shares = camVisibleShares(flowers.map(s => ({ ...place(s, 'top', R), r: headR(s), aspect: drawnAspect(s, 'top') })));
+      return flowers.every((_, i) => shares[i] >= SEEN_TOP);
     }
 
     /* the whole dome settles (hand-placed buds stay); after a drop only the moved bud's neighbours make room */
@@ -218,6 +214,24 @@
       return stems.map(t => (t.id === id ? { ...clean(t), az: round1(a.az), tilt: round1(a.tilt), manual: true } : t));
     }
 
+    /* the wrap photo (js/wrap3d.js) for a bouquet in a wrap that has photos: its size follows the dome, kept while a bud is
+       dragged; after a size change the old photo is handed over once more to fade out. Not stored in the state or the link */
+    let lastWrap = null, lastSize = null;
+    function wrapPhotoOf(state, dragging) {
+      const w = catalog.wraps[state.wrap];
+      if (!w || !w.views) { lastWrap = null; return null; }
+      const list = state.stems.map(clean), R = radiusOf(list);
+      const heads = list.filter(s => !kinds[s.kind].filler).map(s => ({ ...domeHead(s, kinds[s.kind], R), r: headR(s) }));
+      const rim = { side: wrap3dRim(heads, 'side'), top: wrap3dRim(heads, 'top') };
+      const same = lastWrap === state.wrap;
+      const size = wrap3dPick(w.views, rim.side ? rim.side.r : NaN, dragging && same ? lastSize : null);
+      const prev = same && lastSize && lastSize !== size ? lastSize : null;
+      lastWrap = state.wrap; lastSize = size;
+      const both = key => ({ side: wrap3dPlace(w.views, key, 'side', rim.side), top: wrap3dPlace(w.views, key, 'top', rim.top) });
+      const now = both(size), rb = catalog.ribbons[state.ribbon];
+      return { size, ...now, bow: rb && rb.views ? wrap3dBow(rb.views, now.side) : null, prev: prev ? both(prev) : null };
+    }
+
     return {
       ...inner,
       arrange, settle, insert, remove, drag, nudge, shotOf, drawnAspect,
@@ -226,9 +240,10 @@
       /* stems: the bouquet the stem stands in (its dome's radius); alone it is a bouquet of one */
       toView: (s, view, stems = [s]) => place(clean(s), view, radiusOf(stems.map(clean))),
       lean: (s, stems = [s]) => place(clean(s), 'side', radiusOf(stems.map(clean))).x - CAM_BIND.x,
-      render: (state, selected) => {
+      render: (state, selected, opts = {}) => {
         const R = radiusOf(state.stems.map(clean));
-        return inner.render({ ...state, stems: state.stems.map(s => withScreen(s, R)) }, selected);
+        const wrapPhoto = wrapPhotoOf(state, Boolean(opts.dragging));
+        return inner.render({ ...state, stems: state.stems.map(s => withScreen(s, R)), ...(wrapPhoto ? { wrapPhoto } : {}) }, selected);
       },
       headBoxes: (stems, view) => { const R = radiusOf(stems.map(clean)); return inner.headBoxes(stems.map(s => withScreen(s, R)), view); },
       extents: stems => { const R = radiusOf(stems.map(clean)); return inner.extents(stems.map(s => withScreen(s, R))); },
@@ -240,4 +255,4 @@
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null
     : { DOME_TILT_MAX, domeHeadSize, domeRadius, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
-      physSolve, physNear, interleave, spiralRadii, createScene, shotPose });
+      physSolve, physNear, interleave, spiralRadii, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow });

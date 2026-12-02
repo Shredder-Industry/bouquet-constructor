@@ -110,7 +110,7 @@
   /* the frame follows the drawn bouquet; it stays put while a bud is dragged and catches up on release */
   /* what the eye sees as the bouquet: drawn shapes (wrap, stems, bow, gifts) plus each head at its real size.
      Not svg.getBBox(): the paper grain is an 800×900 clipped rect and the flower photos have wide transparent margins. */
-  const SHAPES = 'path, ellipse:not(.ground), polygon, circle:not([fill="transparent"]):not([stroke-dasharray])';
+  const SHAPES = 'path, ellipse:not(.ground), polygon, circle:not([fill="transparent"]):not([stroke-dasharray]), rect.wrap-box';   // wrap-box: a photo wrap's paper (js/scene.js)
   function sceneBox() {
     const toRoot = svg.getScreenCTM()?.inverse();
     // not laid out (hidden), or no flowers yet (the empty wrap is a placeholder): the base frame
@@ -156,9 +156,19 @@
   /* the first paint is still: under the splash every bud used to grow in and every stem draw itself (~290 animations),
      each frame repainting the whole stage behind the splash, which stuttered on it */
   let stageStill = true;
+  /* the chosen wrap's photos, every size and view (~0.3 MB), fetched once: a size change then swaps a picture already loaded */
+  const preloaded = new Set();
+  function preloadWrap(key) {
+    const views = ENGINE_3D && CATALOG.wraps[key] && CATALOG.wraps[key].views;
+    if (!views || preloaded.has(key)) return;
+    preloaded.add(key);
+    views.sizes.forEach(s => ['side', 'top'].forEach(v => { new Image().src = s[v].src; }));
+  }
   function renderStage(quiet) {
     const snap = quiet || stageStill ? null : window.stageMotion?.before(svg);
-    const {base, label, markup} = SCENE.render(state, selected), jump = framedView !== state.view;
+    // while a bud is dragged the 3D stage keeps the wrap photo's size, so the paper does not flicker (js/scene3d.js)
+    const {base, label, markup} = SCENE.render(state, selected, {dragging: Boolean(drag || nudgeHold)}), jump = framedView !== state.view;
+    preloadWrap(state.wrap);
     if (jump) {
       frameTarget = {x:0, y:0, ...base};
       setFrame(frameTarget);

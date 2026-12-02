@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Калибровка упаковок и бантов</title>
+<!-- Checks and corrects where each chosen wrap photo's opening and tie are, and each bow's knot (assets/{wraps,ribbons}/fal/calib.json,
+     first guesses by tools/wrap-calib-init.mjs). Served from the repo root: /tools/wrap-calibrate.html. Each card shows the photo with
+     its markers and a dense dome of roses sat in the opening, back paper behind and the front edge over it, as js/wrap3d.js will.
+     Click a card to correct it with the sliders; «Скопировать JSON» puts the whole file on the clipboard (and in window.CALIB). -->
+<style>
+  body{margin:0;background:#F3EEE8;font:13px/1.4 -apple-system,"Helvetica Neue",sans-serif;color:#3A3330;padding:14px 18px}
+  h1{font:italic 24px Georgia,serif;color:#9C4A5E;margin:0 0 8px}
+  .bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:10px;position:sticky;top:0;background:#F3EEE8;padding:6px 0;z-index:2}
+  button{border:1px solid #CDBFB3;background:#FBF8F4;border-radius:99px;padding:5px 13px;font:inherit;cursor:pointer}
+  .grid{display:flex;flex-wrap:wrap;gap:8px}
+  .card{background:radial-gradient(120% 90% at 50% 35%,#FBF8F4 0%,#EFE8E0 70%,#E6DDD3 100%);border-radius:12px;padding:4px;cursor:pointer;border:2px solid transparent}
+  .card.on{border-color:#9C4A5E}
+  .card svg{width:230px;height:230px;display:block}
+  .card div{text-align:center;font-size:11px;color:#6E645E}
+  #edit label{display:inline-flex;gap:6px;align-items:center;margin-right:10px}
+  #edit input{width:120px}
+</style>
+</head>
+<body>
+<h1>Калибровка упаковок и бантов</h1>
+<div class="bar"><span id="edit">Выберите карточку</span><label><input id="markers" type="checkbox" checked> метки</label><button id="copy">Скопировать JSON</button></div>
+<div class="grid" id="grid"></div>
+<script src="../js/library.js"></script>
+<script src="../js/dome.js"></script>
+<script>
+const K = LIBRARY.flowers, RAD = Math.PI / 180, GOLDEN = Math.PI * (3 - Math.sqrt(5)), ELEV = 40 * RAD;
+const DIRS = { wraps: '../assets/wraps/fal/', ribbons: '../assets/ribbons/fal/' };
+const CALIB = { wraps: {}, ribbons: {} };
+let items = [], selected = null;
+const f1 = v => v.toFixed(1);
+
+async function load(kind) {
+  const picks = (await (await fetch(DIRS[kind] + 'picks.txt')).text()).split(/\r?\n/).filter(Boolean).map(l => l.split('='));
+  CALIB[kind] = await (await fetch(DIRS[kind] + 'calib.json', { cache: 'no-store' })).json();
+  return picks.map(([name, file]) => ({ kind, name, src: DIRS[kind] + file.trim() }));
+}
+
+/* a dense dome of 21 roses, as in docs/mockups/wrap-photo.html: rim radius 1, heads in units of it */
+const DOME = (() => {
+  const n = 21, cap = 80 * RAD, size = 86, area = n * Math.PI * (size / 2) ** 2 * .78;
+  const R = Math.sqrt(area / (2 * Math.PI * (1 - Math.cos(cap)))), rim = R * Math.sin(cap) + size * .35;
+  return Array.from({ length: n }, (_, i) => {
+    const t = Math.acos(1 - (1 - Math.cos(cap)) * (i + .5) / n), a = i * GOLDEN + .4;
+    const d = { x: Math.sin(t) * Math.cos(a), y: Math.cos(t), z: Math.sin(t) * Math.sin(a) };
+    return { d, p: { x: d.x * R / rim, y: (d.y * R - R * Math.cos(cap)) / rim, z: d.z * R / rim }, size: size / rim, roll: i * 47 };
+  });
+})();
+const proj = (p, view) => view === 'top' ? { x: p.x, y: p.z, z: p.y }
+  : { x: p.x, y: -(p.y * Math.cos(ELEV) - p.z * Math.sin(ELEV)), z: p.z * Math.cos(ELEV) + p.y * Math.sin(ELEV) };
+function roses(view, cx, cy, scale) {
+  const toward = view === 'top' ? { x: 0, y: 1, z: 0 } : { x: 0, y: Math.sin(ELEV), z: Math.cos(ELEV) };
+  return [...DOME].sort((a, b) => proj(a.p, view).z - proj(b.p, view).z).map(h => {
+    const ang = Math.acos(h.d.x * toward.x + h.d.y * toward.y + h.d.z * toward.z) / RAD;
+    const shot = ang < 30 ? 'top' : ang < 60 ? 'q34' : 'side', v = K.rose_powder.views[shot];
+    const p = proj(h.p, view), x = cx + p.x * scale, y = cy + p.y * scale, s = h.size * scale / v.w;
+    const rot = shot === 'top' ? h.roll : Math.atan2(p.x, -p.y) / RAD * .8;
+    return `<g transform="translate(${f1(x)} ${f1(y)}) rotate(${f1(rot)})"><image href="../${v.src}" x="${f1(-v.cx * s)}" y="${f1(-v.cy * s)}" width="${f1(s)}" height="${f1(s)}"/></g>`;
+  }).join('');
+}
+
+/* a card's picture: 1000 × 1000 units = the whole photo */
+function cardSvg(it) {
+  const c = CALIB[it.kind][it.name], U = 1000, show = markers.checked;
+  if (it.kind === 'ribbons') return `<image href="${it.src}" width="${U}" height="${U}"/>`
+    + (show ? `<circle cx="${c.knot.x * U}" cy="${c.knot.y * U}" r="14" fill="#e00"/>` : '');
+  if (it.name.endsWith('_top')) {
+    const o = c.open;
+    return `<image href="${it.src}" width="${U}" height="${U}"/>` + roses('top', o.cx * U, o.cy * U, o.r * U / 1.08)
+      + (show ? `<circle cx="${o.cx * U}" cy="${o.cy * U}" r="${o.r * U}" fill="none" stroke="#e00" stroke-width="5"/>` : '');
+  }
+  const o = c.open, cx = o.cx * U, cy = o.cy * U, rx = o.rx * U, ry = o.ry * U;
+  const lip = `M0 ${cy}L${cx - rx} ${cy}A${rx} ${ry} 0 0 0 ${cx + rx} ${cy}L${U} ${cy}L${U} ${U}L0 ${U}Z`, id = `lip-${it.name}`;
+  return `<defs><clipPath id="${id}"><path d="${lip}"/></clipPath></defs><image href="${it.src}" width="${U}" height="${U}"/>`
+    + roses('side', cx, cy, rx / 1.08) + `<image href="${it.src}" width="${U}" height="${U}" clip-path="url(#${id})"/>`
+    + (show ? `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="none" stroke="#e00" stroke-width="5"/>`
+      + `<circle cx="${c.tie.x * U}" cy="${c.tie.y * U}" r="14" fill="#00f"/>` : '');
+}
+
+function draw() {
+  grid.innerHTML = items.map((it, i) => `<div class="card${selected === i ? ' on' : ''}" data-i="${i}"><svg viewBox="0 0 1000 1000">${cardSvg(it)}</svg><div>${it.name}</div></div>`).join('');
+}
+
+function editor(i) {
+  selected = i;
+  const it = items[i], c = CALIB[it.kind][it.name];
+  const fields = it.kind === 'ribbons' ? [['knot', 'x'], ['knot', 'y']]
+    : it.name.endsWith('_top') ? [['open', 'cx'], ['open', 'cy'], ['open', 'r']]
+    : [['open', 'cx'], ['open', 'cy'], ['open', 'rx'], ['open', 'ry'], ['tie', 'x'], ['tie', 'y']];
+  edit.innerHTML = `<b>${it.name}</b> ` + fields.map(([g, k]) =>
+    `<label>${g}.${k} <input type="range" min="0" max="1" step="0.002" value="${c[g][k]}" data-g="${g}" data-k="${k}"><span>${c[g][k]}</span></label>`).join('');
+  edit.querySelectorAll('input').forEach(inp => inp.oninput = () => {
+    c[inp.dataset.g][inp.dataset.k] = +inp.value; inp.nextElementSibling.textContent = inp.value; draw();
+  });
+  draw();
+}
+
+grid.onclick = e => { const card = e.target.closest('.card'); if (card) editor(+card.dataset.i); };
+markers.onchange = draw;
+copy.onclick = async () => { window.CALIB_JSON = JSON.stringify(CALIB, null, 2); await navigator.clipboard?.writeText(window.CALIB_JSON).catch(() => {}); copy.textContent = 'Скопировано'; };
+window.CALIB = CALIB;
+(async () => { items = [...await load('wraps'), ...await load('ribbons')]; draw(); })();
+</script>
+</body>
+</html>

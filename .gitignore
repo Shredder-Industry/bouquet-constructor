@@ -15,3 +15,7 @@ assets/flowers/fal/
 
 # tools only (sharp for tools/prep-flowers.mjs)
 node_modules/
+
+# raw fal wrap and ribbon photos (tools/gen-wraps-fal.mjs); the site uses assets/wraps/v2/, assets/ribbons/v2/
+assets/wraps/fal/
+assets/ribbons/fal/
