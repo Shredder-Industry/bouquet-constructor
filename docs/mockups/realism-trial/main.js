@@ -44,9 +44,13 @@ const paperTex = paperGrain();
 
 function makeWorld(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  /* light enough for a phone: 1.5× pixels (2× on a 3× iPhone screen cost frames, not visible sharpness), and shadows
+     drawn once — the bouquet stands still, only the camera moves (renderShadows after the heads load) */
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.setClearColor('#f3eee9');
   const scene = new THREE.Scene();
@@ -57,10 +61,9 @@ function makeWorld(canvas) {
   const sun = new THREE.DirectionalLight('#fff4e6', 2.2);
   sun.position.set(-R * 1.6, R * 3, R * 2.2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -R * 1.8, right: R * 1.8, top: R * 1.8, bottom: -R * 1.8, near: R * .5, far: R * 8 });
   sun.shadow.bias = -.0004;
-  sun.shadow.radius = 4;
   scene.add(sun);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(R * 8, R * 8), new THREE.ShadowMaterial({ opacity: .16 }));
   floor.rotation.x = -Math.PI / 2;
@@ -93,6 +96,7 @@ if (show !== 'a') {
   panes.b.querySelector('h2 small').textContent = meshModel;
   makeMeshHeads(stems, BASE, meshModel).then(m => {
     w.scene.add(m.group);
+    w.renderer.shadowMap.needsUpdate = true;
     w.urls = m.urls;
     w.triangles = m.triangles;
   }).catch(err => { w.label.textContent = `ошибка: ${err.message}`; });
