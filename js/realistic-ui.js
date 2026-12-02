@@ -30,10 +30,11 @@ async function pollRealisticJob(job, isCancelled) {
 
 /**
  * @param {{dialog: HTMLDialogElement, triggers: HTMLButtonElement[], stage: SVGSVGElement,
- *          getComposition: () => object, onOrder: () => void}} opts
+ *          getComposition: () => object, onOrder: () => void, capture?: () => Promise<string>}} opts
+ *   capture: the picture sent to the AI as PNG base64 (default: the SVG stage; the WebGL stage passes its canvas)
  * @returns {{setEnabled: (enabled: boolean) => void}}
  */
-function initRealisticPhoto({ dialog, triggers, stage, getComposition, onOrder }) {
+function initRealisticPhoto({ dialog, triggers, stage, getComposition, onOrder, capture = () => svgToPngBase64(stage) }) {
   const q = sel => dialog.querySelector(sel);
   const body = q('.real-body');
   const actions = q('.real-actions');
@@ -70,7 +71,7 @@ function initRealisticPhoto({ dialog, triggers, stage, getComposition, onOrder }
     setActions({ canRetry: false, done: false });
     body.innerHTML = `<div class="real-grid">${waitingCard('')}</div>`;
     try {
-      if (!snapshot) { snapshot = await svgToPngBase64(stage); snapshotComp = getComposition(); }
+      if (!snapshot) { snapshot = await capture(); snapshotComp = getComposition(); }
       const { jobs } = await realisticJson(await fetch(REALISTIC_ENDPOINT, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
