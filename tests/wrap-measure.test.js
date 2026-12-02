@@ -49,3 +49,39 @@ test('alphaOutline: an empty picture is an error', () => {
 test('toShares: pixels to shares of the picture', () => {
   assert.deepEqual(toShares({ x: 50, y: 20, w: 100, h: 40 }, 200, 80), { x: .25, y: .25, w: .5, h: .5 });
 });
+
+const { guessSide, guessTop, guessKnot } = require('../tools/wrap-measure.js');
+
+/* a wrap seen from the side, drawn as a funnel: a wide top band, narrowing to a neck, a short stub below */
+function funnel(w, h) {
+  const a = blank(w, h);
+  for (let y = 10; y < 90; y++) {
+    const half = y < 50 ? 40 : 40 - (y - 50) * .85;   // wide down to y 50, then narrowing to the neck at y ≈ 86
+    rect(a, w, Math.round(50 - half), y, Math.round(50 + half), y);
+  }
+  return a;
+}
+
+test('guessSide: the tie is at the neck, the opening an oval across the top, as shares of the picture', () => {
+  const g = guessSide(funnel(100, 100), 100, 100);
+  assert.ok(Math.abs(g.tie.x - .5) < .02 && g.tie.y > .8 && g.tie.y < .9, `tie ${JSON.stringify(g.tie)}`);
+  assert.ok(Math.abs(g.open.cx - .5) < .02, `cx ${g.open.cx}`);
+  assert.ok(g.open.cy > .1 && g.open.cy < .5, `cy ${g.open.cy}`);
+  assert.ok(g.open.rx > .25 && g.open.rx < .41, `rx ${g.open.rx}`);
+  assert.ok(g.open.ry > 0 && g.open.ry < g.open.rx, `ry ${g.open.ry}`);
+});
+
+test('guessTop: the opening is a circle round the middle of the paper', () => {
+  const w = 120, h = 100, a = blank(w, h);
+  disc(a, w, h, 60, 50, 40);
+  const g = guessTop(a, w, h);
+  assert.ok(Math.abs(g.open.cx - .5) < .02 && Math.abs(g.open.cy - .5) < .02);
+  assert.ok(g.open.r > 0 && g.open.r < .4 * 80 / 120 + .01, `r ${g.open.r}`);
+});
+
+test('guessKnot: the knot of a bow sits on its middle, in its upper part', () => {
+  const a = blank(100, 100);
+  rect(a, 100, 20, 20, 79, 79);
+  const g = guessKnot(a, 100, 100);
+  assert.ok(Math.abs(g.knot.x - .5) < .02 && g.knot.y > .2 && g.knot.y < .5, JSON.stringify(g));
+});

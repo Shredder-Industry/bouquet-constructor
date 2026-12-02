@@ -68,4 +68,40 @@ function toShares(px, w, h) {
   return { x: px.x / w, y: px.y / h, w: px.w / w, h: px.h / h };
 }
 
-module.exports = { alphaBox, alphaOutline, toShares, WRAP_MEASURE_CUT };
+/* First guesses for tools/wrap-calibrate.html, where they are checked by eye and corrected (the spec asks for the opening
+   to be marked by hand; these only save placing 36 markers from nothing). Shares of the picture: x and widths of its width,
+   y and heights of its height; a top-view radius of its width. */
+const GUESS_NECK_BAND = [.55, .92];  // the neck (tie) is the narrowest row in this band of the paper's height; stems poke out below
+const GUESS_MOUTH_ROW = .32;         // the mouth's centre this far down the paper
+const GUESS_MOUTH_RX = .8;           // the mouth's half-width: this share of the widest upper row (sheet corners stick out past it)
+const GUESS_MOUTH_SQUASH = .5;       // the mouth seen from 40° above: its height for its width
+const GUESS_TOP_R = .66;             // from above, the opening's radius: this share of the paper's half-size
+const GUESS_KNOT_ROW = .3;           // a bow's knot this far down its picture
+
+/** side view @returns {{open: {cx, cy, rx, ry}, tie: {x, y}}} */
+function guessSide(alpha, w, h, cut = WRAP_MEASURE_CUT) {
+  const b = alphaBox(alpha, w, h, cut), rows = rowEnds(alpha, w, h, cut);
+  const band = rows.map((r, y) => ({ r, y })).filter(({ r, y }) => r && y >= b.y + GUESS_NECK_BAND[0] * b.h && y <= b.y + GUESS_NECK_BAND[1] * b.h);
+  const neck = band.reduce((m, q) => (q.r[1] - q.r[0] < m.r[1] - m.r[0] ? q : m), band[0]);
+  const upper = rows.slice(b.y, Math.round(b.y + b.h / 2)).filter(Boolean);
+  const widest = upper.reduce((m, r) => (r[1] - r[0] > m[1] - m[0] ? r : m), upper[0]);
+  const rx = (widest[1] - widest[0] + 1) / 2 * GUESS_MOUTH_RX;
+  return {
+    open: { cx: r3((b.x + b.w / 2) / w), cy: r3((b.y + GUESS_MOUTH_ROW * b.h) / h), rx: r3(rx / w), ry: r3(rx * GUESS_MOUTH_SQUASH / h) },
+    tie: { x: r3((neck.r[0] + neck.r[1] + 1) / 2 / w), y: r3(neck.y / h) },
+  };
+}
+
+/** top view @returns {{open: {cx, cy, r}}} */
+function guessTop(alpha, w, h, cut = WRAP_MEASURE_CUT) {
+  const b = alphaBox(alpha, w, h, cut);
+  return { open: { cx: r3((b.x + b.w / 2) / w), cy: r3((b.y + b.h / 2) / h), r: r3(Math.min(b.w, b.h) / 2 * GUESS_TOP_R / w) } };
+}
+
+/** a ribbon bow @returns {{knot: {x, y}}} */
+function guessKnot(alpha, w, h, cut = WRAP_MEASURE_CUT) {
+  const b = alphaBox(alpha, w, h, cut);
+  return { knot: { x: r3((b.x + b.w / 2) / w), y: r3((b.y + GUESS_KNOT_ROW * b.h) / h) } };
+}
+
+module.exports = { alphaBox, alphaOutline, toShares, guessSide, guessTop, guessKnot, WRAP_MEASURE_CUT };
