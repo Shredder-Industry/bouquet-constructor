@@ -58,3 +58,15 @@ test('a non-finite reading is ignored; the input is never mutated', () => {
   assert.notEqual(next, st);
   assert.equal(JSON.stringify(st), snap);
 });
+
+test('a slow window at low still bars climbing back', () => {
+  const low = feed(qualityState('low', 0), [40]);
+  assert.equal(low.downgraded, true);
+  assert.equal(feed(low, Array(10).fill(60), low.since + 6000).level, 'low');
+});
+
+test('a smooth window inside the hold does not count towards the streak', () => {
+  const st = qualityState('mid', 0);
+  const held = qualityStep(st, 60, 3000);
+  assert.equal(qualityStep(held, 60, 6000).level, 'mid');
+});

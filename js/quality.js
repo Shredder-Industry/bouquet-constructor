@@ -26,7 +26,8 @@ function qualityState(level, now) {
 
 function qualityShift(st, delta, now) {
   const level = QUALITY_LEVELS[QUALITY_LEVELS.indexOf(st.level) + delta];
-  return level ? { ...st, level, since: now, upWindows: 0, downgraded: st.downgraded || delta < 0 } : { ...st, upWindows: 0 };
+  const downgraded = st.downgraded || delta < 0;   // a slow window at the bottom still counts: no climbing back and oscillating
+  return level ? { ...st, level, since: now, upWindows: 0, downgraded } : { ...st, upWindows: 0, downgraded };
 }
 
 /** @param {{level: string, since: number, upWindows: number, downgraded: boolean}} st
