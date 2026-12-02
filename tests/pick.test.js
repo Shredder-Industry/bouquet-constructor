@@ -54,7 +54,7 @@ test('from inside the sphere the crossing ahead is taken, not the one behind the
   near(pickDomeAngles(o, d, R, true, TILT_MAX).az, 270);
 });
 
-test('a sphere wholly behind the camera is a miss with finite angles', () => {
+test('a sphere wholly behind the camera gives null: the drag keeps the bud where it was', () => {
   const a = pickDomeAngles({ x: 0, y: 0, z: ORIGIN_FAR }, { x: 0, y: 0, z: 1 }, R, false, TILT_MAX);
-  assert.ok(a === null || (Number.isFinite(a.az) && Number.isFinite(a.tilt)));
+  assert.strictEqual(a, null);
 });

@@ -31,7 +31,8 @@ function pickRim(o, d) {
 /** @param {{x,y,z}} origin ray start (the binding is 0,0,0) @param {{x,y,z}} dir ray direction, any length
  * @param {number} radius the dragged stem's length @param {boolean} far take the far crossing (a bud on the back side)
  * @param {number} tiltMax degrees the stem may lean at most
- * @returns {{az: number, tilt: number}|null} null for a ray with no direction or a non-finite input */
+ * @returns {{az: number, tilt: number}|null} null for a ray with no direction, a non-finite input, or a sphere wholly
+ * behind the ray (the drag caller keeps the bud where it was) */
 function pickDomeAngles(origin, dir, radius, far, tiltMax) {
   if (!origin || !dir || !pickFinite(origin) || !pickFinite(dir) || !(radius > 0)) return null;
   const len = Math.hypot(dir.x, dir.y, dir.z);
