@@ -233,15 +233,5 @@ export function createHeads({ base, kinds, onChange }) {
     return id == null ? null : { id, point: hit.point };
   }
 
-  /** the triangles drawn now: per instanced part, its triangles × its instance count (for the ?fps=1 readout) */
-  function triangles() {
-    let sum = 0;
-    meshes.forEach(m => m.list.forEach(inst => {
-      const g = inst.geometry;
-      sum += (g.index ? g.index.count : g.attributes.position.count) / 3 * inst.count;
-    }));
-    return sum;
-  }
-
-  return { group, set, select, setLevel, pick, triangles, level: () => active };
+  return { group, set, select, setLevel, pick, level: () => active };
 }

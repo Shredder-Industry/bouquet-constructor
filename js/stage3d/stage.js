@@ -235,8 +235,9 @@ export function createStage3d(opts) {
 
   /* ---------- drawing ---------- */
   let pending = null, shown = null;   // {stems, selectedId}
+  let lastTriangles = 0;              // the renderer's own count for the last drawn frame (the ?fps=1 readout)
   const overlay = fpsOverlayWanted()
-    ? createFpsOverlay({ canvas, read: () => ({ level: heads.level(), stems: shown ? shown.stems.length : 0, triangles: heads.triangles() }) })
+    ? createFpsOverlay({ canvas, read: () => ({ level: heads.level(), stems: shown ? shown.stems.length : 0, triangles: lastTriangles }) })
     : null;
   let raf = 0;
   function tick(now) {
@@ -244,7 +245,7 @@ export function createStage3d(opts) {
     applyPending();
     if (fly) stepFly(now); else controls.update();
     const drew = dirty;
-    if (dirty) { renderer.render(scene, camera); dirty = false; overlay?.frame(now); }
+    if (dirty) { renderer.render(scene, camera); dirty = false; lastTriangles = renderer.info.render.triangles; overlay?.frame(now); }
     measure(now, drew);
   }
 
