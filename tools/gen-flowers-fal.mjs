@@ -10,10 +10,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
+import { falRun, falAll } from './fal-queue.mjs';
 
-const QUEUE = 'https://queue.fal.run/';
-const MEDIA_HOST = /^https:\/\/([a-z0-9-]+\.)*fal\.media\//;
-const POLL_MS = 3000, MAX_WAIT_MS = 240_000;
 const SIZE = { width: 1024, height: 1024 };
 
 /* text-to-image model: 5.5 returns a transparent background natively (the trial also tried 5.0 Pro: white background only) */
@@ -65,51 +63,10 @@ const anglePrompt = (view, sprig) => `The same ${sprig ? 'sprig' : 'single flowe
   + `petal count and petal shape. Show it ${(sprig ? SPRIG_VIEWS : VIEWS)[view]}. Same scale, ${FRAME}, ${LIGHT}, ${BG(true)}`;
 
 const key = process.env.FAL_KEY;
-
-/* GETs (status, result, download) are retried on network errors; a submit is not, a retry could pay twice */
-const RETRIES = 3, CONCURRENCY = 4;
-async function retry(fn) {
-  for (let i = 1; ; i++) {
-    try { return await fn(); } catch (err) {
-      if (i >= RETRIES || !/fetch failed/.test(err.message)) throw err;
-      await new Promise(r => setTimeout(r, POLL_MS * i));
-    }
-  }
-}
-
-async function fal(url, init = {}) {
-  if (!init.method) return retry(() => falOnce(url, init));
-  return falOnce(url, init);
-}
-
-async function falOnce(url, init) {
-  const resp = await fetch(url, { ...init, headers: { authorization: `Key ${key}`, 'content-type': 'application/json', ...(init.headers || {}) } });
-  const body = await resp.json().catch(() => null);
-  if (!resp.ok) throw new Error(`fal ${resp.status}: ${JSON.stringify(body).slice(0, 300)}`);
-  return body;
-}
-
-/** submit one queue job, wait for it, download every image @returns {Promise<Buffer[]>} */
-async function run(model, input, label) {
-  const sub = await fal(`${QUEUE}${model}`, { method: 'POST', body: JSON.stringify(input) });
-  const start = Date.now();
-  for (;;) {
-    if (Date.now() - start > MAX_WAIT_MS) throw new Error(`${label}: timed out`);
-    await new Promise(r => setTimeout(r, POLL_MS));
-    const { status } = await fal(sub.status_url);
-    if (status === 'COMPLETED') break;
-    if (status !== 'IN_QUEUE' && status !== 'IN_PROGRESS') throw new Error(`${label}: status ${status}`);
-  }
-  const result = await fal(sub.response_url);
-  const urls = (result.images || []).map(i => i.url).filter(u => MEDIA_HOST.test(u));
-  if (!urls.length) throw new Error(`${label}: no image in ${JSON.stringify(result).slice(0, 200)}`);
-  return Promise.all(urls.map(u => retry(async () => Buffer.from(await (await fetch(u)).arrayBuffer()))));
-}
-
 async function side(outDir, keys) {
   const jobs = keys.flatMap(k => Object.entries(SIDE_MODELS).map(([m, cfg]) => async () => {
     const t = cfg.transparent;
-    const imgs = await run(cfg.id, { prompt: sidePrompt(FLOWERS[k], t), image_size: SIZE, num_images: cfg.n, output_format: 'png',
+    const imgs = await falRun(key, cfg.id, { prompt: sidePrompt(FLOWERS[k], t), image_size: SIZE, num_images: cfg.n, output_format: 'png',
       ...(t ? { background: 'transparent' } : {}) }, `${k}/${m}`);
     await Promise.all(imgs.map((b, i) => writeFile(join(outDir, `${k}_${m}_${i + 1}.png`), b)));
     console.log('done', k, m, imgs.length);
@@ -125,7 +82,7 @@ async function angles(outDir, pairs, variants = 1) {
     const [k, file] = p.split('=');
     return Object.keys(VIEWS).filter(view => !existsSync(join(outDir, `${k}_${view}.png`))).map(view => async () => {
       const ref = `data:image/png;base64,${(await readFile(file)).toString('base64')}`;
-      const imgs = await run(EDIT_MODEL, { prompt: anglePrompt(view, Boolean(FLOWERS[k] && FLOWERS[k].sprig)), image_urls: [ref], image_size: SIZE,
+      const imgs = await falRun(key, EDIT_MODEL, { prompt: anglePrompt(view, Boolean(FLOWERS[k] && FLOWERS[k].sprig)), image_urls: [ref], image_size: SIZE,
         num_images: variants, output_format: 'png', background: 'transparent' }, `${k}/${view}`);
       const name = i => (variants > 1 ? `${k}_${view}_v${i + 1}.png` : `${k}_${view}.png`);
       await Promise.all(imgs.map((img, i) => writeFile(join(outDir, name(i)), img)));
@@ -145,11 +102,7 @@ async function main() {
   if (unknown.length) throw new Error(`unknown flowers: ${unknown.join(', ')}`);
   await mkdir(outDir, { recursive: true });
   const jobs = mode === 'side' ? await side(outDir, args) : await angles(outDir, args, variants);
-  /* a few at a time: 32 parallel uploads of 2 MB reference images dropped connections */
-  const results = [];
-  for (let i = 0; i < jobs.length; i += CONCURRENCY) results.push(...await Promise.allSettled(jobs.slice(i, i + CONCURRENCY).map(j => j())));
-  results.filter(r => r.status === 'rejected').forEach(r => console.error('FAILED', r.reason.message));
-  if (results.some(r => r.status === 'rejected')) process.exitCode = 1;
+  if (!await falAll(jobs)) process.exitCode = 1;
 }
 
 main().catch(err => { console.error(err.message); process.exitCode = 1; });
