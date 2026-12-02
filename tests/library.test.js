@@ -50,3 +50,8 @@ test('the v2 sprites stay within the 6 MB budget', () => {
 test('the flat stage keeps its photos', () => {
   assert.equal(LIBRARY.flowers.rose_red.photo.src, 'assets/flowers/rose_red.png');
 });
+
+test('every v2 shot knows how much of its head box the petals cover', () => {
+  for (const [k, f] of Object.entries(LIBRARY.flowers)) for (const shot of ['side', 'q34', 'top'])
+    assert.ok(inUnit(f.views[shot].fill), `${k}.${shot}.fill`);
+});

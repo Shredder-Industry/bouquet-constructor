@@ -22,7 +22,7 @@ function assertVisibility(list, { top, side }) {
   for (const view of ['top', 'side']) {
     const flowers = list.filter(s => !isFiller(s));
     // measured in the shape drawn: from the side an open rose or peony is a flat ellipse, a tulip a tall cup (scene3d.drawnAspect: the shot picked, js/shot.js)
-    const heads = flowers.map(s => ({ ...scene3d.toView(s, view), r: scene3d.headSize(s.kind) / 2,
+    const heads = flowers.map(s => ({ ...scene3d.toView(s, view, list), r: scene3d.headSize(s.kind) / 2,
       aspect: scene3d.drawnAspect(s, view) }));
     const shares = camVisibleShares(heads);
     flowers.forEach((s, i) => {
@@ -66,7 +66,7 @@ test('arranging 51 stems takes under 100 ms', () => {
 });
 
 test('one drag step with 25 stems settles in under 4 ms', () => {
-  const s = scene3d.arrange(stems(25), 2), p = scene3d.toView(s[0], 'side');
+  const s = scene3d.arrange(stems(25), 2), p = scene3d.toView(s[0], 'side', s);
   scene3d.drag(s, s[0].id, p.x + 4, p.y, 'side');   // warm up
   const t = process.hrtime.bigint();
   scene3d.drag(s, s[0].id, p.x + 8, p.y, 'side');
@@ -74,16 +74,16 @@ test('one drag step with 25 stems settles in under 4 ms', () => {
 });
 
 test('drag marks the stem manual and moves it under the finger', () => {
-  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top');
+  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top', s);
   const out = scene3d.drag(s, s[0].id, p.x + 20, p.y, 'top'), moved = out.find(x => x.id === s[0].id);
   assert.equal(moved.manual, true);
-  assert.ok(Math.abs(scene3d.toView(moved, 'top').x - (p.x + 20)) < 1.5);
+  assert.ok(Math.abs(scene3d.toView(moved, 'top', out).x - (p.x + 20)) < 1.5);
 });
 
 test('nudge moves the stem a step on screen without settling the others', () => {
-  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top');
+  const s = scene3d.arrange(stems(7), 1), p = scene3d.toView(s[0], 'top', s);
   const out = scene3d.nudge(s, s[0].id, 6, 0, 'top');
-  assert.ok(Math.abs(scene3d.toView(out[0], 'top').x - (p.x + 6)) < 1.5);
+  assert.ok(Math.abs(scene3d.toView(out[0], 'top', out).x - (p.x + 6)) < 1.5);
   assert.equal(out[0].manual, true);
   assert.deepEqual(out.slice(1), s.slice(1));
 });
@@ -97,13 +97,20 @@ test('a bud on the far side of the dome stays there when nudged or dragged in th
     assert.ok(gap(still, t) < 1, `${t.kind} #${t.id} moved by a zero nudge: ${t.az},${t.tilt} → ${still.az},${still.tilt}`);
     const step = scene3d.nudge(s, t.id, 1, 0, 'side').find(x => x.id === t.id);
     assert.ok(camFacing(step, 'side') < 0, `${t.kind} #${t.id} jumped to the front`);
-    const p = scene3d.toView(t, 'side'), dragged = scene3d.drag(s, t.id, p.x + 1, p.y, 'side').find(x => x.id === t.id);
+    const p = scene3d.toView(t, 'side', s), dragged = scene3d.drag(s, t.id, p.x + 1, p.y, 'side').find(x => x.id === t.id);
     assert.ok(camFacing(dragged, 'side') < 0, `${t.kind} #${t.id} dragged through to the front`);
   }
 });
 
 /* one flower in or out changes the bouquet as it stands (app.js uses insert/remove for the + and − buttons) */
-const moved = (before, after) => before.filter(b => { const a = after.find(x => x.id === b.id); return a && (a.az !== b.az || a.tilt !== b.tilt); });
+/* buds the customer sees move: further than a quarter of their head from above. Angles are no measure since a flower in
+   or out changes the dome's radius and every stem leans a little to keep its head in place (scene3d keptInPlan) */
+const moved = (before, after) => before.filter(b => {
+  const a = after.find(x => x.id === b.id);
+  if (!a) return false;
+  const p = scene3d.toView(b, 'top', before), q = scene3d.toView(a, 'top', after);
+  return Math.hypot(p.x - q.x, p.y - q.y) > scene3d.headSize(b.kind) / 4;
+});
 
 test('insert puts a new flower (as app.js makes it, flat x/y) at the rim and leaves most of the dome as it was', () => {
   const s = scene3d.arrange(stems(15), 2), fresh = { id: 99, kind: 'rose_red', x: 200, y: 200, rot: 3, manual: false };
@@ -129,7 +136,7 @@ test('stems without az/tilt (old saves, v1 links) are converted, not drawn at th
     ...stems(4).map(s => ({ ...s, id: s.id + 1, x: 200, y: 200 }))]);
   assert.ok(out.every(s => Number.isFinite(s.az) && Number.isFinite(s.tilt)));
   assert.equal(out[0].manual, true);
-  assert.ok(scene3d.toView(out[0], 'side').x > 200, 'a bud right of centre stays on the right');
+  assert.ok(scene3d.toView(out[0], 'side', out).x > 200, 'a bud right of centre stays on the right');
 });
 
 test('a bouquet already in 3D passes fromLegacy unchanged (the florist sees the customer layout, not a re-settled one)', () => {
@@ -159,11 +166,11 @@ test('3D heads are v2 sprites: side view mixes shots by angle, top view shows to
   assert.ok(flowerSrcs.length && flowerSrcs.every(m => m[2] === 'top'));
 });
 
-test('from above a 3D head is drawn exactly at its model size', () => {
+test('from above a 3D head covers exactly its model disc: its petals, not its box, are the model size', () => {
   const s = scene3d.arrange([{ id: 1, kind: 'rose_red', rot: 0 }], 1);
   const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/_top\.webp"[^>]*width="([\d.]+)"/);
   const v = catalog.kinds.rose_red.views.top;
-  assert.ok(m && Math.abs(Number(m[1]) * v.w - scene3d.headSize('rose_red')) < .2, m && m[1]);
+  assert.ok(m && Math.abs(Number(m[1]) * v.w * Math.sqrt(v.fill) - scene3d.headSize('rose_red')) < .2, m && m[1]);
   const box = scene3d.headBoxes(s, 'top')[0];
   assert.ok(Math.abs(box.width - scene3d.headSize('rose_red')) < 1e-9);
 });
@@ -187,4 +194,109 @@ test('a sprig of greenery is sized by its length, not by its narrow width', () =
   const v = catalog.kinds.eucalyptus.views.side;
   const m = scene3d.render({ ...baseState, view: 'top', stems: s }, null).markup.match(/eucalyptus_side\.webp"[^>]*width="([\d.]+)"/);
   assert.ok(m && Number(m[1]) * Math.max(v.w, v.h) <= scene3d.headSize('eucalyptus') * 1.6 + .2, m && m[1]);
+});
+
+test('3D heads take their size from centimetres, a shop override included; the flat stage keeps its old sizes', () => {
+  const { domeHeadSize } = require('../js/dome.js');
+  for (const k of kinds) assert.equal(scene3d.headSize(k), domeHeadSize(catalog.kinds[k]), k);
+  const shop = applyShop(LIBRARY, { ...SHOP, sizes: { sunflower: { head: 20 } } });
+  assert.ok(createScene3d({ ...shop, library: LIBRARY }).headSize('sunflower') > scene3d.headSize('sunflower'));
+  const { createScene } = require('../js/scene.js');
+  assert.ok(Math.abs(createScene({ ...catalog, library: LIBRARY }).headSize('sunflower') - 37.4) < .01);
+});
+
+const { domeHead: headAt, domeRadius: radiusFor } = require('../js/dome.js');
+const radiusOf = list => radiusFor(list.filter(s => !isFiller(s)).map(s => scene3d.headSize(s.kind)));
+for (const p of catalog.presets) test(`preset "${p.name}": the dome is round, not a flat cap`, () => {
+  const s = scene3d.arrange(stemsOf(p), 1), flowers = s.filter(x => !isFiller(x)), R = radiusOf(s);
+  const H = flowers.map(x => headAt(x, catalog.kinds[x.kind], R));
+  const height = Math.max(...H.map(h => h.y)) - Math.min(...H.map(h => h.y));
+  const width = 2 * Math.max(...H.map(h => Math.hypot(h.x, h.z)));
+  assert.ok(height / width >= .15, `height/width ${(height / width).toFixed(2)}`);
+  assert.ok(Math.max(...flowers.map(x => x.tilt)) >= 40, `max tilt ${Math.max(...flowers.map(x => x.tilt))}`);
+});
+
+test('toView and lean take the bouquet to know its dome; alone a stem still gets a finite place', () => {
+  const s = scene3d.arrange(stems(9), 2);
+  const p = scene3d.toView(s[0], 'side', s), q = scene3d.toView(s[0], 'side');
+  assert.ok([p.x, p.y, q.x, q.y].every(Number.isFinite));
+  assert.ok(Math.abs(scene3d.lean(s[0], s) - (p.x - 200)) < 1e-9);
+});
+
+test('a bouquet of one flower or of greenery only gets a dome, never NaN', () => {
+  for (const list of [[{ id: 1, kind: 'rose_red', rot: 0 }], [{ id: 1, kind: 'eucalyptus', rot: 0 }, { id: 2, kind: 'lavender', rot: 0 }]]) {
+    const s = scene3d.arrange(list, 1);
+    assert.ok(s.every(x => Number.isFinite(x.az) && Number.isFinite(x.tilt)));
+    assert.doesNotMatch(scene3d.render({ ...baseState, view: 'side', stems: s }, null).markup, /NaN/);
+  }
+});
+
+/* from above, in plan: heads are columns (js/physics.js), so plan distances are what the customer sees as gaps */
+function planHeads(list) {
+  const R = radiusOf(list);
+  return list.filter(s => !isFiller(s)).map(s => ({ ...headAt(s, catalog.kinds[s.kind], R), r: scene3d.headSize(s.kind) / 2, s }));
+}
+for (const p of catalog.presets) test(`preset "${p.name}": from above no flower stands apart, the centre is not empty`, () => {
+  const H = planHeads(scene3d.arrange(stemsOf(p), 1));
+  if (H.length < 2) return;
+  for (const a of H) {
+    const gap = Math.min(...H.filter(b => b !== a).map(b => Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r));
+    assert.ok(gap <= .15 * a.r, `${a.s.kind} #${a.s.id}: ${gap.toFixed(1)} apart`);
+  }
+  const rMin = Math.min(...H.map(h => h.r));
+  assert.ok(H.some(h => Math.hypot(h.x, h.z) < h.r + .5 * rMin), 'something covers the middle');
+});
+
+/* share of the bouquet's inner plan (80% of its reach) not covered by any flower's disc: paper showing between heads */
+function openShare(list) {
+  const H = planHeads(list), reach = Math.max(...H.map(h => Math.hypot(h.x, h.z))) * .8;
+  let all = 0, open = 0;
+  for (let x = -reach; x <= reach; x += 2) for (let z = -reach; z <= reach; z += 2) {
+    if (Math.hypot(x, z) > reach) continue;
+    all++;
+    if (!H.some(h => Math.hypot(x - h.x, z - h.z) < h.r)) open++;
+  }
+  return open / all;
+}
+for (const p of catalog.presets) test(`preset "${p.name}": from above the heads close up, at most 2% of paper shows inside`, () => {
+  const share = openShare(scene3d.arrange(stemsOf(p), 1));
+  assert.ok(share <= .02, `${(share * 100).toFixed(1)}% open`);
+});
+
+/* the top edge on screen of each drawn sprite (the head's translate, its sprite's rotate and image box), by kind */
+function spriteTops(markup) {
+  const heads = [...markup.matchAll(/<g class="head" data-id="(\d+)" transform="translate\(([-\d.]+) ([-\d.]+)\)">[\s\S]*?rotate\(([-\d.]+)\)"><image href="[^"]*\/(\w+?)_(?:side|q34|top)\.webp" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)];
+  return heads.map(m => {
+    const [tx, ty, rot, , x, y, w, h] = [m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9]].map(Number), a = rot * Math.PI / 180;
+    const ys = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => ty + px * Math.sin(a) + py * Math.cos(a));
+    return { kind: m[5], top: Math.min(...ys) };
+  });
+}
+for (const p of catalog.presets.filter(q => Object.keys(q.items).some(k => catalog.kinds[k].filler))) {
+  test(`preset "${p.name}": greenery peeks out from under the flowers, never above the dome`, () => {
+    const tops = spriteTops(scene3d.render({ ...baseState, view: 'side', stems: scene3d.arrange(stemsOf(p), 1) }, null).markup);
+    const flowerTop = Math.min(...tops.filter(t => !catalog.kinds[t.kind].filler).map(t => t.top));
+    const green = tops.filter(t => catalog.kinds[t.kind].filler);
+    assert.ok(green.length, 'greenery drawn');
+    for (const g of green) assert.ok(g.top >= flowerTop, `${g.kind} top ${g.top.toFixed(0)} above the flowers' ${flowerTop.toFixed(0)}`);
+  });
+}
+
+/* a bouquet built flower by flower with the + button (app.js insert), and one taken apart with − */
+function builtUp(n) {
+  let s = [];
+  for (let i = 0; i < n; i++) s = scene3d.insert(s, { id: i + 1, kind: kinds.filter(k => !catalog.kinds[k].filler)[i % 6], x: 200, y: 200, rot: (i * 7) % 30, manual: false });
+  return s;
+}
+test('built up with + to 20 flowers, the bouquet stays closed from above', () => {
+  for (const n of [8, 12, 20]) {
+    const share = openShare(builtUp(n));
+    assert.ok(share <= .06, `${n} flowers: ${(share * 100).toFixed(1)}% open`);
+  }
+});
+test('taken apart with − from 20 to 11 flowers, the bouquet stays closed from above', () => {
+  let s = builtUp(20);
+  for (let i = 0; i < 9; i++) s = scene3d.remove(s, s[(i * 5) % s.length].id);
+  const share = openShare(s);
+  assert.ok(share <= .06, `${(share * 100).toFixed(1)}% open`);
 });

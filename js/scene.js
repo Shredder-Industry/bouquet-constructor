@@ -38,11 +38,13 @@
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-  function createScene({ kinds, wraps, ribbons, gifts, library }) {
+  /* options.headSize: the 3D stage sizes heads by centimetres (js/dome.js domeHeadSize); the flat stage keeps its own */
+  function createScene({ kinds, wraps, ribbons, gifts, library }, options = {}) {
     const drawHead = kind => DRAW[kinds[kind].type](kinds[kind].pal || {});
     // scope: each place a gift is drawn gets its own ids (js/gift-art.js), or a hidden copy would steal its gradients
     const drawGift = (key, scope) => GIFT_DRAW[gifts[key].draw](gifts[key].pal || {}, `${scope}-${key}-`);
-    const headSize = kind => kinds[kind].photo ? kinds[kind].photo.size * PHOTO_HEAD_SCALE : HEAD_SVG_SIZE * (kinds[kind].scale || 1);
+    const headSize = options.headSize
+      || (kind => kinds[kind].photo ? kinds[kind].photo.size * PHOTO_HEAD_SCALE : HEAD_SVG_SIZE * (kinds[kind].scale || 1));
 
     /* flowers fill a dense spiral, each kind mixed evenly over the whole dome as a florist spreads accents through the mass
        (js/layout.js interleave); greenery tucks in under the edge */
@@ -225,8 +227,11 @@
        model's head in both views; greenery shows its whole sprig a little larger, as the bouquet's leafy fill, measured
        along its length (a sprig is narrow: by its width it came out five heads long) */
     const SPRITE_FILLER = 1.6;
+    /* a bloom seen face-on (top shot) leaves its box's corners open between petal tips: it is drawn so its petals cover
+       as much as the model's disc (look.fill, tools/prep-flowers.mjs), or paper showed between heads that touch */
+    const faceFill = look => (look.shot === 'top' && look.fill > 0 ? Math.sqrt(look.fill) : 1);
     function spriteHead(s, k, look) {
-      const w = k.filler ? headSize(s.kind) * SPRITE_FILLER / Math.max(look.w, look.h) : headSize(s.kind) / look.w;
+      const w = k.filler ? headSize(s.kind) * SPRITE_FILLER / Math.max(look.w, look.h) : headSize(s.kind) / (look.w * faceFill(look));
       return `<g transform="rotate(${look.rotate.toFixed(1)})"><image href="${look.src}" x="${(-look.cx * w).toFixed(1)}" y="${(-look.cy * w).toFixed(1)}"`
         + ` width="${w.toFixed(1)}" height="${w.toFixed(1)}" pointer-events="none"/></g>`;
     }

@@ -101,3 +101,11 @@ test('a shop sizes entry that is not an object is reported', () => {
 test('valid shop config has no problems', () => {
   assert.deepEqual(applyShop(library, { ...shop, sizes: { rose_red: { head: 8 } } }).problems, []);
 });
+
+test('a flower card shows the new side photo; an item without one keeps its old photo or none', () => {
+  const { flowerThumb } = require('../js/catalog.js');
+  const { LIBRARY } = require('../js/library.js');
+  for (const [k, f] of Object.entries(LIBRARY.flowers)) assert.equal(flowerThumb(f), `assets/flowers/v2/${k}_side.webp`, k);
+  assert.equal(flowerThumb({ photo: { src: 'assets/flowers/x.png' } }), 'assets/flowers/x.png');
+  assert.equal(flowerThumb({}), null);
+});

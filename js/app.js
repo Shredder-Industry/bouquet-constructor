@@ -105,7 +105,7 @@
   /* ---------- stage ---------- */
   const svg = document.getElementById('stage');
 
-  const toView = s => SCENE.toView(s, state.view);
+  const toView = s => SCENE.toView(s, state.view, state.stems);
 
   /* the frame follows the drawn bouquet; it stays put while a bud is dragged and catches up on release */
   /* what the eye sees as the bouquet: drawn shapes (wrap, stems, bow, gifts) plus each head at its real size.
@@ -147,7 +147,7 @@
   function swayStem(id) {
     const s = state.stems.find(x => x.id === id);
     if (!s) return;
-    const side = Math.sign(SCENE.lean(s));
+    const side = Math.sign(SCENE.lean(s, state.stems));
     window.stageMotion?.sway(svg, id, headCm(KINDS[s.kind]), side);
     window.stageMotion?.swayTails(svg, side);   // the bouquet shifts, the ribbon tails swing after it
   }
@@ -227,8 +227,8 @@
     getComposition: () => composition(state.stems, state.wrap, state.ribbon),
     onOrder: () => openOrder(),
   });
-  const preview = kind => KINDS[kind].photo
-    ? `<img src="${KINDS[kind].photo.src}" alt="" loading="lazy" width="96" height="96">`
+  const preview = kind => flowerThumb(KINDS[kind])   // js/catalog.js: the new side photo where there is one
+    ? `<img src="${flowerThumb(KINDS[kind])}" alt="" loading="lazy" width="96" height="96">`
     : `<svg viewBox="-34 -46 68 92" aria-hidden="true"><path d="M0 ${ATTACH[KINDS[kind].type] || 0}V46" stroke="#5C8A4C" stroke-width="2.3"/>${drawHead(kind)}</svg>`;
   const giftPreview = key => `<svg viewBox="-36 -86 72 90" aria-hidden="true">${drawGift(key, 'list')}</svg>`;
 

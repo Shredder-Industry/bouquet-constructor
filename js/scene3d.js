@@ -6,7 +6,7 @@
 
 (function (root, globals) {
   const inNode = !globals;
-  const { DOME_TILT_MAX, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
+  const { DOME_TILT_MAX, domeHeadSize, domeRadius, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
     physSolve, physNear, interleave, spiralRadii, createScene, shotPose } = globals
     || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'), ...require('./shot.js'),
       createScene: require('./scene.js').createScene };
@@ -28,10 +28,13 @@
   const hasAngles = s => Number.isFinite(s.az) && Number.isFinite(s.tilt);
 
   function createScene3d(catalog) {
-    const inner = createScene(catalog);
+    const inner = createScene(catalog, { headSize: kind => domeHeadSize(catalog.kinds[kind]) });   // heads by centimetres
     const { kinds } = catalog;
     const headR = s => inner.headSize(s.kind) / 2;
-    const lenOf = s => domeStemLength(kinds[s.kind]);
+    /* every place depends on the dome's radius, which follows the bouquet's flowers (js/dome.js domeRadius): each function
+       that sees the bouquet works it out once and hands it on */
+    const radiusOf = list => domeRadius(list.filter(s => !kinds[s.kind].filler).map(s => inner.headSize(s.kind)));
+    const lenOf = (s, R) => domeStemLength(kinds[s.kind], R);
 
     /* a stem from the old flat layout gets the direction of its place in plan */
     function legacyAngles(s) {
@@ -45,7 +48,7 @@
       const { x, y, lift, screen, ...rest } = s;
       return hasAngles(s) ? rest : { ...rest, ...legacyAngles(s) };
     }
-    const place = (s, view) => camProject(domeHead(s, kinds[s.kind]), view);
+    const place = (s, view, R) => camProject(domeHead(s, kinds[s.kind], R), view);
     /* the photo a head is drawn with in each view (js/shot.js), for kinds with v2 views; the rest keep the old drawing */
     const shotOf = (s, view) => shotPose(clean(s), kinds[s.kind], view).shot;
     function lookOf(s, view) {
@@ -61,13 +64,13 @@
       const v = k.views[shotOf(s, view)];
       return v.h / v.w;
     }
-    function withScreen(s) {
-      const c = clean(s), side = place(c, 'side'), top = place(c, 'top');
+    function withScreen(s, R) {
+      const c = clean(s), side = place(c, 'side', R), top = place(c, 'top', R);
       const look = kinds[c.kind].views ? { look: { side: lookOf(c, 'side'), top: lookOf(c, 'top') } } : {};
       return { ...c, x: Math.round(side.x), y: Math.round(side.y), lift: 0, screen: { side, top }, ...look };
     }
 
-    const bodyOf = (s, fixed) => ({ ...domeHead(s, kinds[s.kind]), r: headR(s), len: lenOf(s), filler: Boolean(kinds[s.kind].filler), fixed });
+    const bodyOf = (s, fixed, R) => ({ ...domeHead(s, kinds[s.kind], R), r: headR(s), len: lenOf(s, R), filler: Boolean(kinds[s.kind].filler), fixed });
     /* solved bodies back to stems; a stem whose direction did not change stays the same object */
     function fromBodies(list, out) {
       return list.map((s, i) => {
@@ -77,51 +80,76 @@
     }
 
     function seenEnough(list) {
+      const R = radiusOf(list);
       const flowers = list.filter(s => !kinds[s.kind].filler);
       const top = list.length > BIG_BOUQUET ? SEEN_TOP_BIG : SEEN_TOP;
       return ['top', 'side'].every(view => {
         // in the shape drawn: the shot's own box (drawnAspect)
-        const shares = camVisibleShares(flowers.map(s => ({ ...place(s, view), r: headR(s), aspect: drawnAspect(s, view) })));
+        const shares = camVisibleShares(flowers.map(s => ({ ...place(s, view, R), r: headR(s), aspect: drawnAspect(s, view) })));
         return flowers.every((s, i) => (view === 'top' ? shares[i] >= top : !camFrontHalf(s) || shares[i] >= SEEN_SIDE));
       });
     }
 
     /* the whole dome settles (hand-placed buds stay); after a drop only the moved bud's neighbours make room */
     function settle(stems, movedId = null) {
-      const list = stems.map(clean);
+      const list = stems.map(clean), R = radiusOf(list);
       const moved = list.findIndex(s => s.id === movedId);
       if (moved < 0) {
         let out = list;
         for (const pull of PULLS) {
-          out = fromBodies(list, physSolve(list.map(s => bodyOf(s, s.manual)), { gather: true, pull }));
+          out = fromBodies(list, physSolve(list.map(s => bodyOf(s, s.manual, R)), { gather: true, pull }));
           if (seenEnough(out)) break;
         }
         return out;
       }
-      const bodies = list.map(s => bodyOf(s, false)), near = new Set(physNear(bodies, moved));
+      const bodies = list.map(s => bodyOf(s, false, R)), near = new Set(physNear(bodies, moved));
       const solved = physSolve(bodies.map((b, i) => ({ ...b, fixed: i === moved || !near.has(i) })), { gather: false, rounds: LOCAL_ROUNDS });
       return fromBodies(list, solved);
     }
 
-    /* flowers on a golden-angle spiral, each kind mixed through the dome (js/layout.js interleave), big heads in the centre;
-       greenery evenly round the rim; then the dome closes up */
+    /* how much paper shows between the flower heads from above, inside the bouquet (its inner OPEN_REACH): heads are
+       columns (js/physics.js), so their plan discs are what the customer sees */
+    const OPEN_REACH = .8, OPEN_STEP = 4;
+    function openShare(list) {
+      const R = radiusOf(list);
+      const heads = list.filter(s => !kinds[s.kind].filler).map(s => ({ ...domeHead(s, kinds[s.kind], R), r: headR(s) }));
+      const reach = Math.max(0, ...heads.map(h => Math.hypot(h.x, h.z))) * OPEN_REACH;
+      let all = 0, open = 0;
+      for (let x = -reach; x <= reach; x += OPEN_STEP) for (let z = -reach; z <= reach; z += OPEN_STEP) {
+        if (Math.hypot(x, z) > reach) continue;
+        all++;
+        if (!heads.some(h => Math.hypot(x - h.x, z - h.z) < h.r)) open++;
+      }
+      return all ? open / all : 0;
+    }
+
+    /* flowers on a golden-angle spiral from the dome's centre outwards, each kind mixed through the dome (js/layout.js
+       interleave); greenery evenly round the rim; then the dome closes up. The spiral's start decides the packing: a ring
+       closed round an empty centre stays so (the pull to the axis squeezes it evenly), and big heads round a small one
+       leave gaps. A bouquet up to BIG_BOUQUET stems is laid both ways — the biggest (focal) flower in the centre, or the
+       mixed order — and keeps the one with less paper showing from above; a big one, the focal start only (time) */
     function arrange(stems, seed) {
       const r = rng(seed * 9973), offset = r() * Math.PI * 2;
       const list = stems.map(clean);
       const free = list.filter(s => !s.manual);
       const flowers = free.filter(s => !kinds[s.kind].filler), fillers = free.filter(s => kinds[s.kind].filler);
-      const order = interleave(flowers.map(s => s.kind), seed).map(i => flowers[i]);
-      const radii = spiralRadii(order.map(s => inner.headSize(s.kind)));
-      const placed = new Map([
-        ...order.map((s, i) => [s.id, { az: round1(((i * GOLDEN + offset) * DEG) % 360), tilt: round1(START_TILT * radii[i]) }]),
-        ...fillers.map((s, i) => [s.id, { az: round1(((offset + (i + .5) * 2 * Math.PI / fillers.length) * DEG) % 360), tilt: FILLER_TILT }]),
-      ]);
-      return settle(list.map(s => (placed.has(s.id) ? { ...s, ...placed.get(s.id) } : s)));
+      const mixed = interleave(flowers.map(s => s.kind), seed).map(i => flowers[i]);
+      const focal = mixed.reduce((best, s, i) => (inner.headSize(s.kind) > inner.headSize(mixed[best].kind) ? i : best), 0);
+      const starts = !mixed.length ? [[]] : [[mixed[focal], ...mixed.filter((_, i) => i !== focal)], ...(list.length <= BIG_BOUQUET && focal ? [mixed] : [])];
+      const fillerPlaces = fillers.map((s, i) => [s.id, { az: round1(((offset + (i + .5) * 2 * Math.PI / fillers.length) * DEG) % 360), tilt: FILLER_TILT }]);
+      const laid = starts.map(order => {
+        const radii = spiralRadii(order.map(s => inner.headSize(s.kind)));
+        const placed = new Map([...order.map((s, i) => [s.id, { az: round1(((i * GOLDEN + offset) * DEG) % 360),
+          tilt: i ? round1(START_TILT * radii[i]) : 0 }]), ...fillerPlaces]);
+        return settle(list.map(s => (placed.has(s.id) ? { ...s, ...placed.get(s.id) } : s)));
+      });
+      return laid.length > 1 && openShare(laid[1]) < openShare(laid[0]) ? laid[1] : laid[0];
     }
 
     /* one flower in or out changes the bouquet as it stands, not a re-arranged dome (as createScene insert/remove) */
     const RIM_SHARE = .6;       // stems leaning at least this share of the outermost one form the rim
     const GAP_PULL = .5;        // the buds round a gap are gathered this hard to close it
+    const GAP_REACH = 1.4;      // ...and only those this close (× the two radii): in a round, tight dome 1.6 reached half the bouquet
     const rimTilt = list => Math.max(START_TILT / 2, ...list.filter(s => !kinds[s.kind].filler).map(s => s.tilt));
     /* the middle of the widest gap between the rim's stems, going round */
     function widestGap(list, rim) {
@@ -131,33 +159,54 @@
       azs.slice(1).forEach((az, i) => { if (az - azs[i] > best.size) best = { from: azs[i], size: az - azs[i] }; });
       return (best.from + best.size / 2) % 360;
     }
-    /* a new flower at the rim, in its widest gap; only its neighbours make room */
+    /* a flower in or out changes the dome's radius (radiusOf); the other heads keep their places in plan, their stems
+       just lean less or more. Kept at their angles, every head slid out with a growing radius and paper showed between
+       all of them once a bouquet was built up with the + button */
+    function keptInPlan(list, from, to) {
+      if (from === to) return list;
+      const most = Math.sin(DOME_TILT_MAX / DEG);
+      return list.map(s => {
+        const tilt = round1(Math.asin(Math.min(most, Math.sin(s.tilt / DEG) * from / to)) * DEG);
+        return tilt === s.tilt ? s : { ...s, tilt };
+      });
+    }
+    /* after a flower goes in or out the florist's hand closes the bunch again: the whole dome is drawn a little to its
+       axis, each head where it was (no new spiral), buds placed by hand stay */
+    function squeezed(list) {
+      const R = radiusOf(list);
+      return fromBodies(list, physSolve(list.map(s => bodyOf(s, s.manual, R)), { gather: true, pull: GAP_PULL, rounds: LOCAL_ROUNDS }));
+    }
+    /* a new flower at the rim, in its widest gap; its neighbours make room, then the bunch closes up */
     function insert(stems, stem) {
       if (!stems.length) return arrange([stem], 1);
-      const list = stems.map(clean), rim = rimTilt(list), filler = kinds[stem.kind].filler;
-      const placed = { ...clean(stem), az: round1(widestGap(list, rim)), tilt: round1(filler ? Math.min(DOME_TILT_MAX, rim + 6) : rim) };
-      return settle([...list, placed], placed.id);
+      const before = stems.map(clean), fresh = clean(stem);
+      const list = keptInPlan(before, radiusOf(before), radiusOf([...before, fresh]));
+      const rim = rimTilt(list), filler = kinds[stem.kind].filler;
+      const placed = { ...fresh, az: round1(widestGap(list, rim)), tilt: round1(filler ? Math.min(DOME_TILT_MAX, rim + 6) : rim) };
+      return squeezed(settle([...list, placed], placed.id));
     }
     /* a flower taken out: the buds around the gap lean in to close it, the rest of the bouquet stays as it was */
     function remove(stems, id) {
-      const gone = stems.find(s => s.id === id), rest = stems.filter(s => s.id !== id).map(clean);
-      if (!gone || !rest.length) return rest;
-      const all = [...rest, clean(gone)].map(s => bodyOf(s, false));
-      const near = new Set(physNear(all, rest.length));
+      const gone = stems.find(s => s.id === id), all0 = stems.map(clean);
+      if (!gone || all0.length < 2) return all0.filter(s => s.id !== id);
+      const R = radiusOf(all0.filter(s => s.id !== id));
+      const kept = keptInPlan(all0, radiusOf(all0), R);
+      const rest = kept.filter(s => s.id !== id), all = [...rest, kept.find(s => s.id === id)].map(s => bodyOf(s, false, R));
+      const near = new Set(physNear(all, rest.length, GAP_REACH));
       const bodies = rest.map((s, i) => ({ ...all[i], fixed: s.manual || !near.has(i) }));
-      return fromBodies(rest, physSolve(bodies, { gather: true, pull: GAP_PULL, rounds: LOCAL_ROUNDS }));
+      return squeezed(fromBodies(rest, physSolve(bodies, { gather: true, pull: GAP_PULL, rounds: LOCAL_ROUNDS })));
     }
 
     /* the side of the dome a bud stands on, seen from the side: one at the back is moved over the back, not pulled
        through the dome to the front (camScreenToDome's near side) */
     const atBack = (s, view) => view === 'side' && camFacing(s, 'side') < 0;
-    const underPoint = (s, x, y, view) => camScreenToDome(x, y, view, lenOf(s), atBack(s, view));
+    const underPoint = (s, x, y, view, R) => camScreenToDome(x, y, view, lenOf(s, R), atBack(s, view));
 
     /* a bud under the finger: on the dome shell, hand-placed, its neighbours make room at once */
     function drag(stems, id, x, y, view) {
       const s = stems.find(t => t.id === id);
       if (!s) return stems;
-      const a = underPoint(clean(s), x, y, view);
+      const a = underPoint(clean(s), x, y, view, radiusOf(stems.map(clean)));
       const list = stems.map(t => (t.id === id ? { ...clean(t), az: round1(a.az), tilt: round1(a.tilt), manual: true } : t));
       return settle(list, id);
     }
@@ -165,7 +214,7 @@
     function nudge(stems, id, dx, dy, view) {
       const s = stems.find(t => t.id === id);
       if (!s) return stems;
-      const c = clean(s), p = place(c, view), a = underPoint(c, p.x + dx, p.y + dy, view);
+      const c = clean(s), R = radiusOf(stems.map(clean)), p = place(c, view, R), a = underPoint(c, p.x + dx, p.y + dy, view, R);
       return stems.map(t => (t.id === id ? { ...clean(t), az: round1(a.az), tilt: round1(a.tilt), manual: true } : t));
     }
 
@@ -174,11 +223,15 @@
       arrange, settle, insert, remove, drag, nudge, shotOf, drawnAspect,
       /* only a bouquet with old flat stems settles; one already in 3D is the customer's layout as it was */
       fromLegacy: stems => (stems.every(hasAngles) ? stems.map(clean) : settle(stems.map(clean))),
-      toView: (s, view) => place(clean(s), view),
-      lean: s => place(clean(s), 'side').x - CAM_BIND.x,
-      render: (state, selected) => inner.render({ ...state, stems: state.stems.map(withScreen) }, selected),
-      headBoxes: (stems, view) => inner.headBoxes(stems.map(withScreen), view),
-      extents: stems => inner.extents(stems.map(withScreen)),
+      /* stems: the bouquet the stem stands in (its dome's radius); alone it is a bouquet of one */
+      toView: (s, view, stems = [s]) => place(clean(s), view, radiusOf(stems.map(clean))),
+      lean: (s, stems = [s]) => place(clean(s), 'side', radiusOf(stems.map(clean))).x - CAM_BIND.x,
+      render: (state, selected) => {
+        const R = radiusOf(state.stems.map(clean));
+        return inner.render({ ...state, stems: state.stems.map(s => withScreen(s, R)) }, selected);
+      },
+      headBoxes: (stems, view) => { const R = radiusOf(stems.map(clean)); return inner.headBoxes(stems.map(s => withScreen(s, R)), view); },
+      extents: stems => { const R = radiusOf(stems.map(clean)); return inner.extents(stems.map(s => withScreen(s, R))); },
     };
   }
 
@@ -186,5 +239,5 @@
   if (inNode) module.exports = { createScene3d };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null
-    : { DOME_TILT_MAX, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
+    : { DOME_TILT_MAX, domeHeadSize, domeRadius, domeStemLength, domeHead, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
       physSolve, physNear, interleave, spiralRadii, createScene, shotPose });

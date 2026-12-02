@@ -58,6 +58,13 @@ function flowerGroup(item) {
   return group ? group.key : 'other';
 }
 
+/** the picture on a flower's card and in a preset's circles: the new side photo (js/library.js views), else the old one
+ *  @returns {string|null} null: no photo, the card draws the head */
+function flowerThumb(item) {
+  if (item.views && item.views.side) return item.views.side.src;
+  return item.photo ? item.photo.src : null;
+}
+
 function applyShop(library, shop) {
   const ribbons = Object.fromEntries(Object.entries(library.ribbons)
     .filter(([key]) => (shop.ribbons || []).includes(key)));
@@ -72,4 +79,4 @@ function applyShop(library, shop) {
   return { ...catalog, presets: (shop.presets || []).filter(p => presetIsAvailable(p, catalog)), problems: sizes.problems };
 }
 
-if (typeof module !== 'undefined') module.exports = { applyShop, hasKey, flowerGroup, FLOWER_GROUPS };
+if (typeof module !== 'undefined') module.exports = { applyShop, hasKey, flowerGroup, flowerThumb, FLOWER_GROUPS };
