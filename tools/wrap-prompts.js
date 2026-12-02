@@ -13,10 +13,17 @@ const WRAP_MATERIALS = {
 };
 /* how many flowers each size is made for */
 const WRAP_SIZES = { s: 9, m: 21, l: 35, xl: 51 };
+/* a bigger bouquet is wrapped wider and lower, its opening as wide as the wrap (the first trial gave four alike tall tulips) */
+const WRAP_SHAPES = {
+  s: 'about as wide as it is tall',
+  m: 'a little wider than it is tall',
+  l: 'clearly wider than it is tall, a broad open bowl',
+  xl: 'about twice as wide as it is tall, a very wide low open bowl',
+};
 const WRAP_PROMPT_VIEWS = {
-  side: 'seen from the front and 40 degrees above, so the wide round empty opening at the top shows as a broad oval and the inside of the back sheets is visible; '
+  side: 'seen from the front and 40 degrees above: the camera looks down into the wide open mouth of the wrap, which shows as a broad oval taking most of its width, the inside of the back sheets visible; '
     + 'the material is gathered tightly at the bottom into a neck with a few short green stems sticking out below it, nothing tied round the neck',
-  top: 'seen from directly above, looking straight down into the empty round opening, the sheets spreading around it like a star, the centre an empty hollow',
+  top: 'seen from directly above, looking straight down into the empty round opening, the sheets spreading around it like a star, the centre an empty hollow with a solid floor of paper (no hole through it)',
 };
 const RIBBONS = {
   satin: 'an ivory white satin ribbon with a soft sheen',
@@ -33,8 +40,8 @@ const known = (table, key, what) => { if (!table[key]) throw new Error(`unknown 
 /** @param {string} wrap @param {'s'|'m'|'l'|'xl'} size @param {'side'|'top'} view @returns {string} */
 function wrapPrompt(wrap, size, view) {
   const material = known(WRAP_MATERIALS, wrap, 'wrap'), flowers = known(WRAP_SIZES, size, 'size'), seen = known(WRAP_PROMPT_VIEWS, view, 'view');
-  return `an empty florist bouquet wrap with no flowers and nothing inside, sized for a hand-tied bouquet of ${flowers} flowers: `
-    + `several large square sheets of ${material}, wrapped round into a wide open cone exactly as a florist wraps a bouquet, `
+  return `an empty florist bouquet wrap with no flowers and nothing inside, sized for a hand-tied bouquet of ${flowers} flowers, `
+    + `the wrap ${WRAP_SHAPES[size]}: several large square sheets of ${material}, wrapped round into a wide open cone exactly as a florist wraps a bouquet, `
     + `each sheet folded so that one corner points up and outwards, sheets overlapping, soft natural folds; ${seen}; ${LIGHT}; ${FRAME}`;
 }
 

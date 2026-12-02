@@ -43,3 +43,10 @@ test('an unknown wrap, size, view or ribbon is an error', () => {
   assert.throws(() => wrapPrompt('kraft', 'm', 'q34'));
   assert.throws(() => ribbonPrompt('lace'));
 });
+
+test('the sizes differ in shape, not only in the flower count: s about as wide as tall, xl about twice as wide as tall, opening wide open', () => {
+  assert.match(wrapPrompt('powder', 's', 'side'), /about as wide as it is tall/);
+  assert.match(wrapPrompt('powder', 'xl', 'side'), /about twice as wide as it is tall/);
+  assert.match(wrapPrompt('powder', 'm', 'side'), /looks down into the wide open mouth/);
+  assert.match(wrapPrompt('powder', 'l', 'top'), /solid floor of paper/);
+});
