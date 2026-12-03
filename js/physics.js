@@ -97,4 +97,4 @@ function physNear(bodies, i, reach = PHYS_NEAR_REACH) {
   return bodies.map((o, j) => (Math.hypot(o.x - h.x, o.y - h.y, o.z - h.z) < (o.r + h.r) * reach ? j : -1)).filter(j => j >= 0);
 }
 
-if (typeof module !== 'undefined') module.exports = { PHYS_PEN, PHYS_ROUNDS, PHYS_TILT_MAX, physSolve, physNear };
+if (typeof module !== 'undefined') module.exports = { PHYS_PEN, PHYS_ROUNDS, PHYS_TILT_MAX, PHYS_FILLER_RIM, physSolve, physNear };

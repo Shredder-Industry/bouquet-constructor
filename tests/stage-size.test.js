@@ -63,3 +63,8 @@ test('a new radius, a first size or a big change of the top refits it', () => {
   assert.equal(stageSizeRefit(null, a, 100, 100), true);
   assert.equal(stageSizeRefit(a, { topY: 175, footY: -460 }, 100, 100), true);
 });
+
+test('greenery is measured as wide as it is drawn (1.4)', () => {
+  const L = { R: 100, heads: [{ kind: 'lavender', head: { x: 0, y: 200, z: 0 }, size: 40, filler: true }] };
+  assert.equal(stageSizeOf(L, kinds, 0).topY, 200 + 40 * 1.4 / 2);
+});

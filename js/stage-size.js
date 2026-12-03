@@ -16,6 +16,7 @@
   /* a head's model is drawn this much wider than its size: the measured bloom box takes in the sepals and leaves at the
      cut, the petals alone are narrower (js/stage3d/heads.js reads it from here) */
   const WIDEN = 1.15;
+  const FILLER_WIDEN = 1.4;        // greenery is drawn as a sprig a little larger than its head size (heads.js too)
   const SIZE_STEP_CM = 5;          // the pill's rounding, as js/measure.js
   const round = v => Math.max(SIZE_STEP_CM, Math.round(v / SIZE_STEP_CM) * SIZE_STEP_CM);
 
@@ -29,7 +30,7 @@
    */
   function stageSizeOf(layout, kinds, wrapPadCm) {
     if (!layout.heads.length) return null;
-    const half = h => h.size * WIDEN / 2;
+    const half = h => h.size * (h.filler ? FILLER_WIDEN : WIDEN) / 2;
     const topY = Math.max(...layout.heads.map(h => h.head.y + half(h)));
     const reach = Math.max(...layout.heads.map(h => Math.hypot(h.head.x, h.head.z) + half(h)));
     const tieY = WRAP_GEOM.TIE_Y * layout.R;
@@ -54,6 +55,7 @@
   root.stageSizeOf = stageSizeOf;
   root.stageSizeRefit = stageSizeRefit;
   root.STAGE_SIZE_WIDEN = WIDEN;
-  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
+  root.STAGE_SIZE_FILLER_WIDEN = FILLER_WIDEN;
+  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null : { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM, bouquetSizeCm });

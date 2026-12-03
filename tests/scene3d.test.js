@@ -523,3 +523,10 @@ test('without headPow the 3D layout keeps the softened sizes', () => {
   const { heads } = s.layout3d(s.arrange(stemsOf(catalog.presets[0]), 1));
   heads.forEach(h => assert.equal(h.size, domeHeadSize(catalog.kinds[h.kind])));
 });
+
+test('steepen keeps greenery within tiltMax + 6', () => {
+  const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68 });
+  const out = s.steepen([{ id: 1, kind: 'rose_red', az: 0, tilt: 70, rot: 0, manual: false },
+    { id: 2, kind: 'eucalyptus', az: 90, tilt: 88, rot: 0, manual: false }]);
+  assert.ok(out.find(x => x.id === 2).tilt <= 74, `${out.find(x => x.id === 2).tilt}`);
+});
