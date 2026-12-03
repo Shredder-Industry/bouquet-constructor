@@ -32,7 +32,10 @@
     const tiltMax = opts.tiltMax == null ? DOME_TILT_MAX : opts.tiltMax;
     const scale = tiltMax / DOME_TILT_MAX;
     const startTilt = START_TILT * scale, fillerTilt = FILLER_TILT * scale;
-    const inner = createScene(catalog, { headSize: kind => domeHeadSize(catalog.kinds[kind]) });   // heads by centimetres
+    /* opts.headPow: how much big heads are softened (js/dome.js domeHeadSize); the WebGL stage draws them closer to their
+       real centimetres. It sizes the dome's radius and the physics too, so heads neither overlap nor gape */
+    const headPow = opts.headPow == null ? undefined : opts.headPow;
+    const inner = createScene(catalog, { headSize: kind => domeHeadSize(catalog.kinds[kind], headPow) });   // heads by centimetres
     const { kinds } = catalog;
     const headR = s => inner.headSize(s.kind) / 2;
     /* every place depends on the dome's radius, which follows the bouquet's flowers (js/dome.js domeRadius): each function

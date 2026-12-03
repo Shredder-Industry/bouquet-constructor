@@ -10,7 +10,8 @@
   const ENGINE = new URLSearchParams(location.search).get('engine');
   const ENGINE_3D = ENGINE === '3d', ENGINE_WEBGL = ENGINE === 'webgl', IN_3D = ENGINE_3D || ENGINE_WEBGL;
   const WEBGL_TILT_MAX = 68;
-  const SCENE = IN_3D ? createScene3d({...CATALOG, library: LIBRARY}, ENGINE_WEBGL ? {tiltMax: WEBGL_TILT_MAX} : {})
+  const WEBGL_HEAD_POW = 1;   // heads by their centimetres on the WebGL stage (js/dome.js domeHeadSize)
+  const SCENE = IN_3D ? createScene3d({...CATALOG, library: LIBRARY}, ENGINE_WEBGL ? {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW} : {})
     : createScene({...CATALOG, library: LIBRARY});
   const {BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;
   const ENGINE_QUERY = IN_3D ? `?engine=${ENGINE}` : '';   // kept in the bouquet link
