@@ -84,3 +84,15 @@ test('stems meet at the tie', () => {
     assert.ok(down.to.y <= WRAP_GEOM.STEM_BOTTOM * R, `stem ${i} ends below the paper`);
   });
 });
+
+test('every bow part carries uvs: u runs along the ribbon 0→1, v is 0/1 across it', () => {
+  wrapGeomBow(120).forEach(part => {
+    const n = part.positions.length / 3;
+    assert.equal(part.uvs.length, n * 2);
+    assert.equal(part.uvs[0], 0);
+    assert.equal(part.uvs[1], 0);
+    assert.equal(part.uvs[3], 1);                    // the pair's second vertex
+    assert.equal(part.uvs[(n - 2) * 2], 1);          // the last pair is at u = 1
+    for (let k = 2; k < n; k += 2) assert.ok(part.uvs[k * 2] >= part.uvs[(k - 2) * 2]);
+  });
+});

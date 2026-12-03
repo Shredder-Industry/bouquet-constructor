@@ -106,13 +106,15 @@ function wrapGeomStems(heads, R) {
 
 /* a flat ribbon along points; side(t) gives the direction its width lies in (any length, it is normalised here) */
 function wrapGeomRibbon(points, width, side) {
-  const pos = [], indices = [];
+  const pos = [], uv = [], indices = [];
   points.forEach((p, i) => {
     const d = side(i / (points.length - 1)), len = Math.hypot(d.x, d.y, d.z) || 1, k = width / 2 / len;
     pos.push(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, p.x + d.x * k, p.y + d.y * k, p.z + d.z * k);
+    const u = i / (points.length - 1);   // along the ribbon; v across it, for a woven or twine texture
+    uv.push(u, 0, u, 1);
     if (i) indices.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
   });
-  return { positions: new Float32Array(pos), indices: new Uint32Array(indices) };
+  return { positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint32Array(indices) };
 }
 
 const wrapGeomCurve = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
