@@ -235,14 +235,25 @@
      Its module (js/stage3d/boot.js) runs after this script and says so with 'stage3d-ready'. The stage turns the camera and
      drags buds on their sphere itself; the layout stays here. Gifts are not drawn on it yet, they stay in the order */
   let webgl = null, shownView = 'side';   // the view the WebGL camera was last sent to
-  const whenStage3d = () => new Promise(resolve => {
-    if (typeof window.stage3d?.createStage3d === 'function') resolve(window.stage3d);
-    else document.addEventListener('stage3d-ready', () => resolve(window.stage3d), {once: true});
+  /* the module's own events (js/stage3d/boot.js); a failed download rejects, so the error screen shows instead of an
+     endless «loading» */
+  const whenStage3d = () => new Promise((resolve, reject) => {
+    if (typeof window.stage3d?.createStage3d === 'function') return resolve(window.stage3d);
+    if (window.stage3dFailed) return reject(new Error('the WebGL stage module did not load'));
+    const ready = () => { document.removeEventListener('stage3d-failed', failed); resolve(window.stage3d); };
+    const failed = () => { document.removeEventListener('stage3d-ready', ready); reject(new Error('the WebGL stage module did not load')); };
+    document.addEventListener('stage3d-ready', ready, {once: true});
+    document.addEventListener('stage3d-failed', failed, {once: true});
   });
-  if (ENGINE_WEBGL) {
+  /* no stage (the module did not load, no WebGL): say so where the bouquet would be; the list, prices and the order work */
+  function showStageError(err) {
+    console.error('stage3d: the WebGL stage did not start', err);
+    document.getElementById('stageError').hidden = false;
+    render();   // «Показать вживую» needs the stage's picture: render() keeps it off while webgl is null
+  }
+  function startStage() {
     const canvas = document.getElementById('stage3dCanvas');
-    svg.setAttribute('hidden', '');
-    canvas.hidden = false;
+    document.getElementById('stageError').hidden = true;
     whenStage3d().then(({createStage3d}) => {
       webgl = createStage3d({canvas, kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_TILT_MAX, layoutOf: SCENE.layout3d,
         onPick: id => { selected = id; render(); },
@@ -251,8 +262,17 @@
         onEmpty: () => { selected = null; render(); },
       });
       shownView = null;   // the new stage opens on its side view: renderStage hands it the state's view
-      renderStage();
-    }).catch(err => console.error('stage3d: the WebGL stage did not start', err));
+      render();
+    }).catch(showStageError);
+  }
+  if (ENGINE_WEBGL) {
+    svg.setAttribute('hidden', '');
+    document.getElementById('stage3dCanvas').hidden = false;
+    document.getElementById('stageRetry').addEventListener('click', () => {
+      if (window.stage3dFailed && window.stage3dRetry) window.stage3dRetry();
+      startStage();
+    });
+    startStage();
   }
 
   /* ---------- panel ---------- */
@@ -438,7 +458,7 @@
     $('emptyNote').hidden = all > 0;
     renderSizePill();
     $('shuffle').disabled = $('clear').disabled = !all && !giftCount();
-    realPhoto.setEnabled(all > 0);
+    realPhoto.setEnabled(all > 0 && (!ENGINE_WEBGL || Boolean(webgl)));   // the WebGL stage gives the picture
     const sel = selected && state.stems.find(s => s.id === selected);
     $('selBar').hidden = !sel;
     if (sel) $('selName').textContent = KINDS[sel.kind].name;

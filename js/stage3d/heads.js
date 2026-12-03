@@ -6,12 +6,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /* the bloom's share of a model's height and the 3/4 photo's tip: js/bloom-cut.js (classic-script globals), shared with
    tools/compress-glb.mjs --bloom, which cuts models when they are built */
-const BLOOM_SHARE = BLOOM_CUT_SHARE;
-const PHOTO_TIP = BLOOM_CUT_TIP;
+/* read when used, not when this module is imported: a page without the classic scripts gets the stage's own readable
+   message (stage.js requireGlobals), not a bare ReferenceError at import */
+const BLOOM_SHARE = () => BLOOM_CUT_SHARE;
+const PHOTO_TIP = () => BLOOM_CUT_TIP;
 /* the measured bloom box takes in the sepals and leaves at the cut: the petals alone are narrower. One value with the
    bouquet's size (js/stage-size.js, a classic-script global), so the size pill measures the heads as drawn */
-const FLOWER_WIDEN = STAGE_SIZE_WIDEN;
-const FILLER_WIDEN = 1.4;     // greenery is kept whole: its sprig is drawn a little larger than its head size
+const FLOWER_WIDEN = () => STAGE_SIZE_WIDEN;
+const FILLER_WIDEN = () => STAGE_SIZE_FILLER_WIDEN;   // greenery is kept whole: its sprig is drawn a little larger
 const TWIST_PER_ROT = 6 * Math.PI / 180;   // a stem's rot (±30) turns its head round its own axis, so equal kinds differ
 const LOAD_TRIES = 3;         // the plain static server drops a connection now and then under many parallel loads
 const SELECTED_GLOW = 1.25;   // the selected head's colour multiplier (texture × instance colour)
@@ -25,14 +27,14 @@ const GLOW = new THREE.Color(SELECTED_GLOW, SELECTED_GLOW, SELECTED_GLOW);
    measured above that height as for an uncut model, and nothing more is cut */
 function measure(root, precutY) {
   root.updateMatrixWorld(true);
-  const tip = new THREE.Matrix4().makeRotationX(-PHOTO_TIP);
+  const tip = new THREE.Matrix4().makeRotationX(-PHOTO_TIP());
   const parts = [];
   root.traverse(o => {
     if (o.isMesh) parts.push({ geo: o.geometry.clone().applyMatrix4(o.matrixWorld).applyMatrix4(tip), mat: o.material });
   });
   const box = new THREE.Box3();
   parts.forEach(p => { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox); });
-  const cut = precutY ?? box.max.y - (box.max.y - box.min.y) * BLOOM_SHARE;
+  const cut = precutY ?? box.max.y - (box.max.y - box.min.y) * BLOOM_SHARE();
   const bloom = new THREE.Box3(), v = new THREE.Vector3();
   parts.forEach(p => {
     const a = p.geo.attributes.position;
@@ -83,7 +85,7 @@ function disposeModel(model) {
 function headMatrix(h, rot, model) {
   const turn = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(h.dir.x, h.dir.y, h.dir.z).normalize())
     .multiply(new THREE.Quaternion().setFromAxisAngle(UP, (rot || 0) * TWIST_PER_ROT));
-  const k = h.size / model.width * (h.filler ? FILLER_WIDEN : FLOWER_WIDEN);
+  const k = h.size / model.width * (h.filler ? FILLER_WIDEN() : FLOWER_WIDEN());
   const p = model.pivot;
   return new THREE.Matrix4().compose(new THREE.Vector3(h.head.x, h.head.y, h.head.z), turn, new THREE.Vector3(k, k, k))
     .multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
@@ -101,6 +103,7 @@ export function createHeads({ base, kinds, onChange }) {
   let active = null;            // the level whose models are drawn
   let wanted = null;            // the level last asked for (a newer ask overrides an older one still loading)
   let last = null;              // the last set(): redrawn when a model arrives
+  let disposed = false;
 
   const urlOf = (kind, level) => new URL(`assets/flowers/mesh/${kind}-${level}.glb`, base).href;
 
@@ -118,7 +121,11 @@ export function createHeads({ base, kinds, onChange }) {
     if (models.has(key)) return models.get(key).promise;
     const entry = { model: null, failed: false, promise: null };
     entry.promise = loadWithTries(kind, level)
-      .then(gltf => { entry.model = prepare(gltf, Boolean(kinds[kind] && kinds[kind].filler)); })
+      .then(gltf => {
+        const model = prepare(gltf, Boolean(kinds[kind] && kinds[kind].filler));
+        if (disposed) disposeModel(model);   // the stage is gone: nothing will ever draw or free it
+        else entry.model = model;
+      })
       .catch(err => {
         entry.failed = true;
         console.error(`stage3d: the ${kind} model (${level}) failed after ${LOAD_TRIES} tries; drawn without it`, err);
@@ -173,7 +180,13 @@ export function createHeads({ base, kinds, onChange }) {
     [...meshes.keys()].filter(k => !byKind.has(k)).forEach(dropMesh);
     for (const [kind, list] of byKind) {
       /* a kind still loading is drawn once it arrives; a failed one stays out (no redraw, or it would loop) */
-      if (active) load(kind, active).then(() => { if (!meshes.has(kind) && modelFor(kind) && last.heads.some(h => h.kind === kind)) { draw(); onChange(); } });
+      /* redrawn when the kind's model arrives, or when a better one does (a kind added while the level was switching
+         first draws with the old level's model) */
+      if (active) load(kind, active).then(() => {
+        if (disposed || !modelFor(kind) || meshes.get(kind)?.model === modelFor(kind) || !last.heads.some(h => h.kind === kind)) return;
+        draw();
+        onChange();
+      });
       const model = modelFor(kind);
       if (!model) { dropMesh(kind); continue; }
       const m = meshFor(kind, model, list.length);
@@ -254,6 +267,7 @@ export function createHeads({ base, kinds, onChange }) {
 
   /* every instanced mesh and every loaded model (geometry, material, texture): the stage's dispose */
   function dispose() {
+    disposed = true;
     [...meshes.keys()].forEach(dropMesh);
     models.forEach(e => { if (e.model) disposeModel(e.model); });
     models.clear();

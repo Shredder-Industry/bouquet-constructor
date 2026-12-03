@@ -1,6 +1,5 @@
 /* Paper and ribbon materials of the WebGL stage, from a look of js/stage3d/look-keys.js. The grain is drawn in code on a
-   small canvas (no texture file, nothing added to a bouquet's download) and is also the bump map. Built once per look and
-   kept: switching back and forth between wraps does not rebuild them. */
+   small canvas (no texture file, nothing added to a bouquet's download) and is also the bump map. */
 import * as THREE from 'three';
 
 const GRAIN_PX = 256;
@@ -79,38 +78,43 @@ function grain(name, [rx, ry]) {
   return t;
 }
 
-const made = new Map();   // `paper:<key>` / `ribbon:<key>` → material
-function once(id, make) {
-  if (!made.has(id)) made.set(id, make());
-  return made.get(id);
-}
+/** @returns {{paperMaterial, ribbonMaterial, dispose}} materials built once per look and kept by one stage: switching
+ * back and forth between wraps does not rebuild them, and disposing one stage leaves another's alone */
+export function createLooks() {
+  const made = new Map();   // `paper:<key>` / `ribbon:<key>` → material
+  function once(id, make) {
+    if (!made.has(id)) made.set(id, make());
+    return made.get(id);
+  }
 
-/** @param {{key, color, tex, roughness, bump, glow, sheen?}} look lookOfWrap's (not null) @returns {THREE.Material} */
-export function paperMaterial(look) {
-  return once(`paper:${look.key}`, () => {
-    const n = PAPER_REPEAT[look.tex] || 2, map = grain(look.tex, [n, n]);
-    const opts = { map, bumpMap: map, bumpScale: look.bump, color: look.color, roughness: look.roughness, metalness: 0,
-      emissive: look.color, emissiveIntensity: look.glow, side: THREE.DoubleSide };
-    return look.sheen
-      ? new THREE.MeshPhysicalMaterial({ ...opts, sheen: look.sheen, sheenRoughness: .8, sheenColor: new THREE.Color(look.color).offsetHSL(0, -.1, .12) })
-      : new THREE.MeshStandardMaterial(opts);
-  });
-}
+  /** @param {{key, color, tex, roughness, bump, glow, sheen?}} look lookOfWrap's (not null) @returns {THREE.Material} */
+  function paperMaterial(look) {
+    return once(`paper:${look.key}`, () => {
+      const n = PAPER_REPEAT[look.tex] || 2, map = grain(look.tex, [n, n]);
+      const opts = { map, bumpMap: map, bumpScale: look.bump, color: look.color, roughness: look.roughness, metalness: 0,
+        emissive: look.color, emissiveIntensity: look.glow, side: THREE.DoubleSide };
+      return look.sheen
+        ? new THREE.MeshPhysicalMaterial({ ...opts, sheen: look.sheen, sheenRoughness: .8, sheenColor: new THREE.Color(look.color).offsetHSL(0, -.1, .12) })
+        : new THREE.MeshStandardMaterial(opts);
+    });
+  }
 
-/** @param {{key, color, matte}} look lookOfRibbon's: satin has a sheen and a soft highlight along it, jute is matte twine */
-export function ribbonMaterial(look) {
-  return once(`ribbon:${look.key}`, () => {
-    if (look.matte) {
-      const map = grain('jute', JUTE_REPEAT);
-      return new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: JUTE_BUMP, color: look.color, roughness: 1, side: THREE.DoubleSide });
-    }
-    return new THREE.MeshPhysicalMaterial({ color: look.color, roughness: .32, metalness: 0, sheen: 1, sheenRoughness: .3,
-      sheenColor: new THREE.Color(look.color).offsetHSL(0, -.05, .25), clearcoat: .35, clearcoatRoughness: .25, side: THREE.DoubleSide });
-  });
-}
+  /** @param {{key, color, matte}} look lookOfRibbon's: satin has a sheen and a soft highlight along it, jute is matte twine */
+  function ribbonMaterial(look) {
+    return once(`ribbon:${look.key}`, () => {
+      if (look.matte) {
+        const map = grain('jute', JUTE_REPEAT);
+        return new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: JUTE_BUMP, color: look.color, roughness: 1, side: THREE.DoubleSide });
+      }
+      return new THREE.MeshPhysicalMaterial({ color: look.color, roughness: .32, metalness: 0, sheen: 1, sheenRoughness: .3,
+        sheenColor: new THREE.Color(look.color).offsetHSL(0, -.05, .25), clearcoat: .35, clearcoatRoughness: .25, side: THREE.DoubleSide });
+    });
+  }
 
-/** frees every material and grain made so far (the stage's dispose) */
-export function disposeLooks() {
-  made.forEach(m => { m.map?.dispose(); m.dispose(); });
-  made.clear();
+  function dispose() {
+    made.forEach(m => { m.map?.dispose(); m.dispose(); });
+    made.clear();
+  }
+
+  return { paperMaterial, ribbonMaterial, dispose };
 }

@@ -36,7 +36,8 @@ function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
   const found = { pickDomeAngles: typeof pickDomeAngles, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
     qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
-    stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE };
+    stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN,
+    STAGE_SIZE_FILLER_WIDEN: typeof STAGE_SIZE_FILLER_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE, BLOOM_CUT_TIP: typeof BLOOM_CUT_TIP };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
   if (missing.length) throw new Error(`stage3d: classic scripts not loaded first (${missing.join(', ')})`);
 }
@@ -219,6 +220,7 @@ export function createStage3d(opts) {
      first place when it fits, without a flight (a flight from nowhere would start at distance 0) */
   let viewBeforeFit = null;
   function setView(view) {
+    applyPending();   // an undo brings the bouquet and its view together: fly to the new bouquet's frame, not the old one
     if (!R) { viewBeforeFit = view; return; }
     const dir = (view === 'top' ? TOP_DIR : SIDE_DIR).clone();
     const dist = camera.position.distanceTo(target) || fitDistance();

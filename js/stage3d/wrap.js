@@ -2,7 +2,7 @@
    (classic-script globals wrapGeomPaper / wrapGeomStems / wrapGeomBow). Look from the realism trial (docs/mockups/realism-trial/wrap.js). */
 import * as THREE from 'three';
 import { lookOfWrap, lookOfRibbon } from './look-keys.js';
-import { paperMaterial, ribbonMaterial, disposeLooks } from './looks.js';
+import { createLooks } from './looks.js';
 
 const STEM_COLOR = '#5f7a43';
 const STEM_SIDES = 6;
@@ -48,6 +48,7 @@ export function createWrap({ wraps, ribbons }) {
   const group = new THREE.Group();
   const paper = new THREE.Group(), stems = new THREE.Group(), bow = new THREE.Group();
   group.add(paper, stems, bow);
+  const { paperMaterial, ribbonMaterial, dispose: disposeLooks } = createLooks();
   const stemMat = new THREE.MeshStandardMaterial({ color: STEM_COLOR, roughness: .7 });
   const stemGeo = new THREE.CylinderGeometry(1, 1, 1, STEM_SIDES, 1);
   let bowR = null;

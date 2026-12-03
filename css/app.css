@@ -290,6 +290,10 @@ body.ordering .shop,body.ordering .builder{display:none}
 
 /* «Показать вживую» */
 .real-btn{box-shadow:var(--sh-sm);border-color:var(--line)}
+/* the WebGL stage could not start (js/app.js showStageError): a calm note where the bouquet would be */
+.stage-error{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s-3);padding:var(--s-6);text-align:center;color:var(--text2);font-size:14px}
+.stage-error[hidden]{display:none}
+.stage-error p{margin:0;max-width:28ch}
 .real-btn:disabled,.order-actions .btn:disabled{opacity:.4;cursor:default}
 /* Narrow phones: the labelled button doesn't fit beside «Сбоку / Сверху», so it becomes a round icon like its
    neighbours; the label stays for screen readers and the full button is still in the order panel. */
