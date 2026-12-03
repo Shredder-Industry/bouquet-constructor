@@ -90,6 +90,22 @@ export function createWrap({ wraps, ribbons }) {
     inst.computeBoundingSphere();
   }
 
+  /* the two tails hang from the knot (wrapGeomBow: band, loop, tail, loop, tail, knot): a swing turns them round it */
+  const TAILS = [2, 4];
+  /** @param {number} angle radians round the knot, in the front plane; 0 puts them back */
+  function swayTails(angle) {
+    if (bowR === null) return;
+    const r = WRAP_GEOM_TIE_R * bowR * 1.12, pivot = new THREE.Vector3(0, WRAP_GEOM.TIE_Y * bowR, r + 4);
+    const c = Math.cos(angle), s = Math.sin(angle);
+    TAILS.forEach(i => {
+      const m = bow.children[i];
+      if (!m) return;
+      m.rotation.z = angle;
+      // turn round the knot, not round the bouquet's axis: position = pivot − R·pivot
+      m.position.set(pivot.x - (pivot.x * c - pivot.y * s), pivot.y - (pivot.x * s + pivot.y * c), 0);
+    });
+  }
+
   /** @param {{wrap?: string, ribbon?: string}} look catalogue keys; @returns {boolean} whether anything changed (a new shadow) */
   function setLook({ wrap, ribbon } = {}) {
     const nextPaper = wrap === undefined ? paperLook : lookOfWrap(wrap, wraps);
@@ -114,5 +130,5 @@ export function createWrap({ wraps, ribbons }) {
     disposeLooks();
   }
 
-  return { group, set, setStems, setLook, dispose };
+  return { group, set, setStems, setLook, swayTails, dispose };
 }

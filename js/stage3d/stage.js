@@ -9,13 +9,14 @@ import { createWorld } from './world.js';
 import { createHeads } from './heads.js';
 import { createWrap } from './wrap.js';
 import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
-import { TWEEN, tweenPlan, tweenShown, tweenEase } from './tween.js';
+import { TWEEN, tweenPlan, tweenShown, tweenEase, tweenSway } from './tween.js';
 
 const QUALITY_KEY = 'bouquet-quality';
 const QUALITY_WINDOW_MS = 2000;   // qualityStep's window
 const TAP_PX = 6;                 // a pointer that moved less than this is a tap, not a drag or a turn
 const FLY_MS = 600;               // setView's camera flight
 const FOV = 30;
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
 /* the trial's side view: a little above the bouquet, its target a third of R below the binding (the wrap hangs below) */
 const SIDE_DIR = new THREE.Vector3(0, .6, 8).normalize();
 const TOP_DIR = new THREE.Vector3(0, 1, .001).normalize();   // a hair off the pole: OrbitControls cannot look straight down
@@ -211,7 +212,10 @@ export function createStage3d(opts) {
     drag = null;
     controls.enabled = !fly;
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-    if (dropped && d.moved) onDrop(d.id);
+    if (dropped && d.moved) {
+      if (!reducedMotion()) budSway = { id: d.id, start: performance.now() };   // the bud nods as it settles
+      onDrop(d.id);
+    }
     if (fitPending) fitCamera();
   }
 
@@ -305,7 +309,7 @@ export function createStage3d(opts) {
     applyPending();
     if (fly) stepFly(now); else controls.update();
     if (camGlide && !fly) stepCamGlide(now);
-    if (tracks.size) stepMotion(now);
+    if (tracks.size || budSway || tailSway) stepMotion(now);
     const drew = dirty;
     if (dirty) { renderer.render(scene, camera); dirty = false; lastTriangles = renderer.info.render.triangles; overlay?.frame(now); }
     measure(now, drew);
@@ -352,6 +356,10 @@ export function createStage3d(opts) {
 
   /* ---------- motion (js/stage3d/tween.js) ---------- */
   let tracks = new Map(), rots = new Map();
+  /* a dropped bud nods, the ribbon tails swing after a change: {id?, start}; drawn by stepMotion, no shadow pass */
+  let budSway = null, tailSway = null;
+  const BUD_SWAY = { ms: 1000, amp: 4 * Math.PI / 180 }, TAIL_SWAY = { ms: 1200, amp: 6 * Math.PI / 180 };
+  const swayTailsNow = () => { if (!reducedMotion()) tailSway = { start: performance.now() }; };
   let metaOf = new Map();   // id → {id, kind, filler} of every head drawn, leaving ones included
   const footY = () => (size ? size.footY : WRAP_GEOM.STEM_BOTTOM * (layout.R || R || 1));
   const poseOf = h => ({ head: h.head, dir: h.dir, size: h.size, scale: 1 });
@@ -366,16 +374,22 @@ export function createStage3d(opts) {
     if (first || reducedMotion()) { tracks = new Map(); metaOf = new Map(layout.heads.map(h => [h.id, metaOf.get(h.id)])); return; }
     tracks = tweenPlan(seen, next, now, { tieY: WRAP_GEOM.TIE_Y * layout.R, still: drag ? drag.id : null });
     if (![...tracks.values()].some(t => t.from !== t.to)) tracks = new Map();
+    // a bud dragged around moves its neighbours every pointermove: the tails swing once it is dropped, not all along
+    if (tracks.size && !drag) swayTailsNow();
   }
 
   /* heads and stems where the tracks have them at `now` (heads by their meta, poses from the tracks or the layout) */
   function drawMotion(now) {
     const seen = tweenShown(tracks, now);
     const list = [];
+    const nod = budSway ? tweenSway((now - budSway.start) / BUD_SWAY.ms, BUD_SWAY.amp) : 0;
     for (const [id, meta] of metaOf) {
       const pose = seen.get(id) || (tracks.has(id) ? null : layout.heads.find(h => h.id === id));
-      if (pose) list.push({ ...meta, head: pose.head, dir: pose.dir, size: pose.size, scale: pose.scale ?? 1 });
+      if (!pose) continue;
+      const dir = nod && budSway.id === id ? nodded(pose.dir, nod) : pose.dir;
+      list.push({ ...meta, head: pose.head, dir, size: pose.size, scale: pose.scale ?? 1 });
     }
+    if (tailSway) wrap.swayTails(tweenSway((now - tailSway.start) / TAIL_SWAY.ms, TAIL_SWAY.amp));
     heads.set(list, id => rots.get(id), shown ? shown.selectedId : null);
     wrap.setStems(list, layout.R, footY());
     markDirty();
@@ -384,8 +398,18 @@ export function createStage3d(opts) {
   /* each frame while anything moves; when all are done the bouquet is drawn as laid out and its shadows once */
   function stepMotion(now) {
     drawMotion(now);
+    if (budSway && now - budSway.start >= BUD_SWAY.ms) budSway = null;
+    if (tailSway && now - tailSway.start >= TAIL_SWAY.ms) { tailSway = null; wrap.swayTails(0); }
     if ([...tracks.values()].some(t => now < t.start + t.ms)) return;
-    finishMotion();
+    if (tracks.size) finishMotion();
+  }
+  /* a head's direction tipped by `angle` round the horizontal axis across it: a nod in place */
+  function nodded(dir, angle) {
+    const d = new THREE.Vector3(dir.x, dir.y, dir.z);
+    const axis = new THREE.Vector3().crossVectors(d, UP_AXIS);
+    if (axis.lengthSq() < 1e-6) axis.set(1, 0, 0);   // standing straight up: nod towards the viewer
+    d.applyAxisAngle(axis.normalize(), angle);
+    return { x: d.x, y: d.y, z: d.z };
   }
   function finishMotion() {
     if (!tracks.size) return;
