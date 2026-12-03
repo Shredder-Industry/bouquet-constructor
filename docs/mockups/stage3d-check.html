@@ -68,7 +68,7 @@ import { createStage3d } from '../../js/stage3d/stage.js';
 
 const TILT_MAX = 68, SEED = 1, PRESET = 'Нежный';
 const catalog = { ...applyShop(LIBRARY, SHOP), library: LIBRARY };
-const scene = createScene3d(catalog, { tiltMax: TILT_MAX, headPow: 1 });
+const scene = createScene3d(catalog, { tiltMax: TILT_MAX, headPow: 1, spreadSettle: true });
 const preset = catalog.presets.find(p => p.name === PRESET);
 if (!preset) throw new Error(`preset ${PRESET} not in the catalogue`);
 const r = ART.rng(SEED);
