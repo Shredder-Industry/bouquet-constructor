@@ -170,7 +170,7 @@
     views.sizes.forEach(s => ['side', 'top'].forEach(v => { new Image().src = s[v].src; }));
   }
   function renderStage(quiet) {
-    if (ENGINE_WEBGL) { webgl?.update(state.stems, selected); return; }   // nothing until the stage is ready, see below
+    if (ENGINE_WEBGL) { webgl?.update(state.stems, selected, {wrap: state.wrap, ribbon: state.ribbon}); return; }   // nothing until the stage is ready, see below
     const snap = quiet || stageStill ? null : window.stageMotion?.before(svg);
     // while a bud is dragged the 3D stage keeps the wrap photo's size, so the paper does not flicker (js/scene3d.js)
     const {base, label, markup} = SCENE.render(state, selected, {dragging: Boolean(drag || nudgeHold)}), jump = framedView !== state.view;
@@ -238,7 +238,7 @@
     svg.setAttribute('hidden', '');
     canvas.hidden = false;
     whenStage3d().then(({createStage3d}) => {
-      webgl = createStage3d({canvas, kinds: KINDS, tiltMax: WEBGL_TILT_MAX, layoutOf: SCENE.layout3d,
+      webgl = createStage3d({canvas, kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_TILT_MAX, layoutOf: SCENE.layout3d,
         onPick: id => { selected = id; render(); },
         onDrag: (id, az, tilt) => { state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
         onDrop: id => putDown(id),

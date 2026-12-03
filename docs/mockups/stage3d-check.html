@@ -78,7 +78,7 @@ const status = document.getElementById('status');
 
 const stage = createStage3d({
   canvas: document.getElementById('stage'),
-  kinds: catalog.kinds,
+  kinds: catalog.kinds, wraps: catalog.wraps, ribbons: catalog.ribbons,
   tiltMax: TILT_MAX,
   layoutOf: list => scene.layout3d(list),
   onPick: id => { selected = id; stage.update(stems, selected); },

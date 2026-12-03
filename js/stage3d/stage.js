@@ -47,7 +47,7 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 
 /**
  * @param {{canvas: HTMLCanvasElement, kinds: object, tiltMax: number, layoutOf: (stems: object[]) => {R: number, heads: object[]},
- *   onPick?: (id) => void, onDrag?: (id, az: number, tilt: number) => void, onDrop?: (id) => void, onEmpty?: () => void,
+ *   wraps: object, ribbons: object, onPick?: (id) => void, onDrag?: (id, az: number, tilt: number) => void, onDrop?: (id) => void, onEmpty?: () => void,
  *   base?: string|URL}} opts base = the site root the model paths are relative to (default: two folders above this file)
  */
 export function createStage3d(opts) {
@@ -60,7 +60,7 @@ export function createStage3d(opts) {
   let quality = qualityState(qualityStart(readSavedLevel()), performance.now());
   const world = createWorld(canvas, quality.level);
   const { renderer, scene } = world;
-  const wrap = createWrap();
+  const wrap = createWrap({ wraps: opts.wraps, ribbons: opts.ribbons });
   /* the stage draws only when something changed (a phone's battery): every change below calls markDirty */
   let dirty = true;
   const markDirty = () => { dirty = true; };
@@ -260,9 +260,11 @@ export function createStage3d(opts) {
      rebuilt at most once per frame, here */
   function applyPending() {
     if (!pending) return;
-    const { stems, selectedId } = pending;
+    const { stems, selectedId, look } = pending;
     pending = null;
     markDirty();
+    // a new wrap or ribbon only swaps materials (and the paper's shadow): heads and stems stay as they are
+    if (wrap.setLook(look)) renderer.shadowMap.needsUpdate = true;
     // the same stems with another selection: only the instance colours change, no geometry and no shadow pass
     if (shown && shown.stems === stems) {
       if (shown.selectedId !== selectedId) heads.select(selectedId);
@@ -283,9 +285,10 @@ export function createStage3d(opts) {
     renderer.shadowMap.needsUpdate = true;
   }
 
-  /** stems: the app's state (a new array when the bouquet changed); selectedId: the stem drawn a little brighter */
-  function update(stems, selectedId) {
-    pending = { stems, selectedId };
+  /** stems: the app's state (a new array when the bouquet changed); selectedId: the stem drawn a little brighter;
+   * look: {wrap, ribbon} catalogue keys (js/library.js wraps / ribbons) */
+  function update(stems, selectedId, look = {}) {
+    pending = { stems, selectedId, look };
   }
 
   /** @returns {Promise<string>} PNG base64 without the data: prefix, on white, from the current camera. The drawing buffer is
@@ -323,6 +326,7 @@ export function createStage3d(opts) {
     overlay?.dispose();
     observer.disconnect();
     controls.dispose();
+    wrap.dispose();
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => canvas.removeEventListener(t, [onDown, onMove, onUp, onCancel][i]));
     renderer.dispose();
   }
