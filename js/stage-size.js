@@ -64,12 +64,19 @@
     return { targetY: (size.topY + size.footY) / 2, dist: Math.max(half * margin / tan, size.reach * margin / (tan * aspect)) };
   }
 
+  /** @param {number} was the camera's distance now @param {number} prevFit the fitted distance it was zoomed from
+   * @param {number} nextFit the fitted distance for the new canvas @returns {number} the same zoom on the new canvas */
+  function stageSizeKeepZoom(was, prevFit, nextFit) {
+    return prevFit > 0 && was > 0 ? nextFit * was / prevFit : nextFit;
+  }
+
   root.stageSizeOf = stageSizeOf;
+  root.stageSizeKeepZoom = stageSizeKeepZoom;
   root.stageSizeShot = stageSizeShot;
   root.STAGE_SIZE_SHOT = SHOT;
   root.stageSizeRefit = stageSizeRefit;
   root.STAGE_SIZE_WIDEN = WIDEN;
   root.STAGE_SIZE_FILLER_WIDEN = FILLER_WIDEN;
-  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, stageSizeShot, STAGE_SIZE_SHOT: SHOT, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
+  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, stageSizeKeepZoom, stageSizeShot, STAGE_SIZE_SHOT: SHOT, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null : { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM, bouquetSizeCm });

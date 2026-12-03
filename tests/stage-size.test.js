@@ -83,3 +83,7 @@ test('stageSizeOf gives the reach in scene units', () => {
   const sz = stageSizeOf(layoutOf(presetKinds(preset('Нежный'))), kinds, 0);
   assert.ok(Math.abs(sz.reach * STAGE_SIZE_CM_PER_UNIT * 2 - sz.diameterExactCm) < 1e-9);
 });
+
+const { stageSizeKeepZoom } = require('../js/stage-size.js');
+test('a zoom of half the fit stays half after a resize', () => assert.equal(stageSizeKeepZoom(400, 800, 1000), 500));
+test('no previous fit: the new fit', () => assert.equal(stageSizeKeepZoom(0, 0, 1000), 1000));

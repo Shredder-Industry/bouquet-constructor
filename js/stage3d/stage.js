@@ -36,7 +36,7 @@ const BUSY_SHARE = .9;
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
   const found = { pickDomeAngles: typeof pickDomeAngles, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
-    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
+    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, stageSizeKeepZoom: typeof stageSizeKeepZoom, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
     stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN,
     STAGE_SIZE_FILLER_WIDEN: typeof STAGE_SIZE_FILLER_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE, BLOOM_CUT_TIP: typeof BLOOM_CUT_TIP };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
@@ -98,13 +98,14 @@ export function createStage3d(opts) {
   };
   /* the camera steps to the bouquet's size, keeping the way it looks (the first time, the trial's side view) */
   /* glide: the camera moves to its new frame over the flowers' own motion, instead of jumping (stage 3) */
-  function fitCamera({ glide = false } = {}) {
+  /* dist: a distance to keep (a resize keeps the customer's zoom) instead of the fitted one */
+  function fitCamera({ glide = false, dist: keep = null } = {}) {
     const fromTarget = target.clone(), fromPos = camera.position.clone();
     const sameDome = !refitTo || refitTo.R === R;   // a new radius (a new bouquet) frames afresh, whatever the zoom
     if (refitTo) {
       ({ R, size } = refitTo);
       refitTo = null;
-      world.fit(R, size ? size.footY : WRAP_GEOM.STEM_BOTTOM * R);
+      world.fit(R, size ? size.footY : WRAP_GEOM.STEM_BOTTOM * R, size ? size.topY : null, size ? size.reach : null);
     }
     if (!R) return;
     const first = viewBeforeFit === 'top' ? TOP_DIR.clone() : SIDE_DIR.clone();
@@ -115,7 +116,7 @@ export function createStage3d(opts) {
     const f = framed();
     target.set(0, f ? (f.top + f.bottom) / 2 : TARGET_Y * R, 0);
     // a customer who zoomed out (to see the whole stems) stays out; a closer camera steps back to the bouquet's size
-    const dist = sameDome ? Math.max(fitDistance(), was) : fitDistance();
+    const dist = keep ?? (sameDome ? Math.max(fitDistance(), was) : fitDistance());
     camera.position.copy(target).addScaledVector(dir, dist);
     camera.near = R * .05;
     camera.far = R * 30;
@@ -145,14 +146,18 @@ export function createStage3d(opts) {
     if (k >= 1) camGlide = null;
   }
 
+  /* a turned phone or a resized window keeps the customer's zoom: the same share of the fitted distance */
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    const placed = R && camera.position.lengthSq() > 0;
+    const prevFit = placed ? fitDistance() : 0, was = placed ? camera.position.distanceTo(target) : 0;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     markDirty();
-    if (drag) fitPending = true; else fitCamera();
+    if (drag) fitPending = true;
+    else fitCamera({ dist: placed && !refitTo ? stageSizeKeepZoom(was, prevFit, fitDistance()) : null });
   }
 
   /* pointerdown is listened to BEFORE OrbitControls connects: a press on a head switches the controls off before they see it */

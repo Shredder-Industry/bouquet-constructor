@@ -7,7 +7,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 const BACKGROUND = '#f3eee9';
 const FLOOR_DROP = 2;          // the floor sits just under the stems' feet (scene units)
 const FLOOR_SPAN = 8;          // × R: wide enough for the longest shadow
-const SHADOW_SPAN = 1.8;       // × R: the sun's shadow box round the bouquet
+const SHADOW_SPAN = 1.8;       // × R: the sun's shadow box round the bouquet (before its size is known)
+const SHADOW_AIR = .04;        // × the box's width: room round the fitted shadow box
+const PAPER_REACH = 1.3;   // × R: the paper's flare reaches past the heads
 const SHADOW_FOOT = 1.2;       // × the stems' depth below the binding, when that is the larger
 
 /** @param {HTMLCanvasElement} canvas @param {string} level a QUALITY level */
@@ -40,14 +42,34 @@ export function createWorld(canvas, level) {
   scene.add(floor);
 
   /* the sun, its shadow box and the floor follow the bouquet's size; footY: where the stems end (js/stage-size.js) */
-  function fit(R, footY = WRAP_GEOM.STEM_BOTTOM * R) {
+  /* the sun, its shadow box and the floor follow the bouquet's size; footY: where the stems end (js/stage-size.js).
+     With the bouquet's top and reach the shadow box is the bouquet's own box seen from the sun (an asymmetric fit):
+     a square box big enough for honest long stems blurred the heads' and paper's shadows three times over */
+  function fit(R, footY = WRAP_GEOM.STEM_BOTTOM * R, topY = null, reach = null) {
     sun.position.set(-R * 1.6, R * 3, R * 2.2);
-    const s = Math.max(SHADOW_SPAN * R, -footY * SHADOW_FOOT);   // long stems still cast their shadow
-    Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: R * .5, far: R * 8 - footY * 2 });
+    if (topY === null || reach === null) {
+      const s = Math.max(SHADOW_SPAN * R, -footY * SHADOW_FOOT);   // long stems still cast their shadow
+      Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: R * .5, far: R * 8 - footY * 2 });
+    } else {
+      Object.assign(sun.shadow.camera, shadowBox(footY - FLOOR_DROP, topY, Math.max(reach, PAPER_REACH * R)));
+    }
     sun.shadow.camera.updateProjectionMatrix();
     floor.scale.set(R * FLOOR_SPAN, R * FLOOR_SPAN, 1);
     floor.position.y = footY - FLOOR_DROP;
     renderer.shadowMap.needsUpdate = true;
+  }
+
+  /* the box round the bouquet (x, z within ±reach, y from the floor to the top) in the sun's view, as three's
+     DirectionalLightShadow sees it (from the light, looking at its target at the origin), with a little air */
+  function shadowBox(bottom, top, reach) {
+    const view = new THREE.Matrix4().lookAt(sun.position, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).setPosition(sun.position).invert();
+    const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity), v = new THREE.Vector3();
+    for (const x of [-reach, reach]) for (const y of [bottom, top]) for (const z of [-reach, reach]) {
+      v.set(x, y, z).applyMatrix4(view);
+      lo.min(v); hi.max(v);
+    }
+    const air = (hi.x - lo.x) * SHADOW_AIR;
+    return { left: lo.x - air, right: hi.x + air, bottom: lo.y - air, top: hi.y + air, near: Math.max(.1, -hi.z - air), far: -lo.z + air };
   }
 
   /* sharpness and shadow detail of a quality level; a new shadow size needs a fresh shadow map */
