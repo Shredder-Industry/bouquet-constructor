@@ -41,7 +41,9 @@ for (const kind of kinds) {
   const row = { kind };
   for (const level of LEVELS) {
     const { tex, tris } = QUALITY[level], dst = `${OUT}/${kind}-${level}.glb`;
-    await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`, '--tris', String(tris)]);
+    // flowers are cut to their bloom (js/bloom-cut.js); greenery is drawn whole, as a sprig
+    const bloom = LIBRARY.flowers[kind].filler ? [] : ['--bloom'];
+    await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`, '--tris', String(tris), ...bloom]);
     row[level] = (await stat(dst)).size / MB;
     row[`${level}Tris`] = await triangles(dst);
   }

@@ -10,8 +10,8 @@ function feed(st, fpsList, from = 6000) {
 test('the levels carry the exact budgets', () => {
   assert.deepEqual(QUALITY_LEVELS, ['low', 'mid', 'high']);
   assert.deepEqual(QUALITY.low, { pixelRatio: 1, shadowMap: 512, tex: 512, tris: 4000 });
-  assert.deepEqual(QUALITY.mid, { pixelRatio: 1.5, shadowMap: 1024, tex: 768, tris: 10000 });
-  assert.deepEqual(QUALITY.high, { pixelRatio: 2, shadowMap: 2048, tex: 1024, tris: 20000 });
+  assert.deepEqual(QUALITY.mid, { pixelRatio: 1.5, shadowMap: 1024, tex: 1024, tris: 10000 });
+  assert.deepEqual(QUALITY.high, { pixelRatio: 2, shadowMap: 2048, tex: 2048, tris: 20000 });
 });
 
 test('starts mid, or at the level saved on this device', () => {

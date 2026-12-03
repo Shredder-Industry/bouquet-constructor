@@ -78,3 +78,12 @@ test('a lower cap gives a bigger dome: the same heads need more room to fit', ()
   const sizes = Array.from({ length: 25 }, () => 86);
   assert.ok(domeRadius(sizes, 60) > domeRadius(sizes));
 });
+
+test('pow 1 sizes heads in proportion to their centimetres', () => {
+  assert.ok(Math.abs(domeHeadSize({ cm: { head: 18 } }, 1) - 86 * 18 / 7) < 1e-9);
+  assert.equal(domeHeadSize({ cm: { head: 7 } }, 1), 86);
+});
+
+test('the default softening is unchanged', () => {
+  assert.equal(domeHeadSize({ cm: { head: 18 } }), 86 * Math.pow(18 / 7, .6));
+});

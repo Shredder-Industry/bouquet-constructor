@@ -3,10 +3,12 @@
    Classic script, see js/dome.js. */
 
 const QUALITY_LEVELS = ['low', 'mid', 'high'];
+/* textures (stage 2): fal's atlas is half empty and that half costs a JPEG almost nothing, so a bigger texture adds only
+   5–25% to a model's file — the mid level got 1024 and the high one 2048 for sharper blooms */
 const QUALITY = {
   low: { pixelRatio: 1, shadowMap: 512, tex: 512, tris: 4000 },
-  mid: { pixelRatio: 1.5, shadowMap: 1024, tex: 768, tris: 10000 },
-  high: { pixelRatio: 2, shadowMap: 2048, tex: 1024, tris: 20000 },
+  mid: { pixelRatio: 1.5, shadowMap: 1024, tex: 1024, tris: 10000 },
+  high: { pixelRatio: 2, shadowMap: 2048, tex: 2048, tris: 20000 },
 };
 
 const QUALITY_UP_FPS = 58;       // a window this smooth counts towards stepping up

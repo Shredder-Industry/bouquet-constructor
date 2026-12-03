@@ -10,7 +10,8 @@
   const ENGINE = new URLSearchParams(location.search).get('engine');
   const ENGINE_3D = ENGINE === '3d', ENGINE_WEBGL = ENGINE === 'webgl', IN_3D = ENGINE_3D || ENGINE_WEBGL;
   const WEBGL_TILT_MAX = 68;
-  const SCENE = IN_3D ? createScene3d({...CATALOG, library: LIBRARY}, ENGINE_WEBGL ? {tiltMax: WEBGL_TILT_MAX} : {})
+  const WEBGL_HEAD_POW = 1;   // heads by their centimetres on the WebGL stage (js/dome.js domeHeadSize)
+  const SCENE = IN_3D ? createScene3d({...CATALOG, library: LIBRARY}, ENGINE_WEBGL ? {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW} : {})
     : createScene({...CATALOG, library: LIBRARY});
   const {BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;
   const ENGINE_QUERY = IN_3D ? `?engine=${ENGINE}` : '';   // kept in the bouquet link
@@ -170,7 +171,13 @@
     views.sizes.forEach(s => ['side', 'top'].forEach(v => { new Image().src = s[v].src; }));
   }
   function renderStage(quiet) {
-    if (ENGINE_WEBGL) { webgl?.update(state.stems, selected); return; }   // nothing until the stage is ready, see below
+    if (ENGINE_WEBGL) {
+      if (!webgl) return;   // nothing until the stage is ready, see below
+      webgl.update(state.stems, selected, {wrap: state.wrap, ribbon: state.ribbon});
+      // the camera follows the state's view, so «Отменить» turns it back too (the stage keeps a view asked before its first fit)
+      if (state.view !== shownView) { webgl.setView(state.view); shownView = state.view; }
+      return;
+    }
     const snap = quiet || stageStill ? null : window.stageMotion?.before(svg);
     // while a bud is dragged the 3D stage keeps the wrap photo's size, so the paper does not flicker (js/scene3d.js)
     const {base, label, markup} = SCENE.render(state, selected, {dragging: Boolean(drag || nudgeHold)}), jump = framedView !== state.view;
@@ -227,27 +234,24 @@
   /* ---------- the WebGL stage (?engine=webgl): js/stage3d/ draws the bouquet on a canvas in place of the SVG ----------
      Its module (js/stage3d/boot.js) runs after this script and says so with 'stage3d-ready'. The stage turns the camera and
      drags buds on their sphere itself; the layout stays here. Gifts are not drawn on it yet, they stay in the order */
-  let webgl = null;
-  /* not just window.stage3d: until boot.js sets it, that name is the canvas itself (an element's id is a window property) */
+  let webgl = null, shownView = 'side';   // the view the WebGL camera was last sent to
   const whenStage3d = () => new Promise(resolve => {
     if (typeof window.stage3d?.createStage3d === 'function') resolve(window.stage3d);
     else document.addEventListener('stage3d-ready', () => resolve(window.stage3d), {once: true});
   });
   if (ENGINE_WEBGL) {
-    const canvas = document.getElementById('stage3d');
+    const canvas = document.getElementById('stage3dCanvas');
     svg.setAttribute('hidden', '');
     canvas.hidden = false;
     whenStage3d().then(({createStage3d}) => {
-      webgl = createStage3d({canvas, kinds: KINDS, tiltMax: WEBGL_TILT_MAX, layoutOf: SCENE.layout3d,
+      webgl = createStage3d({canvas, kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_TILT_MAX, layoutOf: SCENE.layout3d,
         onPick: id => { selected = id; render(); },
         onDrag: (id, az, tilt) => { state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
         onDrop: id => putDown(id),
         onEmpty: () => { selected = null; render(); },
       });
+      shownView = null;   // the new stage opens on its side view: renderStage hands it the state's view
       renderStage();
-      /* the stage opens on the side view; a saved top view turns once its first frame has fitted the camera to the bouquet
-         (setView before that flies to distance 0). This rAF runs after the stage's own tick in the same frame */
-      if (state.view !== 'side') requestAnimationFrame(() => webgl.setView(state.view));
     }).catch(err => console.error('stage3d: the WebGL stage did not start', err));
   }
 
@@ -447,7 +451,10 @@
   const REF_ROSE = LIBRARY.flowers.rose_red;
   const WRAP_PAD_CM = WRAP_PAD * REF_ROSE.cm.head / (REF_ROSE.photo.size * SCENE.PHOTO_HEAD_SCALE);
   function renderSizePill() {
-    const size = bouquetSizeCm(state.stems.map(s => KINDS[s.kind]), state.wrap === 'none' ? 0 : WRAP_PAD_CM);
+    const pad = state.wrap === 'none' ? 0 : WRAP_PAD_CM;
+    // the WebGL stage stands at its real size, which a big dome may take past the promise: the pill reads the stage
+    const staged = ENGINE_WEBGL && stageSizeOf(SCENE.layout3d(state.stems), KINDS, pad);
+    const size = ENGINE_WEBGL ? staged && {height: staged.heightCm, diameter: staged.diameterCm} : bouquetSizeCm(state.stems.map(s => KINDS[s.kind]), pad);
     $('sizePill').hidden = !size;
     if (size) $('sizePill').textContent = `≈ ${size.height} см · Ø ${size.diameter} см`;
   }
@@ -576,8 +583,7 @@
   $('views').addEventListener('click', ev => {
     const b = ev.target.closest('button[data-view]');
     if (!b) return;
-    update({view: b.dataset.view}, {rearrange:false});
-    webgl?.setView(state.view);
+    update({view: b.dataset.view}, {rearrange:false});   // renderStage turns the WebGL camera
   });
 
   const removeSelected = () => { if (selected) update({stems: SCENE.remove(state.stems, selected)}, {rearrange:false}); };

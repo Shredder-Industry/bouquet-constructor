@@ -6,6 +6,8 @@
 const WRAP_GEOM_TIE_Y = -.85, WRAP_GEOM_TIE_R = .085;   // where the ribbon binds the bunch, how thick the bunch is there
 const WRAP_GEOM_PAPER_BOTTOM = -.93;                    // the paper gathers just under the tie
 const WRAP_GEOM_STEM_BOTTOM = -1.6;                     // bare stems below
+const WRAP_GEOM_BUNCH = .07;                            // × R: how far a stem sits from the axis at the tie (inside TIE_R)
+const WRAP_GEOM_FOOT_FAN = .12, WRAP_GEOM_TAIL_FAN = .14;  // the feet's spread: × R, or × the tail's length if longer
 const WRAP_GEOM_FLARE = .75;                            // the cone's profile: < 1 opens fast above the tie, like a real wrap
 const WRAP_GEOM_HEAD_CLEAR = 1.05;                      // the whole head stays inside (heads are drawn a little wider than their size)
 const WRAP_GEOM_BACK_TOP = .72, WRAP_GEOM_FRONT_END = .14;   // the edge's height at the back (-Z) and at the front (+Z)
@@ -91,28 +93,34 @@ function wrapGeomPaper(heads, R) {
   })));
 }
 
-/** @returns {{from: {x,y,z}, to: {x,y,z}, width: number}[]} two segments per stem: the visible part runs from the head
+/** @param {number} [footY] where the stems end (js/stage-size.js: the bouquet's real height); default the old short tail
+ * @returns {{from: {x,y,z}, to: {x,y,z}, width: number}[]} two segments per stem: the visible part runs from the head
  * through the binding, then fans a little below it */
-function wrapGeomStems(heads, R) {
+function wrapGeomStems(heads, R, footY = WRAP_GEOM_STEM_BOTTOM * R) {
   return heads.flatMap((s, i) => {
     const width = s.filler ? 2.2 : 3.4;
     /* the stem ends a little inside its head (.82), so the cut end does not poke out of the petals */
     const head = { x: s.head.x * .82, y: s.head.y * .82, z: s.head.z * .82 };
-    const tie = { x: s.dir.x * .03 * R, y: WRAP_GEOM_TIE_Y * R, z: s.dir.z * .03 * R };
-    const foot = { x: -s.dir.x * .12 * R, y: WRAP_GEOM_STEM_BOTTOM * R - (i % 3) * .03 * R, z: -s.dir.z * .12 * R };
+    /* the bunch fills the tie (a dozen stems is a hand-thick bundle, not one strand) and its tail fans with its length:
+       stage 2's honest tails are several R long, and a fixed spread read as a lollipop stick */
+    const tieY = WRAP_GEOM_TIE_Y * R, fan = Math.max(WRAP_GEOM_FOOT_FAN * R, WRAP_GEOM_TAIL_FAN * (tieY - footY));
+    const tie = { x: s.dir.x * WRAP_GEOM_BUNCH * R, y: tieY, z: s.dir.z * WRAP_GEOM_BUNCH * R };
+    const foot = { x: -s.dir.x * fan, y: footY - (i % 3) * .03 * R, z: -s.dir.z * fan };
     return [{ from: head, to: tie, width }, { from: tie, to: foot, width }];
   });
 }
 
 /* a flat ribbon along points; side(t) gives the direction its width lies in (any length, it is normalised here) */
 function wrapGeomRibbon(points, width, side) {
-  const pos = [], indices = [];
+  const pos = [], uv = [], indices = [];
   points.forEach((p, i) => {
     const d = side(i / (points.length - 1)), len = Math.hypot(d.x, d.y, d.z) || 1, k = width / 2 / len;
     pos.push(p.x - d.x * k, p.y - d.y * k, p.z - d.z * k, p.x + d.x * k, p.y + d.y * k, p.z + d.z * k);
+    const u = i / (points.length - 1);   // along the ribbon; v across it, for a woven or twine texture
+    uv.push(u, 0, u, 1);
     if (i) indices.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
   });
-  return { positions: new Float32Array(pos), indices: new Uint32Array(indices) };
+  return { positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint32Array(indices) };
 }
 
 const wrapGeomCurve = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));

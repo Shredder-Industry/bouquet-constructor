@@ -5,6 +5,7 @@ const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
 const { camVisibleShares, camFrontHalf, camFacing, camProject } = require('../js/camera.js');
 const { createScene3d } = require('../js/scene3d.js');
+const { domeHeadSize } = require('../js/dome.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
 const scene3d = createScene3d({ ...catalog, library: LIBRARY });
@@ -509,4 +510,16 @@ test(`layout3d gives the scene's own radius and head places`, () => {
   /* the same R is what toView projects with */
   const p = steep.toView(list[0], 'side', list), q = camProject(lay.heads[0].head, 'side');
   assert.ok(Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9);
+});
+
+test('headPow reaches the layout: a hydrangea is drawn by its centimetres', () => {
+  const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68, headPow: 1 });
+  const { heads } = s.layout3d(s.arrange([{ id: 1, kind: 'hydrangea_blue', rot: 0, manual: false }], 1));
+  assert.ok(Math.abs(heads[0].size - 86 * 18 / 7) < 1e-9);
+});
+
+test('without headPow the 3D layout keeps the softened sizes', () => {
+  const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68 });
+  const { heads } = s.layout3d(s.arrange(stemsOf(catalog.presets[0]), 1));
+  heads.forEach(h => assert.equal(h.size, domeHeadSize(catalog.kinds[h.kind])));
 });

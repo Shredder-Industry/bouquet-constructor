@@ -46,6 +46,8 @@
 <script src="../../js/shot.js"></script>
 <script src="../../js/physics.js"></script>
 <script src="../../js/measure.js"></script>
+<script src="../../js/stage-size.js"></script>
+<script src="../../js/bloom-cut.js"></script>
 <script src="../../js/depth.js"></script>
 <script src="../../js/weight.js"></script>
 <script src="../../js/stem.js"></script>
@@ -66,7 +68,7 @@ import { createStage3d } from '../../js/stage3d/stage.js';
 
 const TILT_MAX = 68, SEED = 1, PRESET = 'Нежный';
 const catalog = { ...applyShop(LIBRARY, SHOP), library: LIBRARY };
-const scene = createScene3d(catalog, { tiltMax: TILT_MAX });
+const scene = createScene3d(catalog, { tiltMax: TILT_MAX, headPow: 1 });
 const preset = catalog.presets.find(p => p.name === PRESET);
 if (!preset) throw new Error(`preset ${PRESET} not in the catalogue`);
 const r = ART.rng(SEED);
@@ -78,7 +80,7 @@ const status = document.getElementById('status');
 
 const stage = createStage3d({
   canvas: document.getElementById('stage'),
-  kinds: catalog.kinds,
+  kinds: catalog.kinds, wraps: catalog.wraps, ribbons: catalog.ribbons,
   tiltMax: TILT_MAX,
   layoutOf: list => scene.layout3d(list),
   onPick: id => { selected = id; stage.update(stems, selected); },

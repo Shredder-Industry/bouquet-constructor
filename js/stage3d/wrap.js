@@ -1,33 +1,12 @@
 /* The wrap of the WebGL stage: paper sheets, bare stems and the bow, built as meshes from the typed arrays of js/wrap-geom.js
    (classic-script globals wrapGeomPaper / wrapGeomStems / wrapGeomBow). Look from the realism trial (docs/mockups/realism-trial/wrap.js). */
 import * as THREE from 'three';
+import { lookOfWrap, lookOfRibbon } from './look-keys.js';
+import { paperMaterial, ribbonMaterial, disposeLooks } from './looks.js';
 
-/* stage 1 draws every wrap in one paper and ribbon (js/library.js: powder wrap, sage ribbon); wrap choice is a later stage */
-const PAPER_COLOR = '#EBC9C7', RIBBON_COLOR = '#8DA58F', STEM_COLOR = '#5f7a43';
+const STEM_COLOR = '#5f7a43';
 const STEM_SIDES = 6;
 const UP = new THREE.Vector3(0, 1, 0);
-
-/* a light paper grain drawn here (assets/wrap/paper.jpg is a dark sample for the old flat drawing): speckle and fibres */
-function paperGrain() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d'), img = g.createImageData(256, 256);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const v = 236 + Math.random() * 19;
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
-    img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  g.strokeStyle = 'rgba(255,255,255,.35)';
-  for (let k = 0; k < 140; k++) {
-    const x = Math.random() * 256, y = Math.random() * 256, a = Math.random() * Math.PI;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 14, y + Math.sin(a) * 14); g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 
 /* wrap-geom's arrays carry no normals: they are worked out here, the paper's folds need them for light */
 function geometryOf({ positions, uvs, indices }) {
@@ -64,24 +43,28 @@ function segmentMatrix({ from, to, width }) {
   return new THREE.Matrix4().compose(a.add(b).multiplyScalar(.5), turn, new THREE.Vector3(width, len, width));
 }
 
-export function createWrap() {
+/** @param {{wraps: object, ribbons: object}} catalog the catalogue's wraps and ribbons (js/library.js) */
+export function createWrap({ wraps, ribbons }) {
   const group = new THREE.Group();
   const paper = new THREE.Group(), stems = new THREE.Group(), bow = new THREE.Group();
   group.add(paper, stems, bow);
-  const paperMat = new THREE.MeshStandardMaterial({ map: paperGrain(), color: PAPER_COLOR, roughness: .92, metalness: 0, side: THREE.DoubleSide });
   const stemMat = new THREE.MeshStandardMaterial({ color: STEM_COLOR, roughness: .7 });
   const stemGeo = new THREE.CylinderGeometry(1, 1, 1, STEM_SIDES, 1);
-  const bowMat = new THREE.MeshPhysicalMaterial({ color: RIBBON_COLOR, roughness: .42, sheen: .8, sheenRoughness: .4,
-    sheenColor: new THREE.Color(RIBBON_COLOR).offsetHSL(0, -.1, .2), side: THREE.DoubleSide });
   let bowR = null;
+  let paperLook = lookOfWrap(Object.keys(wraps)[0], wraps), ribbonLook = lookOfRibbon(Object.keys(ribbons)[0], ribbons);
+  /* the sheets are always built (hidden without a wrap), so a later wrap needs no rebuild: they wear the last paper chosen */
+  let lastPaper = paperLook || lookOfWrap(Object.keys(wraps).find(k => lookOfWrap(k, wraps)), wraps);
+  const paperMat = () => paperMaterial(lastPaper);
 
-  /** heads: layout3d's heads; R: the dome's radius. Paper and stems follow the heads; the bow only R */
-  function set(heads, R) {
+  /** heads: layout3d's heads; R: the dome's radius; footY: where the stems end (js/stage-size.js). Paper and stems
+   * follow the heads; the bow only R */
+  function set(heads, R, footY) {
     clearGroup(paper);
-    addMeshes(paper, wrapGeomPaper(heads, R), paperMat);
+    addMeshes(paper, wrapGeomPaper(heads, R), paperMat());
+    paper.visible = Boolean(paperLook);
 
     clearGroup(stems, stemGeo);
-    const segs = wrapGeomStems(heads, R);
+    const segs = wrapGeomStems(heads, R, footY);
     if (segs.length) {
       // one draw for every stem: a bouquet of 51 stems is 102 segments
       const inst = new THREE.InstancedMesh(stemGeo, stemMat, segs.length);
@@ -93,10 +76,34 @@ export function createWrap() {
 
     if (R !== bowR) {
       clearGroup(bow);
-      addMeshes(bow, wrapGeomBow(R), bowMat);
+      addMeshes(bow, wrapGeomBow(R), ribbonMaterial(ribbonLook));
       bowR = R;
     }
   }
 
-  return { group, set };
+  /** @param {{wrap?: string, ribbon?: string}} look catalogue keys; @returns {boolean} whether anything changed (a new shadow) */
+  function setLook({ wrap, ribbon } = {}) {
+    const nextPaper = wrap === undefined ? paperLook : lookOfWrap(wrap, wraps);
+    const nextRibbon = ribbon === undefined ? ribbonLook : lookOfRibbon(ribbon, ribbons);
+    const changed = nextPaper?.key !== paperLook?.key || nextRibbon.key !== ribbonLook.key;
+    paperLook = nextPaper;
+    ribbonLook = nextRibbon;
+    if (paperLook) lastPaper = paperLook;
+    // «Без упаковки» only hides the sheets: they keep following the heads, ready for the next paper
+    paper.visible = Boolean(paperLook);
+    paper.children.forEach(m => { m.material = paperMat(); });
+    bow.children.forEach(m => { m.material = ribbonMaterial(ribbonLook); });
+    return changed;
+  }
+
+  function dispose() {
+    clearGroup(paper);
+    clearGroup(stems);
+    clearGroup(bow);
+    stemGeo.dispose();
+    stemMat.dispose();
+    disposeLooks();
+  }
+
+  return { group, set, setLook, dispose };
 }
