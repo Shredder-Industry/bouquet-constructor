@@ -9,7 +9,7 @@ import { createWorld } from './world.js';
 import { createHeads } from './heads.js';
 import { createWrap } from './wrap.js';
 import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
-import { TWEEN, tweenPlan, tweenShown, tweenEase, tweenSway } from './tween.js';
+import { TWEEN, tweenPlan, tweenShown, tweenSeen, tweenEase, tweenSway } from './tween.js';
 
 const QUALITY_KEY = 'bouquet-quality';
 const QUALITY_WINDOW_MS = 2000;   // qualityStep's window
@@ -110,8 +110,12 @@ export function createStage3d(opts) {
     if (!R) return;
     const first = viewBeforeFit === 'top' ? TOP_DIR.clone() : SIDE_DIR.clone();
     viewBeforeFit = null;
+    /* a view flight still on its way: the new frame takes the view it was flying to, and a glide carries on from here
+       (otherwise the flight landed on its own old frame and the glide then pulled the camera back to the old view) */
+    const flyingTo = fly ? fly.endDir.clone() : null;
+    if (fly) { fly = null; controls.enabled = !drag; glide = true; }
     const placed = camera.position.lengthSq() > 0;
-    const dir = placed ? camera.position.clone().sub(target).normalize() : first;
+    const dir = flyingTo || (placed ? camera.position.clone().sub(target).normalize() : first);
     const was = placed ? camera.position.distanceTo(target) : 0;
     const f = framed();
     target.set(0, f ? (f.top + f.bottom) / 2 : TARGET_Y * R, 0);
@@ -136,6 +140,15 @@ export function createStage3d(opts) {
   }
 
   let camGlide = null;
+  /* the glide jumps to its end: the camera's target and place are the new frame's before anything else moves it */
+  function endCamGlide() {
+    if (!camGlide) return;
+    target.copy(camGlide.toTarget);
+    controls.target.copy(target);
+    camera.position.copy(camGlide.toPos);
+    camGlide = null;
+    markDirty();
+  }
   function stepCamGlide(now) {
     const k = tweenEase((now - camGlide.start) / camGlide.ms);
     target.lerpVectors(camGlide.fromTarget, camGlide.toTarget, k);
@@ -150,6 +163,7 @@ export function createStage3d(opts) {
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    endCamGlide();   // the zoom is measured from where the camera is going, not from the middle of a glide
     const placed = R && camera.position.lengthSq() > 0;
     const prevFit = placed ? fitDistance() : 0, was = placed ? camera.position.distanceTo(target) : 0;
     renderer.setSize(w, h, false);
@@ -168,7 +182,9 @@ export function createStage3d(opts) {
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.enablePan = false;
-  controls.addEventListener('change', markDirty);   // fires on every turn, zoom and damping step
+  controls.addEventListener('change', markDirty);
+  // the customer's own turn or pinch wins over a glide: it stops where it is, nothing lerps over their gesture
+  controls.addEventListener('start', () => { camGlide = null; });   // fires on every turn, zoom and damping step
 
   /* ---------- pointer ---------- */
   const pointers = new Set();
@@ -247,6 +263,7 @@ export function createStage3d(opts) {
   let viewBeforeFit = null;
   function setView(view) {
     applyPending();   // an undo brings the bouquet and its view together: fly to the new bouquet's frame, not the old one
+    endCamGlide();    // a glide still running would land after the flight, back on the old view
     if (!R) { viewBeforeFit = view; return; }
     const dir = (view === 'top' ? TOP_DIR : SIDE_DIR).clone();
     const dist = camera.position.distanceTo(target) || fitDistance();
@@ -257,7 +274,7 @@ export function createStage3d(opts) {
     const end = new THREE.Spherical().setFromVector3(to.clone().sub(target));
     let dTheta = end.theta - from.theta;
     dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));   // the short way round
-    fly = { from, dTheta, dPhi: end.phi - from.phi, dRadius: end.radius - from.radius, start: performance.now() };
+    fly = { from, dTheta, dPhi: end.phi - from.phi, dRadius: end.radius - from.radius, start: performance.now(), endDir: dir };
     /* a press during the flight must not pile up OrbitControls deltas that jump in when it lands (a head drag cannot
        start during a flight, so this never fights the drag's own switch) */
     controls.enabled = false;
@@ -374,7 +391,7 @@ export function createStage3d(opts) {
   function planMotion(before, first) {
     const now = performance.now();
     const next = new Map(layout.heads.map(h => [h.id, poseOf(h)]));
-    const seen = tracks.size ? tweenShown(tracks, now) : new Map(before.heads.map(h => [h.id, poseOf(h)]));
+    const seen = tweenSeen(tracks, now, new Map(before.heads.map(h => [h.id, poseOf(h)])));
     layout.heads.forEach(h => metaOf.set(h.id, { id: h.id, kind: h.kind, filler: h.filler }));
     if (first || reducedMotion()) { tracks = new Map(); metaOf = new Map(layout.heads.map(h => [h.id, metaOf.get(h.id)])); return; }
     tracks = tweenPlan(seen, next, now, { tieY: WRAP_GEOM.TIE_Y * layout.R, still: drag ? drag.id : null });

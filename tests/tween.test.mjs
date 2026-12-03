@@ -67,3 +67,13 @@ test('the last head leaving: one leave track, nothing else', () => {
   assert.deepEqual([...plan.keys()], [7]);
   assert.equal(plan.get(7).kind, 'leave');
 });
+
+import { tweenSeen } from '../js/stage3d/tween.js';
+test('a head without a track (the dropped bud) is seen where it was laid out, not as a new one', () => {
+  const tracks = tweenPlan(new Map([[1, pose(0, 200, 0)], [2, pose(50, 200, 0)]]),
+    new Map([[1, pose(0, 200, 0)], [2, pose(60, 200, 0)]]), 0, { tieY: -80, still: 1 });
+  const seen = tweenSeen(tracks, 100, new Map([[1, pose(5, 200, 0)], [2, pose(60, 200, 0)]]));
+  assert.deepEqual(seen.get(1), pose(5, 200, 0));
+  const drop = tweenPlan(seen, new Map([[1, pose(5, 200, 0)], [2, pose(60, 200, 0)]]), 100, { tieY: -80, still: null });
+  assert.equal(drop.get(1).kind, 'move');
+});

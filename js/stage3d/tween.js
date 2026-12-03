@@ -81,6 +81,19 @@ export function tweenShown(tracks, now) {
   return out;
 }
 
+/** @param {Map<any, object>} base the last laid-out poses @returns {Map<any, object>} what is seen at `now`: the tracks'
+ * poses over the layout's. A head with no track (the bud under the finger) is where it was laid out: without that a
+ * bud dropped while its neighbours still move would look new and grow again from the tie */
+export function tweenSeen(tracks, now, base) {
+  const out = new Map(base);
+  for (const [id, track] of tracks) {
+    const { pose, done } = tweenAt(track, now);
+    if (done && track.kind === 'leave') out.delete(id);
+    else out.set(id, pose);
+  }
+  return out;
+}
+
 /** @param {number} t 0..1 of the sway's time @param {number} amp radians @returns {number} a dying swing, 0 from t = 1 */
 export function tweenSway(t, amp) {
   if (t <= 0 || t >= 1) return 0;

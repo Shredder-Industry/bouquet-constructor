@@ -268,10 +268,9 @@
   if (ENGINE_WEBGL) {
     svg.setAttribute('hidden', '');
     document.getElementById('stage3dCanvas').hidden = false;
-    document.getElementById('stageRetry').addEventListener('click', () => {
-      if (window.stage3dFailed && window.stage3dRetry) window.stage3dRetry();
-      startStage();
-    });
+    /* a failed module download stays failed for the page's life (three.js included): only a reload fetches it anew. The
+       bouquet itself is kept (js/app.js saves it), so the customer loses nothing */
+    document.getElementById('stageRetry').addEventListener('click', () => location.reload());
     startStage();
   }
 
