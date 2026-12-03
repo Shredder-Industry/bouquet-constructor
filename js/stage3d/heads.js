@@ -21,8 +21,9 @@ const WHITE = new THREE.Color(1, 1, 1);
 const GLOW = new THREE.Color(SELECTED_GLOW, SELECTED_GLOW, SELECTED_GLOW);
 
 /* the model's parts in one frame (Y up), tipped back, with its bloom box and the height it is cut at.
-   precut: the file is already the bloom (asset.extras.bloomCut): all of it counts, nothing is cut */
-function measure(root, precut) {
+   precutY: the file is already the bloom (asset.extras.bloomCut.y, the height it was cut at when built): its box is
+   measured above that height as for an uncut model, and nothing more is cut */
+function measure(root, precutY) {
   root.updateMatrixWorld(true);
   const tip = new THREE.Matrix4().makeRotationX(-PHOTO_TIP);
   const parts = [];
@@ -31,7 +32,7 @@ function measure(root, precut) {
   });
   const box = new THREE.Box3();
   parts.forEach(p => { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox); });
-  const cut = precut ? -Infinity : box.max.y - (box.max.y - box.min.y) * BLOOM_SHARE;
+  const cut = precutY ?? box.max.y - (box.max.y - box.min.y) * BLOOM_SHARE;
   const bloom = new THREE.Box3(), v = new THREE.Vector3();
   parts.forEach(p => {
     const a = p.geo.attributes.position;
@@ -55,8 +56,9 @@ function keepAbove(geo, y) {
 
 /* a loaded model ready to instance: its parts, the point of it set on the head's place, and its width */
 function prepare(gltf, filler) {
-  const precut = Boolean(gltf.asset?.extras?.bloomCut);
-  const { parts, bloom, cut } = measure(gltf.scene, precut);
+  const precutY = gltf.asset?.extras?.bloomCut?.y;
+  const precut = Number.isFinite(precutY);
+  const { parts, bloom, cut } = measure(gltf.scene, precut ? precutY : null);
   if (!filler && !precut) parts.forEach(p => keepAbove(p.geo, cut));
   parts.forEach(p => {
     (Array.isArray(p.mat) ? p.mat : [p.mat]).forEach(m => {

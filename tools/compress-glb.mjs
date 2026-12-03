@@ -6,7 +6,7 @@
    vertices no triangle uses are dropped: a bouquet of 25 heads at 40k triangles each was too much for a phone.
    With --bloom the model is cut to its bloom first (js/bloom-cut.js: the top share of its height, tipped back from the
    3/4 photo): the stem and leaves the stage never shows leave the file, and the triangles budget goes to the bloom alone.
-   The file is marked asset.extras.bloomCut, so the stage does not cut it again. One mesh node (as fal's GLBs come).
+   The file is marked asset.extras.bloomCut = {y: the cut's height}, so the stage does not cut it again. One mesh node (as fal's GLBs come).
    (Cropping the texture to the bloom was tried: fal's atlas scatters the bloom's charts over the whole texture.)
    Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom] */
 import { readFile, writeFile } from 'node:fs/promises';
@@ -119,7 +119,7 @@ function bloomTriangles(json, bin) {
     return [p, ys];
   }));
   const cutY = bloomCutY(Float32Array.from([...ysOf.values()].flatMap(ys => [...ys])));
-  return new Map(prims.map(p => [p, bloomCutKeep(readAccessor(json, bin, p.indices), ysOf.get(p), cutY)]));
+  return { cutY, keep: new Map(prims.map(p => [p, bloomCutKeep(readAccessor(json, bin, p.indices), ysOf.get(p), cutY)])) };
 }
 
 function parse(buf) {
@@ -135,10 +135,12 @@ function parse(buf) {
 async function compress(size, src, dst, matchPhoto, tris, bloom) {
   const photo = matchPhoto ? await colourStats(await readFile(matchPhoto)) : null;
   const { json, bin } = parse(await readFile(src));
-  const cut = bloom ? bloomTriangles(json, bin) : new Map();
-  const replaced = tris || bloom ? await simplifyMeshes(json, bin, tris, cut) : new Map();
+  const cut = bloom ? bloomTriangles(json, bin) : { keep: new Map() };
+  const replaced = tris || bloom ? await simplifyMeshes(json, bin, tris, cut.keep) : new Map();
   const imageViews = new Map((json.images || []).map((img, i) => [img.bufferView, i]));
-  if (bloom) json.asset = { ...json.asset, extras: { ...(json.asset.extras || {}), bloomCut: true } };
+  /* the cut's height goes with the mark: the stage measures the bloom's box above it, as for an uncut model (the kept
+     triangles that cross the cut reach below it, and a box over every vertex would sit the head higher) */
+  if (bloom) json.asset = { ...json.asset, extras: { ...(json.asset.extras || {}), bloomCut: { y: cut.cutY } } };
   const parts = [];
   let offset = 0;
   for (const [i, view] of json.bufferViews.entries()) {
