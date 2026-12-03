@@ -9,6 +9,7 @@ import { createWorld } from './world.js';
 import { createHeads } from './heads.js';
 import { createWrap } from './wrap.js';
 import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
+import { TWEEN, tweenPlan, tweenShown, tweenEase } from './tween.js';
 
 const QUALITY_KEY = 'bouquet-quality';
 const QUALITY_WINDOW_MS = 2000;   // qualityStep's window
@@ -95,7 +96,9 @@ export function createStage3d(opts) {
     return Math.max(byWidth, (f.top - f.bottom) / 2 * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180));
   };
   /* the camera steps to the bouquet's size, keeping the way it looks (the first time, the trial's side view) */
-  function fitCamera() {
+  /* glide: the camera moves to its new frame over the flowers' own motion, instead of jumping (stage 3) */
+  function fitCamera({ glide = false } = {}) {
+    const fromTarget = target.clone(), fromPos = camera.position.clone();
     const sameDome = !refitTo || refitTo.R === R;   // a new radius (a new bouquet) frames afresh, whatever the zoom
     if (refitTo) {
       ({ R, size } = refitTo);
@@ -123,7 +126,22 @@ export function createStage3d(opts) {
     const whole = size ? Math.max(size.topY - target.y, target.y - size.footY) * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180) : 0;
     controls.maxDistance = Math.max(R * 9, dist * 1.2, whole * 1.1);
     fitPending = false;
+    camGlide = glide && placed && !reducedMotion()
+      ? { fromTarget, fromPos, toTarget: target.clone(), toPos: camera.position.clone(), start: performance.now(), ms: TWEEN.moveMs }
+      : null;
+    if (camGlide) { target.copy(fromTarget); controls.target.copy(fromTarget); camera.position.copy(fromPos); }
     markDirty();
+  }
+
+  let camGlide = null;
+  function stepCamGlide(now) {
+    const k = tweenEase((now - camGlide.start) / camGlide.ms);
+    target.lerpVectors(camGlide.fromTarget, camGlide.toTarget, k);
+    controls.target.copy(target);
+    camera.position.lerpVectors(camGlide.fromPos, camGlide.toPos, k);
+    camera.lookAt(target);
+    markDirty();
+    if (k >= 1) camGlide = null;
   }
 
   function resize() {
@@ -286,6 +304,8 @@ export function createStage3d(opts) {
     raf = requestAnimationFrame(tick);
     applyPending();
     if (fly) stepFly(now); else controls.update();
+    if (camGlide && !fly) stepCamGlide(now);
+    if (tracks.size) stepMotion(now);
     const drew = dirty;
     if (dirty) { renderer.render(scene, camera); dirty = false; lastTriangles = renderer.info.render.triangles; overlay?.frame(now); }
     measure(now, drew);
@@ -311,19 +331,70 @@ export function createStage3d(opts) {
       shown = { stems, selectedId };
       return;
     }
+    const first = !shown;
     shown = { stems, selectedId };
+    const before = layout;
     layout = layoutOf(stems);
-    const rots = new Map(stems.map(s => [s.id, s.rot]));
-    heads.set(layout.heads, id => rots.get(id), selectedId);
+    rots = new Map(stems.map(s => [s.id, s.rot]));
+    planMotion(before, first);
     const nextSize = stageSizeOf(layout, kinds, 0);
     if (stageSizeRefit(size, nextSize, R, layout.R)) {
       // the camera and the floor do not move under a dragging finger: they refit when the bud is dropped
       refitTo = { R: layout.R, size: nextSize };
-      if (drag) fitPending = true; else fitCamera();
+      if (drag) fitPending = true; else fitCamera({ glide: !first });
     }
-    /* the stems end where the floor is: a small change (a bud dragged a little) keeps the last fitted foot */
-    wrap.set(layout.heads, layout.R, size ? size.footY : WRAP_GEOM.STEM_BOTTOM * layout.R);
+    /* the stems end where the floor is: a small change (a bud dragged a little) keeps the last fitted foot. The paper and
+       bow are built once, for the new bouquet; while heads move only the stems follow them (stepMotion) */
+    wrap.set(layout.heads, layout.R, footY());
+    if (tracks.size) drawMotion(performance.now());
+    else { heads.set(layout.heads, id => rots.get(id), selectedId); renderer.shadowMap.needsUpdate = true; }
+  }
+
+  /* ---------- motion (js/stage3d/tween.js) ---------- */
+  let tracks = new Map(), rots = new Map();
+  let metaOf = new Map();   // id → {id, kind, filler} of every head drawn, leaving ones included
+  const footY = () => (size ? size.footY : WRAP_GEOM.STEM_BOTTOM * (layout.R || R || 1));
+  const poseOf = h => ({ head: h.head, dir: h.dir, size: h.size, scale: 1 });
+
+  /* tracks from where heads are seen now to the new layout; the first bouquet, a saved one or a link appear at once, as
+     does everything with reduced motion. The head under the finger has no track: it follows the finger */
+  function planMotion(before, first) {
+    const now = performance.now();
+    const next = new Map(layout.heads.map(h => [h.id, poseOf(h)]));
+    const seen = tracks.size ? tweenShown(tracks, now) : new Map(before.heads.map(h => [h.id, poseOf(h)]));
+    layout.heads.forEach(h => metaOf.set(h.id, { id: h.id, kind: h.kind, filler: h.filler }));
+    if (first || reducedMotion()) { tracks = new Map(); metaOf = new Map(layout.heads.map(h => [h.id, metaOf.get(h.id)])); return; }
+    tracks = tweenPlan(seen, next, now, { tieY: WRAP_GEOM.TIE_Y * layout.R, still: drag ? drag.id : null });
+    if (![...tracks.values()].some(t => t.from !== t.to)) tracks = new Map();
+  }
+
+  /* heads and stems where the tracks have them at `now` (heads by their meta, poses from the tracks or the layout) */
+  function drawMotion(now) {
+    const seen = tweenShown(tracks, now);
+    const list = [];
+    for (const [id, meta] of metaOf) {
+      const pose = seen.get(id) || (tracks.has(id) ? null : layout.heads.find(h => h.id === id));
+      if (pose) list.push({ ...meta, head: pose.head, dir: pose.dir, size: pose.size, scale: pose.scale ?? 1 });
+    }
+    heads.set(list, id => rots.get(id), shown ? shown.selectedId : null);
+    wrap.setStems(list, layout.R, footY());
+    markDirty();
+  }
+
+  /* each frame while anything moves; when all are done the bouquet is drawn as laid out and its shadows once */
+  function stepMotion(now) {
+    drawMotion(now);
+    if ([...tracks.values()].some(t => now < t.start + t.ms)) return;
+    finishMotion();
+  }
+  function finishMotion() {
+    if (!tracks.size) return;
+    tracks = new Map();
+    metaOf = new Map(layout.heads.map(h => [h.id, { id: h.id, kind: h.kind, filler: h.filler }]));
+    heads.set(layout.heads, id => rots.get(id), shown ? shown.selectedId : null);
+    wrap.setStems(layout.heads, layout.R, footY());
     renderer.shadowMap.needsUpdate = true;
+    markDirty();
   }
 
   /** stems: the app's state (a new array when the bouquet changed); selectedId: the stem drawn a little brighter;
@@ -332,9 +403,6 @@ export function createStage3d(opts) {
     pending = { stems, selectedId, look };
   }
 
-  /** @returns {Promise<string>} PNG base64 without the data: prefix, on white, from the current camera. The drawing buffer is
-   * read in the same task it is drawn in, so no preserveDrawingBuffer is needed; the canvas is put back before the browser
-   * paints, the customer never sees the white frame */
   /* the shot's camera: the side the customer looks from (the horizontal angle of their camera), the side view's tilt —
      from the top the stems hide under the dome, and the picture must show the whole bouquet (stage 3 design) */
   function shotCamera(sz) {
@@ -362,6 +430,7 @@ export function createStage3d(opts) {
     await Promise.race([heads.ready(), timeout]);
     clearTimeout(timer);
     applyPending();   // the picture shows the latest bouquet, even if no frame has drawn it yet
+    finishMotion();   // the bouquet as it ends up, not a frame of its motion
     if (heads.missing().length) throw new Error(FLOWERS_LOADING);   // never a frame without flowers
     const sz = stageSizeOf(layout, kinds, 0);
     if (!sz) throw new Error(FLOWERS_LOADING);
@@ -395,5 +464,6 @@ export function createStage3d(opts) {
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => canvas.removeEventListener(t, [onDown, onMove, onUp, onCancel][i]));
   }
 
-  return { update, setView, snapshot, level: () => heads.level(), dispose };
+  /* moving(): heads are still on their way (checks and tests; the app does not need it) */
+  return { update, setView, snapshot, level: () => heads.level(), moving: () => tracks.size > 0, dispose };
 }

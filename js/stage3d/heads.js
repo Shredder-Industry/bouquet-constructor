@@ -15,6 +15,7 @@ const PHOTO_TIP = () => BLOOM_CUT_TIP;
 const FLOWER_WIDEN = () => STAGE_SIZE_WIDEN;
 const FILLER_WIDEN = () => STAGE_SIZE_FILLER_WIDEN;   // greenery is kept whole: its sprig is drawn a little larger
 const TWIST_PER_ROT = 6 * Math.PI / 180;   // a stem's rot (±30) turns its head round its own axis, so equal kinds differ
+const MIN_SCALE = 1e-3;
 const LOAD_TRIES = 3;         // the plain static server drops a connection now and then under many parallel loads
 const SELECTED_GLOW = 1.25;   // the selected head's colour multiplier (texture × instance colour)
 
@@ -85,7 +86,8 @@ function disposeModel(model) {
 function headMatrix(h, rot, model) {
   const turn = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(h.dir.x, h.dir.y, h.dir.z).normalize())
     .multiply(new THREE.Quaternion().setFromAxisAngle(UP, (rot || 0) * TWIST_PER_ROT));
-  const k = h.size / model.width * (h.filler ? FILLER_WIDEN() : FLOWER_WIDEN());
+  /* h.scale: a head growing in or leaving (js/stage3d/tween.js); never quite 0, a singular matrix breaks the picking */
+  const k = h.size / model.width * (h.filler ? FILLER_WIDEN() : FLOWER_WIDEN()) * Math.max(MIN_SCALE, h.scale ?? 1);
   const p = model.pivot;
   return new THREE.Matrix4().compose(new THREE.Vector3(h.head.x, h.head.y, h.head.z), turn, new THREE.Vector3(k, k, k))
     .multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));

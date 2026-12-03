@@ -63,23 +63,31 @@ export function createWrap({ wraps, ribbons }) {
     clearGroup(paper);
     addMeshes(paper, wrapGeomPaper(heads, R), paperMat());
     paper.visible = Boolean(paperLook);
-
-    clearGroup(stems, stemGeo);
-    const segs = wrapGeomStems(heads, R, footY);
-    if (segs.length) {
-      // one draw for every stem: a bouquet of 51 stems is 102 segments
-      const inst = new THREE.InstancedMesh(stemGeo, stemMat, segs.length);
-      segs.forEach((s, i) => inst.setMatrixAt(i, segmentMatrix(s)));
-      inst.castShadow = true;
-      inst.computeBoundingSphere();
-      stems.add(inst);
-    }
+    setStems(heads, R, footY);
 
     if (R !== bowR) {
       clearGroup(bow);
       addMeshes(bow, wrapGeomBow(R), ribbonMaterial(ribbonLook));
       bowR = R;
     }
+  }
+
+  /** only the stems (the motion of stage 3 moves them every frame; the paper is built once for the new bouquet): one
+   * draw for every stem, its instance buffer reused while the count fits */
+  function setStems(heads, R, footY) {
+    const segs = wrapGeomStems(heads, R, footY);
+    let inst = stems.children[0];
+    if (!inst || inst.instanceMatrix.count < segs.length) {
+      clearGroup(stems, stemGeo);
+      if (!segs.length) return;
+      inst = new THREE.InstancedMesh(stemGeo, stemMat, segs.length);   // a bouquet of 51 stems is 102 segments
+      inst.castShadow = true;
+      stems.add(inst);
+    }
+    inst.count = segs.length;
+    segs.forEach((s, i) => inst.setMatrixAt(i, segmentMatrix(s)));
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
   }
 
   /** @param {{wrap?: string, ribbon?: string}} look catalogue keys; @returns {boolean} whether anything changed (a new shadow) */
@@ -106,5 +114,5 @@ export function createWrap({ wraps, ribbons }) {
     disposeLooks();
   }
 
-  return { group, set, setLook, dispose };
+  return { group, set, setStems, setLook, dispose };
 }
