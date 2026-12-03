@@ -8,6 +8,7 @@ const BACKGROUND = '#f3eee9';
 const FLOOR_DROP = 2;          // the floor sits just under the stems' feet (scene units)
 const FLOOR_SPAN = 8;          // × R: wide enough for the longest shadow
 const SHADOW_SPAN = 1.8;       // × R: the sun's shadow box round the bouquet
+const SHADOW_FOOT = 1.2;       // × the stems' depth below the binding, when that is the larger
 
 /** @param {HTMLCanvasElement} canvas @param {string} level a QUALITY level */
 export function createWorld(canvas, level) {
@@ -38,14 +39,14 @@ export function createWorld(canvas, level) {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  /* the sun, its shadow box and the floor follow the bouquet's size */
-  function fit(R) {
+  /* the sun, its shadow box and the floor follow the bouquet's size; footY: where the stems end (js/stage-size.js) */
+  function fit(R, footY = WRAP_GEOM.STEM_BOTTOM * R) {
     sun.position.set(-R * 1.6, R * 3, R * 2.2);
-    const s = SHADOW_SPAN * R;
-    Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: R * .5, far: R * 8 });
+    const s = Math.max(SHADOW_SPAN * R, -footY * SHADOW_FOOT);   // long stems still cast their shadow
+    Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: R * .5, far: R * 8 - footY * 2 });
     sun.shadow.camera.updateProjectionMatrix();
     floor.scale.set(R * FLOOR_SPAN, R * FLOOR_SPAN, 1);
-    floor.position.y = WRAP_GEOM.STEM_BOTTOM * R - FLOOR_DROP;
+    floor.position.y = footY - FLOOR_DROP;
     renderer.shadowMap.needsUpdate = true;
   }
 

@@ -448,7 +448,10 @@
   const REF_ROSE = LIBRARY.flowers.rose_red;
   const WRAP_PAD_CM = WRAP_PAD * REF_ROSE.cm.head / (REF_ROSE.photo.size * SCENE.PHOTO_HEAD_SCALE);
   function renderSizePill() {
-    const size = bouquetSizeCm(state.stems.map(s => KINDS[s.kind]), state.wrap === 'none' ? 0 : WRAP_PAD_CM);
+    const pad = state.wrap === 'none' ? 0 : WRAP_PAD_CM;
+    // the WebGL stage stands at its real size, which a big dome may take past the promise: the pill reads the stage
+    const staged = ENGINE_WEBGL && stageSizeOf(SCENE.layout3d(state.stems), KINDS, pad);
+    const size = ENGINE_WEBGL ? staged && {height: staged.heightCm, diameter: staged.diameterCm} : bouquetSizeCm(state.stems.map(s => KINDS[s.kind]), pad);
     $('sizePill').hidden = !size;
     if (size) $('sizePill').textContent = `≈ ${size.height} см · Ø ${size.diameter} см`;
   }

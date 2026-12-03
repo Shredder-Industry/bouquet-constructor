@@ -96,3 +96,16 @@ test('every bow part carries uvs: u runs along the ribbon 0→1, v is 0/1 across
     for (let k = 2; k < n; k += 2) assert.ok(part.uvs[k * 2] >= part.uvs[(k - 2) * 2]);
   });
 });
+
+test('the stems end at the foot asked for', () => {
+  const segs = wrapGeomStems(heads, R, -300);
+  segs.filter((_, i) => i % 2).forEach(s => assert.ok(Math.abs(s.to.y + 300) <= .1 * R, `${s.to.y}`));
+});
+
+test('a long tail fans out with its length, and the stems fill the tie', () => {
+  const tie = WRAP_GEOM.TIE_Y * R, footY = tie - 3 * R;
+  const segs = wrapGeomStems(heads, R, footY);
+  const spread = pts => Math.max(...pts.map(p => Math.hypot(p.x, p.z)));
+  assert.ok(spread(segs.filter((_, i) => i % 2).map(s => s.to)) >= .12 * (tie - footY), 'the feet fan with the tail');
+  assert.ok(spread(segs.filter((_, i) => i % 2).map(s => s.from)) >= .05 * R, 'the bunch at the tie is not one strand');
+});

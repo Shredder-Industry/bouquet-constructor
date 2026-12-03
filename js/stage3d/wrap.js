@@ -56,14 +56,15 @@ export function createWrap({ wraps, ribbons }) {
   let lastPaper = paperLook || lookOfWrap(Object.keys(wraps).find(k => lookOfWrap(k, wraps)), wraps);
   const paperMat = () => paperMaterial(lastPaper);
 
-  /** heads: layout3d's heads; R: the dome's radius. Paper and stems follow the heads; the bow only R */
-  function set(heads, R) {
+  /** heads: layout3d's heads; R: the dome's radius; footY: where the stems end (js/stage-size.js). Paper and stems
+   * follow the heads; the bow only R */
+  function set(heads, R, footY) {
     clearGroup(paper);
     addMeshes(paper, wrapGeomPaper(heads, R), paperMat());
     paper.visible = Boolean(paperLook);
 
     clearGroup(stems, stemGeo);
-    const segs = wrapGeomStems(heads, R);
+    const segs = wrapGeomStems(heads, R, footY);
     if (segs.length) {
       // one draw for every stem: a bouquet of 51 stems is 102 segments
       const inst = new THREE.InstancedMesh(stemGeo, stemMat, segs.length);

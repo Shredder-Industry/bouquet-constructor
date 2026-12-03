@@ -18,7 +18,12 @@ const FOV = 30;
 /* the trial's side view: a little above the bouquet, its target a third of R below the binding (the wrap hangs below) */
 const SIDE_DIR = new THREE.Vector3(0, .6, 8).normalize();
 const TOP_DIR = new THREE.Vector3(0, 1, .001).normalize();   // a hair off the pole: OrbitControls cannot look straight down
-const TARGET_Y = -.35;            // × R
+const TARGET_Y = -.35;            // × R, until the bouquet's size is known
+const FRAME_MARGIN = 1.12;        // the framed height plus a little air above and below
+/* the frame runs from the top of the heads down past the tie by this share of the height above the tie: the rest of an
+   honest long tail runs off the bottom edge, so a phone's short stage still shows the flowers large (the size pill gives
+   the real height, and zooming out shows the whole stems) */
+const FRAME_TAIL = .6;
 const DIST = 8, DIST_ASPECT = 1.05;   // × R; a tall phone canvas steps back so the bouquet's width still fits
 const SNAPSHOT_MAX = 4096;
 const SNAPSHOT_WAIT_MS = 8000;   // how long a snapshot waits for the flower models still downloading
@@ -30,7 +35,8 @@ const BUSY_SHARE = .9;
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
   const found = { pickDomeAngles: typeof pickDomeAngles, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
-    qualityStep: typeof qualityStep, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM };
+    qualityStep: typeof qualityStep, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
+    stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
   if (missing.length) throw new Error(`stage3d: classic scripts not loaded first (${missing.join(', ')})`);
 }
@@ -71,14 +77,28 @@ export function createStage3d(opts) {
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 100);
   const target = new THREE.Vector3();
   let R = null, layout = { R: 0, heads: [] }, fitPending = false, fly = null;
+  let size = null;   // stageSizeOf: the bouquet's top and the stems' foot, for the camera
 
   /* ---------- camera ---------- */
-  const fitDistance = () => R * DIST * Math.max(1, DIST_ASPECT / camera.aspect);
+  /* far enough for the dome's width (the trial's R × DIST) and for the whole height with the stems (stage 2: honest
+     heights reach well below the old short tail) */
+  /** @returns {{top: number, bottom: number}|null} the heights the side view frames */
+  function framed() {
+    if (!size) return null;
+    const tieY = WRAP_GEOM.TIE_Y * R;
+    return { top: size.topY, bottom: Math.max(size.footY, tieY - (size.topY - tieY) * FRAME_TAIL) };
+  }
+  const fitDistance = () => {
+    const byWidth = R * DIST * Math.max(1, DIST_ASPECT / camera.aspect), f = framed();
+    if (!f) return byWidth;
+    return Math.max(byWidth, (f.top - f.bottom) / 2 * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180));
+  };
   /* the camera steps to the bouquet's size, keeping the way it looks (the first time, the trial's side view) */
   function fitCamera() {
     if (!R) return;
     const dir = camera.position.lengthSq() ? camera.position.clone().sub(target).normalize() : SIDE_DIR.clone();
-    target.set(0, TARGET_Y * R, 0);
+    const f = framed();
+    target.set(0, f ? (f.top + f.bottom) / 2 : TARGET_Y * R, 0);
     const dist = fitDistance();
     camera.position.copy(target).addScaledVector(dir, dist);
     camera.near = R * .05;
@@ -86,7 +106,9 @@ export function createStage3d(opts) {
     camera.updateProjectionMatrix();
     controls.target.copy(target);
     controls.minDistance = R * 2;
-    controls.maxDistance = Math.max(R * 9, dist * 1.2);
+    // zooming out reaches the whole honest height, stems and all
+    const whole = size ? (size.topY - size.footY) / 2 * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180) : 0;
+    controls.maxDistance = Math.max(R * 9, dist * 1.2, whole * 1.1);
     fitPending = false;
     markDirty();
   }
@@ -275,10 +297,13 @@ export function createStage3d(opts) {
     layout = layoutOf(stems);
     const rots = new Map(stems.map(s => [s.id, s.rot]));
     heads.set(layout.heads, id => rots.get(id), selectedId);
-    wrap.set(layout.heads, layout.R);
-    if (layout.R !== R) {
+    const nextSize = stageSizeOf(layout, kinds, 0);
+    const footY = nextSize ? nextSize.footY : WRAP_GEOM.STEM_BOTTOM * layout.R;
+    wrap.set(layout.heads, layout.R, footY);
+    if (layout.R !== R || nextSize?.footY !== size?.footY || nextSize?.topY !== size?.topY) {
       R = layout.R;
-      world.fit(R);
+      size = nextSize;
+      world.fit(R, footY);
       // the camera does not jump under a dragging finger: it refits when the bud is dropped
       if (drag) fitPending = true; else fitCamera();
     }

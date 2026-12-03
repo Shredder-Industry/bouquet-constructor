@@ -7,8 +7,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const BLOOM_SHARE = .42;      // the top share of a model's height taken as its bloom (the photo's stem and leaves are below)
 /* the 3/4 photo shows a bloom tipped about this far towards the camera (+Z): the model is tipped back so it faces +Y */
 const PHOTO_TIP = 35 * Math.PI / 180;
-/* the measured bloom box takes in the sepals and leaves at the cut: the petals alone are about 15% narrower */
-const FLOWER_WIDEN = 1.15;
+/* the measured bloom box takes in the sepals and leaves at the cut: the petals alone are narrower. One value with the
+   bouquet's size (js/stage-size.js, a classic-script global), so the size pill measures the heads as drawn */
+const FLOWER_WIDEN = STAGE_SIZE_WIDEN;
 const FILLER_WIDEN = 1.4;     // greenery is kept whole: its sprig is drawn a little larger than its head size
 const TWIST_PER_ROT = 6 * Math.PI / 180;   // a stem's rot (±30) turns its head round its own axis, so equal kinds differ
 const LOAD_TRIES = 3;         // the plain static server drops a connection now and then under many parallel loads
