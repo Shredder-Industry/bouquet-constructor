@@ -291,6 +291,18 @@ body.ordering .shop,body.ordering .builder{display:none}
 /* «Показать вживую» */
 .real-btn{box-shadow:var(--sh-sm);border-color:var(--line)}
 .real-btn:disabled,.order-actions .btn:disabled{opacity:.4;cursor:default}
+/* Narrow phones: the labelled button doesn't fit beside «Сбоку / Сверху», so it becomes a round icon like its
+   neighbours; the label stays for screen readers and the full button is still in the order panel. */
+@media (max-width:519px){
+  .real-btn{width:var(--tap);height:var(--tap);min-height:var(--tap);padding:0;border-radius:var(--r-pill);justify-content:center}
+  .real-btn .real-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+/* 320–359 px: even three icons don't fit beside the views switch — tighten both a little. */
+@media (max-width:359px){
+  .stage .seg button{padding:0 var(--s-2)}
+  .stage-tools{gap:var(--s-1)}
+  .stage-tools .icon-btn,.stage-tools .real-btn{width:40px;height:40px;min-height:40px}
+}
 .real-dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:var(--s-4);border:0;border-radius:var(--r-xl);
   background:var(--surface);color:var(--text);box-shadow:var(--sh-md)}
 .real-dialog::backdrop{background:rgba(20,16,14,.55)}
