@@ -51,3 +51,15 @@ test('every preset: the stage is within 15% (plus the promised rounding) of the 
     assert.ok(Math.abs(got - promised) <= .15 * promised + 2.5, `${p.name}: promised ${promised}, stage ${got.toFixed(1)}`);
   }
 });
+
+const { stageSizeRefit } = require('../js/stage-size.js');
+test('a small change of the framed height does not refit the camera', () => {
+  const a = { topY: 150, footY: -460 }, b = { topY: 154, footY: -470 };
+  assert.equal(stageSizeRefit(a, b, 100, 100), false);
+});
+test('a new radius, a first size or a big change of the top refits it', () => {
+  const a = { topY: 150, footY: -460 };
+  assert.equal(stageSizeRefit(a, a, 100, 110), true);
+  assert.equal(stageSizeRefit(null, a, 100, 100), true);
+  assert.equal(stageSizeRefit(a, { topY: 175, footY: -460 }, 100, 100), true);
+});

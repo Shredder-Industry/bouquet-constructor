@@ -40,8 +40,20 @@
     return { footY, topY, heightCm: round((topY - footY) * CM_PER_UNIT), diameterCm: round(diameterExactCm), diameterExactCm };
   }
 
+  /* a dragged bud moves the top a little and the promised foot with it: the camera and the floor follow only a real change,
+     not every pointermove (a camera snapping back after each drop undid the customer's own zoom) */
+  const REFIT_SHARE = .15;   // × R
+  /** @param {{topY, footY}|null} prev @param {{topY, footY}|null} next @param {number} prevR @param {number} nextR
+   * @returns {boolean} whether the stage refits its camera, floor and shadow box */
+  function stageSizeRefit(prev, next, prevR, nextR) {
+    if (prevR !== nextR || !prev || !next) return true;
+    const far = REFIT_SHARE * nextR;
+    return Math.abs(next.topY - prev.topY) > far || Math.abs(next.footY - prev.footY) > far;
+  }
+
   root.stageSizeOf = stageSizeOf;
+  root.stageSizeRefit = stageSizeRefit;
   root.STAGE_SIZE_WIDEN = WIDEN;
-  if (inNode) module.exports = { stageSizeOf, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
+  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null : { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM, bouquetSizeCm });

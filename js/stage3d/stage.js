@@ -35,7 +35,7 @@ const BUSY_SHARE = .9;
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
   const found = { pickDomeAngles: typeof pickDomeAngles, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
-    qualityStep: typeof qualityStep, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
+    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
     stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
   if (missing.length) throw new Error(`stage3d: classic scripts not loaded first (${missing.join(', ')})`);
@@ -77,7 +77,8 @@ export function createStage3d(opts) {
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 100);
   const target = new THREE.Vector3();
   let R = null, layout = { R: 0, heads: [] }, fitPending = false, fly = null;
-  let size = null;   // stageSizeOf: the bouquet's top and the stems' foot, for the camera
+  let size = null;   // stageSizeOf: the bouquet's top and the stems' foot, for the camera (as last fitted)
+  let refitTo = null;   // {R, size} waiting for fitCamera (a refit asked for during a drag)
 
   /* ---------- camera ---------- */
   /* far enough for the dome's width (the trial's R × DIST) and for the whole height with the stems (stage 2: honest
@@ -95,13 +96,22 @@ export function createStage3d(opts) {
   };
   /* the camera steps to the bouquet's size, keeping the way it looks (the first time, the trial's side view) */
   function fitCamera() {
+    const sameDome = !refitTo || refitTo.R === R;   // a new radius (a new bouquet) frames afresh, whatever the zoom
+    if (refitTo) {
+      ({ R, size } = refitTo);
+      refitTo = null;
+      world.fit(R, size ? size.footY : WRAP_GEOM.STEM_BOTTOM * R);
+    }
     if (!R) return;
     const first = viewBeforeFit === 'top' ? TOP_DIR.clone() : SIDE_DIR.clone();
     viewBeforeFit = null;
-    const dir = camera.position.lengthSq() ? camera.position.clone().sub(target).normalize() : first;
+    const placed = camera.position.lengthSq() > 0;
+    const dir = placed ? camera.position.clone().sub(target).normalize() : first;
+    const was = placed ? camera.position.distanceTo(target) : 0;
     const f = framed();
     target.set(0, f ? (f.top + f.bottom) / 2 : TARGET_Y * R, 0);
-    const dist = fitDistance();
+    // a customer who zoomed out (to see the whole stems) stays out; a closer camera steps back to the bouquet's size
+    const dist = sameDome ? Math.max(fitDistance(), was) : fitDistance();
     camera.position.copy(target).addScaledVector(dir, dist);
     camera.near = R * .05;
     camera.far = R * 30;
@@ -109,7 +119,8 @@ export function createStage3d(opts) {
     controls.target.copy(target);
     controls.minDistance = R * 2;
     // zooming out reaches the whole honest height, stems and all
-    const whole = size ? (size.topY - size.footY) / 2 * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180) : 0;
+    // round the target (pan is off), which sits above the honest middle: the larger half decides
+    const whole = size ? Math.max(size.topY - target.y, target.y - size.footY) * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180) : 0;
     controls.maxDistance = Math.max(R * 9, dist * 1.2, whole * 1.1);
     fitPending = false;
     markDirty();
@@ -304,15 +315,13 @@ export function createStage3d(opts) {
     const rots = new Map(stems.map(s => [s.id, s.rot]));
     heads.set(layout.heads, id => rots.get(id), selectedId);
     const nextSize = stageSizeOf(layout, kinds, 0);
-    const footY = nextSize ? nextSize.footY : WRAP_GEOM.STEM_BOTTOM * layout.R;
-    wrap.set(layout.heads, layout.R, footY);
-    if (layout.R !== R || nextSize?.footY !== size?.footY || nextSize?.topY !== size?.topY) {
-      R = layout.R;
-      size = nextSize;
-      world.fit(R, footY);
-      // the camera does not jump under a dragging finger: it refits when the bud is dropped
+    if (stageSizeRefit(size, nextSize, R, layout.R)) {
+      // the camera and the floor do not move under a dragging finger: they refit when the bud is dropped
+      refitTo = { R: layout.R, size: nextSize };
       if (drag) fitPending = true; else fitCamera();
     }
+    /* the stems end where the floor is: a small change (a bud dragged a little) keeps the last fitted foot */
+    wrap.set(layout.heads, layout.R, size ? size.footY : WRAP_GEOM.STEM_BOTTOM * layout.R);
     renderer.shadowMap.needsUpdate = true;
   }
 
