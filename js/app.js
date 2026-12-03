@@ -294,7 +294,7 @@
     dialog: $('realDialog'), triggers: [$('realBtn'), $('realBtnOrder')], stage: $('stage'),
     getComposition: () => composition(state.stems, state.wrap, state.ribbon),
     onOrder: () => openOrder(),
-    ...(ENGINE_WEBGL ? {capture: () => (webgl ? webgl.snapshot(SNAPSHOT_WIDTH) : Promise.reject(new Error(STAGE_LOADING)))} : {}),
+    ...(ENGINE_WEBGL ? {capture: () => (webgl ? webgl.snapshot() : Promise.reject(new Error(STAGE_LOADING)))} : {}),
   });
   const preview = kind => flowerThumb(KINDS[kind])   // js/catalog.js: the new side photo where there is one
     ? `<img src="${flowerThumb(KINDS[kind])}" alt="" loading="lazy" width="96" height="96">`

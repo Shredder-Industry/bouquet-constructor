@@ -25,7 +25,6 @@ const FRAME_MARGIN = 1.12;        // the framed height plus a little air above a
    the real height, and zooming out shows the whole stems) */
 const FRAME_TAIL = .6;
 const DIST = 8, DIST_ASPECT = 1.05;   // × R; a tall phone canvas steps back so the bouquet's width still fits
-const SNAPSHOT_MAX = 4096;
 const SNAPSHOT_WAIT_MS = 8000;   // how long a snapshot waits for the flower models still downloading
 const FLOWERS_LOADING = 'Цветы ещё загружаются — попробуйте через пару секунд';
 /* a quality window counts only if nearly every rAF tick drew a frame: an idle stage draws nothing, and its quiet windows
@@ -35,7 +34,7 @@ const BUSY_SHARE = .9;
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
   const found = { pickDomeAngles: typeof pickDomeAngles, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
-    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
+    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
     stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN,
     STAGE_SIZE_FILLER_WIDEN: typeof STAGE_SIZE_FILLER_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE, BLOOM_CUT_TIP: typeof BLOOM_CUT_TIP };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
@@ -336,7 +335,27 @@ export function createStage3d(opts) {
   /** @returns {Promise<string>} PNG base64 without the data: prefix, on white, from the current camera. The drawing buffer is
    * read in the same task it is drawn in, so no preserveDrawingBuffer is needed; the canvas is put back before the browser
    * paints, the customer never sees the white frame */
-  async function snapshot(width) {
+  /* the shot's camera: the side the customer looks from (the horizontal angle of their camera), the side view's tilt —
+     from the top the stems hide under the dome, and the picture must show the whole bouquet (stage 3 design) */
+  function shotCamera(sz) {
+    const flat = camera.position.clone().sub(target).setY(0);
+    if (flat.lengthSq() < 1e-6) flat.set(0, 0, 1);   // straight from the top: the side view's own side
+    flat.normalize();
+    const lift = SIDE_DIR.y, along = Math.hypot(SIDE_DIR.x, SIDE_DIR.z);
+    const dir = new THREE.Vector3(flat.x * along, lift, flat.z * along).normalize();
+    const { width, height, margin } = STAGE_SIZE_SHOT;
+    const { targetY, dist } = stageSizeShot(sz, { fovDeg: FOV, aspect: width / height, margin });
+    const aim = new THREE.Vector3(0, targetY, 0);
+    const shot = new THREE.PerspectiveCamera(FOV, width / height, dist * .05, dist * 4);
+    shot.position.copy(aim).addScaledVector(dir, dist);
+    shot.lookAt(aim);
+    return shot;
+  }
+
+  /** @returns {Promise<string>} PNG base64 without the data: prefix: the whole bouquet, STAGE_SIZE_SHOT (768×1024, 3:4) on
+   * white, from the customer's side. The drawing buffer is read in the same task it is drawn in (no preserveDrawingBuffer);
+   * the canvas is put back before the browser paints, the customer never sees the shot */
+  async function snapshot() {
     applyPending();   // the heads know which kinds are drawn
     let timer;
     const timeout = new Promise(r => { timer = setTimeout(r, SNAPSHOT_WAIT_MS); });
@@ -344,18 +363,20 @@ export function createStage3d(opts) {
     clearTimeout(timer);
     applyPending();   // the picture shows the latest bouquet, even if no frame has drawn it yet
     if (heads.missing().length) throw new Error(FLOWERS_LOADING);   // never a frame without flowers
+    const sz = stageSizeOf(layout, kinds, 0);
+    if (!sz) throw new Error(FLOWERS_LOADING);
     return new Promise((resolve, reject) => {
       try {
-        const w = Math.max(1, Math.min(SNAPSHOT_MAX, Math.round(width))), h = Math.max(1, Math.round(w / camera.aspect));
-        const ratio = renderer.getPixelRatio(), size = renderer.getSize(new THREE.Vector2());
+        const { width: w, height: h } = STAGE_SIZE_SHOT;
+        const ratio = renderer.getPixelRatio(), was = renderer.getSize(new THREE.Vector2());
         renderer.setPixelRatio(1);
         renderer.setSize(w, h, false);
         renderer.setClearColor('#ffffff');
-        renderer.render(scene, camera);
+        renderer.render(scene, shotCamera(sz));
         const png = canvas.toDataURL('image/png');
         renderer.setClearColor(world.background);
         renderer.setPixelRatio(ratio);
-        renderer.setSize(size.x, size.y, false);
+        renderer.setSize(was.x, was.y, false);
         renderer.render(scene, camera);
         markDirty();
         resolve(png.slice(png.indexOf(',') + 1));

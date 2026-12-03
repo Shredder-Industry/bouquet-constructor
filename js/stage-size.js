@@ -24,7 +24,8 @@
    * @param {{R: number, heads: {kind: string, head: {x,y,z}, size: number}[]}} layout js/scene3d.js layout3d
    * @param {object} kinds the catalogue's kinds (cm.height, cm.head)
    * @param {number} wrapPadCm how far the paper reaches past the heads on each side, 0 without a wrap
-   * @returns {{footY: number, topY: number, heightCm: number, diameterCm: number, diameterExactCm: number} | null}
+   * @returns {{footY: number, topY: number, reach: number, heightCm: number, diameterCm: number, diameterExactCm: number} | null}
+   *   reach: how far the widest head reaches from the axis, scene units
    *   footY / topY in scene units (the stems' foot, the top of the highest head); cm rounded to 5 like the old pill;
    *   null for an empty bouquet
    */
@@ -38,7 +39,7 @@
     const byPromise = promised ? topY - promised.height / CM_PER_UNIT : -Infinity;
     const footY = Math.min(byPromise, tieY - (topY - tieY) * MIN_TAIL);
     const diameterExactCm = 2 * reach * CM_PER_UNIT + 2 * wrapPadCm;
-    return { footY, topY, heightCm: round((topY - footY) * CM_PER_UNIT), diameterCm: round(diameterExactCm), diameterExactCm };
+    return { footY, topY, reach, heightCm: round((topY - footY) * CM_PER_UNIT), diameterCm: round(diameterExactCm), diameterExactCm };
   }
 
   /* a dragged bud moves the top a little and the promised foot with it: the camera and the floor follow only a real change,
@@ -52,10 +53,23 @@
     return Math.abs(next.topY - prev.topY) > far || Math.abs(next.footY - prev.footY) > far;
   }
 
+  /* «Показать вживую» sends the whole bouquet, stems and all, in a frame of one shape on every screen (stage 3 design) */
+  const SHOT = { width: 768, height: 1024, margin: 1.08 };
+  /** @param {{topY: number, footY: number, reach: number}} size stageSizeOf's
+   * @param {{fovDeg: number, aspect: number, margin: number}} frame the camera's vertical field of view, width/height, air
+   * @returns {{targetY: number, dist: number}} where the shot camera looks and how far back it stands so the whole height
+   *   and the whole width fit */
+  function stageSizeShot(size, { fovDeg, aspect, margin }) {
+    const tan = Math.tan(fovDeg / 2 * Math.PI / 180), half = (size.topY - size.footY) / 2;
+    return { targetY: (size.topY + size.footY) / 2, dist: Math.max(half * margin / tan, size.reach * margin / (tan * aspect)) };
+  }
+
   root.stageSizeOf = stageSizeOf;
+  root.stageSizeShot = stageSizeShot;
+  root.STAGE_SIZE_SHOT = SHOT;
   root.stageSizeRefit = stageSizeRefit;
   root.STAGE_SIZE_WIDEN = WIDEN;
   root.STAGE_SIZE_FILLER_WIDEN = FILLER_WIDEN;
-  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
+  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, stageSizeShot, STAGE_SIZE_SHOT: SHOT, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null : { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM, bouquetSizeCm });

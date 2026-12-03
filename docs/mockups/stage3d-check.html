@@ -94,7 +94,7 @@ window.check = { stage, scene, get stems() { return stems; } };   // for poking 
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => stage.setView(b.dataset.view)));
 document.getElementById('snap').addEventListener('click', async () => {
   const img = document.getElementById('shot');
-  img.src = `data:image/png;base64,${await stage.snapshot(800)}`;
+  img.src = `data:image/png;base64,${await stage.snapshot()}`;
   img.style.display = 'block';
 });
 setInterval(() => { status.textContent = `${stems.length} стеблей · уровень ${stage.level()} · выбран ${selected ?? '—'}`; }, 500);
