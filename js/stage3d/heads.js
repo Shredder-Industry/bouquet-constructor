@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const BLOOM_SHARE = .42;      // the top share of a model's height taken as its bloom (the photo's stem and leaves are below)
-/* the 3/4 photo shows a bloom tipped about this far towards the camera (+Z): the model is tipped back so it faces +Y */
-const PHOTO_TIP = 35 * Math.PI / 180;
+/* the bloom's share of a model's height and the 3/4 photo's tip: js/bloom-cut.js (classic-script globals), shared with
+   tools/compress-glb.mjs --bloom, which cuts models when they are built */
+const BLOOM_SHARE = BLOOM_CUT_SHARE;
+const PHOTO_TIP = BLOOM_CUT_TIP;
 /* the measured bloom box takes in the sepals and leaves at the cut: the petals alone are narrower. One value with the
    bouquet's size (js/stage-size.js, a classic-script global), so the size pill measures the heads as drawn */
 const FLOWER_WIDEN = STAGE_SIZE_WIDEN;
@@ -19,8 +20,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = new THREE.Color(1, 1, 1);
 const GLOW = new THREE.Color(SELECTED_GLOW, SELECTED_GLOW, SELECTED_GLOW);
 
-/* the model's parts in one frame (Y up), tipped back, with its bloom box and the height it is cut at */
-function measure(root) {
+/* the model's parts in one frame (Y up), tipped back, with its bloom box and the height it is cut at.
+   precut: the file is already the bloom (asset.extras.bloomCut): all of it counts, nothing is cut */
+function measure(root, precut) {
   root.updateMatrixWorld(true);
   const tip = new THREE.Matrix4().makeRotationX(-PHOTO_TIP);
   const parts = [];
@@ -29,7 +31,7 @@ function measure(root) {
   });
   const box = new THREE.Box3();
   parts.forEach(p => { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox); });
-  const cut = box.max.y - (box.max.y - box.min.y) * BLOOM_SHARE;
+  const cut = precut ? -Infinity : box.max.y - (box.max.y - box.min.y) * BLOOM_SHARE;
   const bloom = new THREE.Box3(), v = new THREE.Vector3();
   parts.forEach(p => {
     const a = p.geo.attributes.position;
@@ -53,8 +55,9 @@ function keepAbove(geo, y) {
 
 /* a loaded model ready to instance: its parts, the point of it set on the head's place, and its width */
 function prepare(gltf, filler) {
-  const { parts, bloom, cut } = measure(gltf.scene);
-  if (!filler) parts.forEach(p => keepAbove(p.geo, cut));
+  const precut = Boolean(gltf.asset?.extras?.bloomCut);
+  const { parts, bloom, cut } = measure(gltf.scene, precut);
+  if (!filler && !precut) parts.forEach(p => keepAbove(p.geo, cut));
   parts.forEach(p => {
     (Array.isArray(p.mat) ? p.mat : [p.mat]).forEach(m => {
       m.side = THREE.DoubleSide;          // cut blooms and thin petals show their back faces

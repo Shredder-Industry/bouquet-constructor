@@ -36,7 +36,7 @@ function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
   const found = { pickDomeAngles: typeof pickDomeAngles, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
     qualityStep: typeof qualityStep, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
-    stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN };
+    stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
   if (missing.length) throw new Error(`stage3d: classic scripts not loaded first (${missing.join(', ')})`);
 }

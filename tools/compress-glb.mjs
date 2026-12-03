@@ -4,11 +4,20 @@
    (image-to-3D models come out brighter and more saturated than the photo they were made from).
    With --tris N every triangle mesh is simplified to about N triangles (meshoptimizer; texture seams kept) and the
    vertices no triangle uses are dropped: a bouquet of 25 heads at 40k triangles each was too much for a phone.
-   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] */
+   With --bloom the model is cut to its bloom first (js/bloom-cut.js: the top share of its height, tipped back from the
+   3/4 photo): the stem and leaves the stage never shows leave the file, and the triangles budget goes to the bloom alone.
+   The file is marked asset.extras.bloomCut, so the stage does not cut it again. One mesh node (as fal's GLBs come).
+   (Cropping the texture to the bloom was tried: fal's atlas scatters the bloom's charts over the whole texture.)
+   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom] */
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { bloomCutY, bloomCutKeep, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
+const SHARPEN_SIGMA = .6;
 
 const JSON_CHUNK = 0x4E4F534A, BIN_CHUNK = 0x004E4942, ALIGN = 4, QUALITY = 84;
 const pad = (n, to = ALIGN) => Math.ceil(n / to) * to;
@@ -50,16 +59,18 @@ function readAccessor(json, bin, a) {
   return new Type(bin.buffer.slice(bin.byteOffset + at, bin.byteOffset + at + n * Type.BYTES_PER_ELEMENT));
 }
 
-/* each triangle mesh down to about `tris` triangles; returns new bytes for the bufferViews it changed */
-async function simplifyMeshes(json, bin, tris) {
+/* each triangle mesh down to about `tris` triangles; returns new bytes for the bufferViews it changed.
+   cut: primitive → its bloom's triangles (--bloom); such a primitive is always rewritten, simplified or not */
+async function simplifyMeshes(json, bin, tris, cut = new Map()) {
   await MeshoptSimplifier.ready;
   const replaced = new Map();
   for (const prim of json.meshes.flatMap(m => m.primitives)) {
     if ((prim.mode ?? TRIANGLES) !== TRIANGLES || prim.indices === undefined) continue;
     const pos = readAccessor(json, bin, prim.attributes.POSITION);
-    const idx = Uint32Array.from(readAccessor(json, bin, prim.indices));
-    if (idx.length / 3 <= tris) continue;
-    const [kept] = MeshoptSimplifier.simplify(idx, pos, 3, tris * 3, SIMPLIFY_ERROR, []);
+    const idx = cut.get(prim) || Uint32Array.from(readAccessor(json, bin, prim.indices));
+    const over = tris && idx.length / 3 > tris;
+    if (!over && !cut.has(prim)) continue;
+    const kept = over ? MeshoptSimplifier.simplify(idx, pos, 3, tris * 3, SIMPLIFY_ERROR, [])[0] : idx;
     /* the vertices still used, renumbered in order */
     const remap = new Int32Array(pos.length / 3).fill(-1);
     let used = 0;
@@ -85,6 +96,32 @@ async function simplifyMeshes(json, bin, tris) {
   return replaced;
 }
 
+/* q: a node's rotation quaternion [x, y, z, w]; p: a point. Returns the rotated point */
+function rotate([x, y, z, w], [px, py, pz]) {
+  const ix = w * px + y * pz - z * py, iy = w * py + z * px - x * pz, iz = w * pz + x * py - y * px, iw = -x * px - y * py - z * pz;
+  return [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x];
+}
+
+/* every primitive's bloom triangles: heights measured as the stage measures them (the node's turn, then tipped back) */
+function bloomTriangles(json, bin) {
+  const meshNodes = json.nodes.filter(n => n.mesh !== undefined);
+  if (meshNodes.length !== 1 || meshNodes[0].children || meshNodes[0].matrix || meshNodes[0].scale || meshNodes[0].translation) {
+    throw new Error('--bloom: expected one mesh node with at most a rotation (as fal\'s GLBs come)');
+  }
+  const q = meshNodes[0].rotation || [0, 0, 0, 1], c = Math.cos(-BLOOM_CUT_TIP), s = Math.sin(-BLOOM_CUT_TIP);
+  const prims = json.meshes[meshNodes[0].mesh].primitives.filter(p => (p.mode ?? TRIANGLES) === TRIANGLES && p.indices !== undefined);
+  const ysOf = new Map(prims.map(p => {
+    const pos = readAccessor(json, bin, p.attributes.POSITION), ys = new Float32Array(pos.length / 3);
+    for (let i = 0; i < ys.length; i++) {
+      const [, y, z] = rotate(q, [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
+      ys[i] = y * c - z * s;   // the tip: a turn round X
+    }
+    return [p, ys];
+  }));
+  const cutY = bloomCutY(Float32Array.from([...ysOf.values()].flatMap(ys => [...ys])));
+  return new Map(prims.map(p => [p, bloomCutKeep(readAccessor(json, bin, p.indices), ysOf.get(p), cutY)]));
+}
+
 function parse(buf) {
   if (buf.readUInt32LE(0) !== 0x46546C67) throw new Error('not a GLB');
   const jsonLen = buf.readUInt32LE(12);
@@ -95,17 +132,21 @@ function parse(buf) {
   return { json, bin: buf.subarray(binAt + 8, binAt + 8 + binLen) };
 }
 
-async function compress(size, src, dst, matchPhoto, tris) {
+async function compress(size, src, dst, matchPhoto, tris, bloom) {
   const photo = matchPhoto ? await colourStats(await readFile(matchPhoto)) : null;
   const { json, bin } = parse(await readFile(src));
-  const replaced = tris ? await simplifyMeshes(json, bin, tris) : new Map();
+  const cut = bloom ? bloomTriangles(json, bin) : new Map();
+  const replaced = tris || bloom ? await simplifyMeshes(json, bin, tris, cut) : new Map();
   const imageViews = new Map((json.images || []).map((img, i) => [img.bufferView, i]));
+  if (bloom) json.asset = { ...json.asset, extras: { ...(json.asset.extras || {}), bloomCut: true } };
   const parts = [];
   let offset = 0;
   for (const [i, view] of json.bufferViews.entries()) {
     let data = replaced.get(i) || bin.subarray(view.byteOffset || 0, (view.byteOffset || 0) + view.byteLength);
     if (imageViews.has(i)) {
-      let img = sharp(data).resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' });
+      /* a light unsharp mask after shrinking 4096 → SIZE: the petals' veins and edges survive the averaging */
+      let img = sharp(data).resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true }).sharpen({ sigma: SHARPEN_SIGMA })
+        .flatten({ background: '#ffffff' });
       if (photo) {
         const { a, b } = matchLinear(await colourStats(data), photo);
         img = img.linear(a, b);
@@ -132,11 +173,11 @@ async function compress(size, src, dst, matchPhoto, tris) {
   return out.length;
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { match: { type: 'string' }, tris: { type: 'string' } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { match: { type: 'string' }, tris: { type: 'string' }, bloom: { type: 'boolean' } } });
 const [sizeArg, src, dst] = positionals;
 const size = Number(sizeArg), tris = values.tris === undefined ? 0 : Number(values.tris);
 if (!(size >= 64 && size <= 4096) || !src || !dst || positionals.length !== 3 || !(tris === 0 || (Number.isInteger(tris) && tris >= 100))) {
-  throw new Error('usage: compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N]');
+  throw new Error('usage: compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom]');
 }
-const bytes = await compress(size, src, dst, values.match, tris);
+const bytes = await compress(size, src, dst, values.match, tris, Boolean(values.bloom));
 process.stdout.write(`${dst} ${(bytes / 1048576).toFixed(2)} MB\n`);
