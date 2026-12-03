@@ -25,10 +25,12 @@ function domeHeadSize(kind) {
 const DOME_FILL = .78;          // cap area per head area: heads overlap (physics PHYS_PEN), the bouquet reads as a mass of flowers
 const DOME_CAP = 80;            // degrees: the outermost flowers lean about this far (a round, tall cap as in a real big bouquet)
 const DOME_R_MIN = 70, DOME_R_MAX = 400;   // a single flower still has a stem; 51 of the biggest heads (hydrangea) fit
-/** @param {number[]} sizes the flower heads' widths (greenery not counted) @returns {number} dome radius */
-function domeRadius(sizes) {
+/** @param {number[]} sizes the flower heads' widths (greenery not counted)
+ * @param {number} [cap] degrees the outermost flowers lean: a steeper layout (js/scene3d.js tiltMax) has a lower cap, so a bigger dome
+ * @returns {number} dome radius */
+function domeRadius(sizes, cap = DOME_CAP) {
   const area = sizes.reduce((sum, d) => sum + Math.PI * (d / 2) ** 2, 0) * DOME_FILL;
-  const r = Math.sqrt(area / (2 * Math.PI * (1 - Math.cos(DOME_CAP * DOME_RAD))));
+  const r = Math.sqrt(area / (2 * Math.PI * (1 - Math.cos(cap * DOME_RAD))));
   return Math.min(DOME_R_MAX, Math.max(DOME_R_MIN, r));
 }
 

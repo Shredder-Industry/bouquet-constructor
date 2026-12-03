@@ -4,14 +4,19 @@
   // a typo in js/shop.js must not pass unnoticed: the shop's developer sees it in the console, buyers see the library sizes
   if (SHOP_PROBLEMS.length) console.warn(`js/shop.js: пропущены неверные размеры\n${SHOP_PROBLEMS.join('\n')}`);
   const GIFT_MAX = 3;
-  /* the dome layout and the stage's geometry: the flat one (js/scene.js), or the 3D bouquet behind ?engine=3d (js/scene3d.js)
-     while it is being built; the two keep separate saves, their stems are not the same shape */
-  const ENGINE_3D = new URLSearchParams(location.search).get('engine') === '3d';
-  const SCENE = (ENGINE_3D ? createScene3d : createScene)({...CATALOG, library: LIBRARY});
+  /* the dome layout and the stage's geometry: the flat one (js/scene.js), the 3D bouquet behind ?engine=3d (js/scene3d.js),
+     or the same 3D layout, steeper, on the WebGL stage behind ?engine=webgl (js/stage3d/) while they are being built;
+     each keeps its own save, their stems are not the same shape */
+  const ENGINE = new URLSearchParams(location.search).get('engine');
+  const ENGINE_3D = ENGINE === '3d', ENGINE_WEBGL = ENGINE === 'webgl', IN_3D = ENGINE_3D || ENGINE_WEBGL;
+  const WEBGL_TILT_MAX = 68;
+  const SCENE = IN_3D ? createScene3d({...CATALOG, library: LIBRARY}, ENGINE_WEBGL ? {tiltMax: WEBGL_TILT_MAX} : {})
+    : createScene({...CATALOG, library: LIBRARY});
   const {BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;
-  const STORE_KEY = `bouquet-workshop-v2-${SHOP.id}${ENGINE_3D ? '-3d' : ''}`;
+  const ENGINE_QUERY = IN_3D ? `?engine=${ENGINE}` : '';   // kept in the bouquet link
+  const STORE_KEY = `bouquet-workshop-v2-${SHOP.id}${IN_3D ? `-${ENGINE}` : ''}`;
   /* stems from outside (a save, a link) in the scene's own shape: the 3D scene turns old flat stems into directions */
-  const inScene = stems => (ENGINE_3D ? SCENE.fromLegacy(stems) : stems);
+  const inScene = stems => (IN_3D ? SCENE.fromLegacy(stems) : stems);
 
   const rub = n => formatMoney(n, SHOP.currency);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -31,7 +36,7 @@
       /* a bouquet saved before buds made room for each other settles now; hand-placed buds stay where they were put.
          No gathering: the saved dome is gathered already, and re-gathering it cost ~60 ms behind the splash.
          The 3D scene keeps a 3D save as it was and only turns old flat stems into directions */
-      if (clean) { state = {...state, ...clean, stems: ENGINE_3D ? inScene(clean.stems) : SCENE.settle(clean.stems, null, false)}; return true; }
+      if (clean) { state = {...state, ...clean, stems: IN_3D ? inScene(clean.stems) : SCENE.settle(clean.stems, null, false)}; return true; }
     } catch (e) { /* storage unavailable: start from a preset */ }
     return false;
   }
@@ -141,7 +146,7 @@
       renderOrderLinks(receiptLines());
     }
     renderStage();
-    swayStem(id);
+    if (!ENGINE_WEBGL) swayStem(id);   // the WebGL stage has no sway yet
   }
   /* the bud just put down rocks towards the edge it leans to */
   function swayStem(id) {
@@ -165,6 +170,7 @@
     views.sizes.forEach(s => ['side', 'top'].forEach(v => { new Image().src = s[v].src; }));
   }
   function renderStage(quiet) {
+    if (ENGINE_WEBGL) { webgl?.update(state.stems, selected); return; }   // nothing until the stage is ready, see below
     const snap = quiet || stageStill ? null : window.stageMotion?.before(svg);
     // while a bud is dragged the 3D stage keeps the wrap photo's size, so the paper does not flicker (js/scene3d.js)
     const {base, label, markup} = SCENE.render(state, selected, {dragging: Boolean(drag || nudgeHold)}), jump = framedView !== state.view;
@@ -218,6 +224,33 @@
   svg.addEventListener('pointerup', endDrag);
   svg.addEventListener('pointercancel', endDrag);
 
+  /* ---------- the WebGL stage (?engine=webgl): js/stage3d/ draws the bouquet on a canvas in place of the SVG ----------
+     Its module (js/stage3d/boot.js) runs after this script and says so with 'stage3d-ready'. The stage turns the camera and
+     drags buds on their sphere itself; the layout stays here. Gifts are not drawn on it yet, they stay in the order */
+  let webgl = null;
+  /* not just window.stage3d: until boot.js sets it, that name is the canvas itself (an element's id is a window property) */
+  const whenStage3d = () => new Promise(resolve => {
+    if (typeof window.stage3d?.createStage3d === 'function') resolve(window.stage3d);
+    else document.addEventListener('stage3d-ready', () => resolve(window.stage3d), {once: true});
+  });
+  if (ENGINE_WEBGL) {
+    const canvas = document.getElementById('stage3d');
+    svg.setAttribute('hidden', '');
+    canvas.hidden = false;
+    whenStage3d().then(({createStage3d}) => {
+      webgl = createStage3d({canvas, kinds: KINDS, tiltMax: WEBGL_TILT_MAX, layoutOf: SCENE.layout3d,
+        onPick: id => { selected = id; render(); },
+        onDrag: (id, az, tilt) => { state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
+        onDrop: id => putDown(id),
+        onEmpty: () => { selected = null; render(); },
+      });
+      renderStage();
+      /* the stage opens on the side view; a saved top view turns once its first frame has fitted the camera to the bouquet
+         (setView before that flies to distance 0). This rAF runs after the stage's own tick in the same frame */
+      if (state.view !== 'side') requestAnimationFrame(() => webgl.setView(state.view));
+    }).catch(err => console.error('stage3d: the WebGL stage did not start', err));
+  }
+
   /* ---------- panel ---------- */
   const $ = id => document.getElementById(id);
   const plural = (n, one, few, many) => {
@@ -232,10 +265,12 @@
   const giftCount = () => Object.values(state.gifts).reduce((a, n) => a + n, 0);
 
   /* AI photo of the assembled bouquet */
+  const STAGE_LOADING = 'Макет ещё загружается, попробуйте через пару секунд';
   const realPhoto = initRealisticPhoto({
     dialog: $('realDialog'), triggers: [$('realBtn'), $('realBtnOrder')], stage: $('stage'),
     getComposition: () => composition(state.stems, state.wrap, state.ribbon),
     onOrder: () => openOrder(),
+    ...(ENGINE_WEBGL ? {capture: () => (webgl ? webgl.snapshot(SNAPSHOT_WIDTH) : Promise.reject(new Error(STAGE_LOADING)))} : {}),
   });
   const preview = kind => flowerThumb(KINDS[kind])   // js/catalog.js: the new side photo where there is one
     ? `<img src="${flowerThumb(KINDS[kind])}" alt="" loading="lazy" width="96" height="96">`
@@ -354,7 +389,7 @@
   const orderText = (lines, opts) => orderMessage(lines, {currency: SHOP.currency, ...opts});
   /* only a published page has an address the florist can open */
   const bouquetLink = () => /^https?:$/.test(location.protocol) && state.stems.length
-    ? `${location.origin}${location.pathname}${ENGINE_3D ? '?engine=3d' : ''}#b=${encodeBouquet(state)}` : undefined;
+    ? `${location.origin}${location.pathname}${ENGINE_QUERY}#b=${encodeBouquet(state)}` : undefined;
   /* null while the order cannot be sent: empty bouquet or no shop number */
   function orderLink(lines) {
     if (!lines.length || !shopPhone) return null;
@@ -540,13 +575,20 @@
   $('undo').addEventListener('click', undo);
   $('views').addEventListener('click', ev => {
     const b = ev.target.closest('button[data-view]');
-    if (b) update({view: b.dataset.view}, {rearrange:false});
+    if (!b) return;
+    update({view: b.dataset.view}, {rearrange:false});
+    webgl?.setView(state.view);
   });
 
   const removeSelected = () => { if (selected) update({stems: SCENE.remove(state.stems, selected)}, {rearrange:false}); };
   $('removeSel').addEventListener('click', removeSelected);
   const NUDGE = {ArrowLeft:[-1, 0], ArrowRight:[1, 0], ArrowUp:[0, -1], ArrowDown:[0, 1]};
   const NUDGE_STEP = 6, NUDGE_STEP_FAST = 18;
+  /* on the WebGL stage a step is in degrees on the bud's sphere: ←/→ round the bouquet, ↑/↓ up and down its lean */
+  const nudgeOnSphere = (id, [dx, dy], step) => {
+    const s = state.stems.find(x => x.id === id);
+    return SCENE.dragTo(state.stems, id, s.az + dx * step, s.tilt + dy * step);
+  };
   document.addEventListener('keydown', ev => {
     if (!selected || /INPUT|TEXTAREA/.test(document.activeElement.tagName) || document.activeElement.closest('#tabs')) return;
     if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); removeSelected(); return; }
@@ -555,7 +597,7 @@
     if (!dir) return;
     ev.preventDefault();
     const step = ev.shiftKey ? NUDGE_STEP_FAST : NUDGE_STEP;
-    state = {...state, stems: SCENE.nudge(state.stems, selected, dir[0] * step, dir[1] * step, state.view)};
+    state = {...state, stems: ENGINE_WEBGL ? nudgeOnSphere(selected, dir, step) : SCENE.nudge(state.stems, selected, dir[0] * step, dir[1] * step, state.view)};
     save();
     renderOrderLinks(receiptLines());
     holdFrameForNudge(selected);

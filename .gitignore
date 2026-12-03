@@ -19,3 +19,10 @@ node_modules/
 # raw fal wrap and ribbon photos (tools/gen-wraps-fal.mjs); the site uses assets/wraps/v2/, assets/ribbons/v2/
 assets/wraps/fal/
 assets/ribbons/fal/
+
+# realism trial (tools/gen-flowers-3d.mjs): raw fal 3D models, up to 16 MB each; the trial page loads the -lite copies
+assets/flowers/mesh-trial/*.glb
+!assets/flowers/mesh-trial/*-lite.glb
+
+# raw 3D flower models (tools/gen-flowers-3d.mjs), 10-16 MB each; the site uses assets/flowers/mesh/
+assets/flowers/mesh-src/

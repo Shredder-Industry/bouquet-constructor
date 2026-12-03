@@ -67,3 +67,14 @@ test('physNear lists the body itself and its close neighbours, in order', () => 
   const bs = [{ x: 0, y: 250, z: 0, r: 40 }, { x: 90, y: 250, z: 0, r: 40 }, { x: 400, y: 250, z: 0, r: 40 }];
   assert.deepEqual(physNear(bs, 0), [0, 1]);
 });
+
+test('tiltMax holds the flowers inside a narrower cone, greenery a rim further out', () => {
+  const tilt = b => Math.acos(b.y / b.len) / RAD;
+  const wide = Array.from({ length: 12 }, (_, i) => {   // started at 85°, well past the cone asked for
+    const a = i * 30 * RAD;
+    return { x: Math.sin(85 * RAD) * Math.cos(a) * 250, y: Math.cos(85 * RAD) * 250, z: Math.sin(85 * RAD) * Math.sin(a) * 250, r: 40, len: 250 };
+  });
+  const out = physSolve([...wide, { x: 250, y: 20, z: 0, r: 30, len: 300, filler: true }], { gather: false, tiltMax: 60 });
+  for (const b of out.filter(b => !b.filler)) assert.ok(tilt(b) <= 60 + 1e-6, `${tilt(b)}`);
+  assert.ok(tilt(out.at(-1)) <= 66 + 1e-6, `greenery ${tilt(out.at(-1))}`);
+});

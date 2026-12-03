@@ -73,3 +73,8 @@ test('a stem as long as the radius it is given; greenery a little longer', () =>
   assert.ok(Math.abs(domeStemLength({ filler: true }, 150) - 180) < 1e-9);
   assert.deepEqual(round3(domeHead({ az: 0, tilt: 90 }, {}, 150)), { x: 150, y: 0, z: 0 });
 });
+
+test('a lower cap gives a bigger dome: the same heads need more room to fit', () => {
+  const sizes = Array.from({ length: 25 }, () => 86);
+  assert.ok(domeRadius(sizes, 60) > domeRadius(sizes));
+});

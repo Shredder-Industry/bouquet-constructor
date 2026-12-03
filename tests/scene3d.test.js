@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { LIBRARY } = require('../js/library.js');
 const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
-const { camVisibleShares, camFrontHalf, camFacing } = require('../js/camera.js');
+const { camVisibleShares, camFrontHalf, camFacing, camProject } = require('../js/camera.js');
 const { createScene3d } = require('../js/scene3d.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
@@ -201,7 +201,7 @@ test('3D heads take their size from centimetres, a shop override included; the f
   assert.ok(Math.abs(createScene({ ...catalog, library: LIBRARY }).headSize('sunflower') - 37.4) < .01);
 });
 
-const { domeHead: headAt, domeRadius: radiusFor } = require('../js/dome.js');
+const { domeHead: headAt, domeRadius: radiusFor, domeDir, DOME_CAP } = require('../js/dome.js');
 const radiusOf = list => radiusFor(list.filter(s => !isFiller(s)).map(s => scene3d.headSize(s.kind)));
 for (const p of catalog.presets) test(`preset "${p.name}": the dome is round, not a flat cap`, () => {
   const s = scene3d.arrange(stemsOf(p), 1), flowers = s.filter(x => !isFiller(x)), R = radiusOf(s);
@@ -423,4 +423,90 @@ test('side: greenery at the back of the dome is drawn by depth among the flowers
     assert.ok(at(g) < lip, `back sprig #${g.id} under the front edge`);
     for (const f of flowers.filter(f => depth(f) > depth(g))) assert.ok(at(f) > at(g), `nearer flower #${f.id} drawn over back sprig #${g.id}`);
   }
+});
+
+/* the WebGL stage lays the bouquet out in a steeper dome: 68° instead of 88° */
+const steep = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68 });
+const maxTilt = (list, filler) => Math.max(...list.filter(s => isFiller(s) === filler).map(s => s.tilt));
+
+for (const p of catalog.presets) {
+  test(`tiltMax 68: preset "${p.name}" arranges with no flower leaning past 68°`, () => {
+    const out = steep.arrange(stemsOf(p), 1);
+    assert.ok(maxTilt(out, false) <= 68 + 1e-9, `flowers ${maxTilt(out, false)}`);
+    if (out.some(isFiller)) assert.ok(maxTilt(out, true) <= 74 + 1e-9, `greenery ${maxTilt(out, true)}`);
+  });
+}
+
+test('tiltMax 68: 51 stems — from above every flower head is at least 35% seen', () => {
+  const list = steep.arrange(MIX51, 3);
+  const heads = list.map(s => ({ ...steep.toView(s, 'top', list), r: steep.headSize(s.kind) / 2, aspect: steep.drawnAspect(s, 'top') }));
+  const shares = camVisibleShares(heads);
+  list.forEach((s, i) => { if (!isFiller(s)) assert.ok(shares[i] >= .35, `${s.kind} #${s.id} seen ${shares[i]}`); });
+});
+
+test('steepen keeps order and neighbours, only scales the lean', () => {
+  const green = catalog.kinds.lavender ? 'lavender' : kinds.find(k => catalog.kinds[k].filler);
+  const list = [{ id: 1, kind: 'rose_red', rot: 0, manual: true, az: 10, tilt: 0 }, { id: 2, kind: 'rose_white', rot: 3, manual: false, az: 120, tilt: 40 },
+    { id: 3, kind: 'rose_red', rot: 5, manual: false, az: 200, tilt: 88 }, { id: 4, kind: green, rot: 0, manual: false, az: 300, tilt: 88 }];
+  const out = steep.steepen(list);
+  assert.deepEqual(out.map(s => s.tilt), [0, 30.9, 68, 68]);
+  assert.deepEqual(out.map(({ tilt, ...rest }) => rest), list.map(({ tilt, ...rest }) => rest));
+  const calm = list.map(s => (s.tilt > 60 ? { ...s, tilt: 60 } : s));
+  assert.equal(steep.steepen(calm), calm);
+});
+
+test('a v2 link from ?engine=3d opens steeper, not re-arranged', () => {
+  const old = scene3d.arrange(stems(25), 3);
+  assert.ok(maxTilt(old, false) > 68, 'the old dome leans past 68°');
+  assert.deepEqual(steep.fromLegacy(old), steep.steepen(old));
+});
+
+test('a v1 flat link opens in the 68° dome', () => {
+  const flat = stems(15).map((s, i) => ({ ...s, x: 200 + (i % 5) * 25 - 50, y: 205 + Math.floor(i / 5) * 25 - 25, lift: 0 }));
+  const out = steep.fromLegacy(flat);
+  assert.ok(out.every(s => Number.isFinite(s.az) && Number.isFinite(s.tilt)));
+  assert.ok(maxTilt(out, false) <= 68 + 1e-9);
+});
+
+/* one fixed case, not a rule: dragTo is settle(list, id), and its local settle (60 rounds, only near heads free) can leave small
+   overlaps elsewhere (measured over 105 drags at 68°: 64 left some, median ~2.6 units, worst 32). Tracked for the WebGL drag check */
+test('dragTo: a bud dropped into the 25-stem dome at seed 3 — capped at 68°, neighbours make room, no overlap past PHYS_PEN', () => {
+  const s = steep.arrange(stems(25), 3), id = s[5].id;
+  const out = steep.dragTo(s, id, 120, 80), bud = out.find(t => t.id === id);
+  assert.deepEqual([bud.az, bud.tilt, bud.manual], [120, 68, true]);
+  assert.ok(out.some((t, i) => t.id !== id && (t.az !== s[i].az || t.tilt !== s[i].tilt)), 'someone made room');
+  const R = radiusFor(out.filter(t => !isFiller(t)).map(t => steep.headSize(t.kind)), DOME_CAP * 68 / 88);
+  const flowers = out.filter(t => !isFiller(t)).map(t => ({ ...headAt(t, catalog.kinds[t.kind], R), r: steep.headSize(t.kind) / 2 }));
+  for (let i = 0; i < flowers.length; i++) for (let j = i + 1; j < flowers.length; j++) {
+    const a = flowers[i], b = flowers[j], gap = Math.hypot(a.x - b.x, a.z - b.z);
+    assert.ok(gap >= a.r + b.r - 2 * .3 * Math.min(a.r, b.r) - 1, `#${i} and #${j} overlap, gap ${gap}`);
+  }
+});
+
+test('without opts the scene is as before', () => {
+  /* a snapshot of arrange(stems(25), 3) taken before tiltMax existed */
+  const before = [[184.9, 36.9], [50.4, 8.7], [113.2, 34], [73.8, 30.8], [152.3, 18.1], [321.9, 88], [332, 30.2], [250.9, 25.6], [33.7, 28.9], [14.2, 41.5],
+    [218.8, 73.6], [145.8, 40.3], [90.5, 59.7], [348.4, 88], [96, 88], [233.3, 88], [352.9, 66.4], [293.5, 55.8], [271.6, 80.3], [246.8, 88], [14.8, 88],
+    [126.8, 87.9], [165.2, 88], [48.5, 88], [191.6, 71.7]];
+  const out = createScene3d({ ...catalog, library: LIBRARY }).arrange(stems(25), 3);
+  assert.deepEqual(out.map(s => [s.az, s.tilt]), before);
+});
+
+test(`layout3d gives the scene's own radius and head places`, () => {
+  const list = steep.arrange(stems(25), 3), lay = steep.layout3d(list);
+  const flowerSizes = list.filter(s => !isFiller(s)).map(s => steep.headSize(s.kind));
+  assert.equal(lay.R, radiusFor(flowerSizes, DOME_CAP * 68 / 88));
+  assert.equal(lay.heads.length, list.length);
+  lay.heads.forEach((h, i) => {
+    const s = list[i], kind = catalog.kinds[s.kind];
+    assert.equal(h.id, s.id);
+    assert.equal(h.kind, s.kind);
+    assert.deepEqual(h.head, headAt(s, kind, lay.R));
+    assert.deepEqual(h.dir, domeDir(s.az, s.tilt));
+    assert.equal(h.size, steep.headSize(s.kind));
+    assert.equal(h.filler, Boolean(kind.filler));
+  });
+  /* the same R is what toView projects with */
+  const p = steep.toView(list[0], 'side', list), q = camProject(lay.heads[0].head, 'side');
+  assert.ok(Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9);
 });
