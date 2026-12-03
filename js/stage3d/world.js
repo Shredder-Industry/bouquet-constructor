@@ -61,6 +61,14 @@ export function createWorld(canvas, level) {
     renderer.shadowMap.needsUpdate = true;
   }
 
+  function dispose() {
+    scene.environment?.dispose();
+    floor.geometry.dispose();
+    floor.material.dispose();
+    sun.shadow.map?.dispose();
+    renderer.dispose();
+  }
+
   setLevel(level);
-  return { renderer, scene, fit, setLevel, background: BACKGROUND };
+  return { renderer, scene, fit, setLevel, dispose, background: BACKGROUND };
 }

@@ -96,7 +96,9 @@ export function createStage3d(opts) {
   /* the camera steps to the bouquet's size, keeping the way it looks (the first time, the trial's side view) */
   function fitCamera() {
     if (!R) return;
-    const dir = camera.position.lengthSq() ? camera.position.clone().sub(target).normalize() : SIDE_DIR.clone();
+    const first = viewBeforeFit === 'top' ? TOP_DIR.clone() : SIDE_DIR.clone();
+    viewBeforeFit = null;
+    const dir = camera.position.lengthSq() ? camera.position.clone().sub(target).normalize() : first;
     const f = framed();
     target.set(0, f ? (f.top + f.bottom) / 2 : TARGET_Y * R, 0);
     const dist = fitDistance();
@@ -202,7 +204,11 @@ export function createStage3d(opts) {
   }
 
   /* ---------- views ---------- */
+  /* a view asked for before the first bouquet has a size (a saved or linked top view) is kept and taken as the camera's
+     first place when it fits, without a flight (a flight from nowhere would start at distance 0) */
+  let viewBeforeFit = null;
   function setView(view) {
+    if (!R) { viewBeforeFit = view; return; }
     const dir = (view === 'top' ? TOP_DIR : SIDE_DIR).clone();
     const dist = camera.position.distanceTo(target) || fitDistance();
     const to = target.clone().addScaledVector(dir, dist);
@@ -352,8 +358,9 @@ export function createStage3d(opts) {
     observer.disconnect();
     controls.dispose();
     wrap.dispose();
+    heads.dispose();
+    world.dispose();
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => canvas.removeEventListener(t, [onDown, onMove, onUp, onCancel][i]));
-    renderer.dispose();
   }
 
   return { update, setView, snapshot, level: () => heads.level(), dispose };

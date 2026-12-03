@@ -250,5 +250,12 @@ export function createHeads({ base, kinds, onChange }) {
     return id == null ? null : { id, point: hit.point };
   }
 
-  return { group, set, select, setLevel, ready, missing, pick, level: () => active };
+  /* every instanced mesh and every loaded model (geometry, material, texture): the stage's dispose */
+  function dispose() {
+    [...meshes.keys()].forEach(dropMesh);
+    models.forEach(e => { if (e.model) disposeModel(e.model); });
+    models.clear();
+  }
+
+  return { group, set, select, setLevel, ready, missing, pick, dispose, level: () => active };
 }
