@@ -17,8 +17,11 @@ const TAP_PX = 6;                 // a pointer that moved less than this is a ta
 const FLY_MS = 600;               // setView's camera flight
 const FOV = 30;
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
-/* the trial's side view: a little above the bouquet, its target a third of R below the binding (the wrap hangs below) */
-const SIDE_DIR = new THREE.Vector3(0, .6, 8).normalize();
+/* the side view: a little above the bouquet, looking down at it by SIDE_ELEV_DEG. The trial's ≈ 4.3° put the camera at the
+   paper's edge (≈ .5 R up, ≈ 12 R away): the rim was seen edge-on and hid the front heads' faces; at 10° it is ≈ 1.6 R up,
+   above the heads, and looks down over the rim at them */
+const SIDE_ELEV_DEG = 10;
+const SIDE_DIR = new THREE.Vector3(0, Math.sin(SIDE_ELEV_DEG * Math.PI / 180), Math.cos(SIDE_ELEV_DEG * Math.PI / 180));
 const TOP_DIR = new THREE.Vector3(0, 1, .001).normalize();   // a hair off the pole: OrbitControls cannot look straight down
 const TARGET_Y = -.35;            // × R, until the bouquet's size is known
 const FRAME_MARGIN = 1.12;        // the framed height plus a little air above and below
