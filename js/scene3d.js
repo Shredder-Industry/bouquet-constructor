@@ -7,7 +7,7 @@
 (function (root, globals) {
   const inNode = !globals;
   const { DOME_TILT_MAX, DOME_CAP, domeHeadSize, domeRadius, domeStemLength, domeHead, domeDir, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
-    physSolve, physNear, interleave, spiralRadii, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow } = globals
+    physSolve, physNear, physMinGap, PHYS_FILLER_RIM, interleave, spiralRadii, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow } = globals
     || { ...require('./dome.js'), ...require('./camera.js'), ...require('./physics.js'), ...require('./layout.js'), ...require('./shot.js'), ...require('./wrap3d.js'),
       createScene: require('./scene.js').createScene };
   const { rng } = root.ART;   // js/art.js; in Node it is loaded by js/scene.js above
@@ -107,8 +107,29 @@
         return out;
       }
       const bodies = list.map(s => bodyOf(s, false, R)), near = new Set(physNear(bodies, moved));
-      const solved = physSolve(bodies.map((b, i) => ({ ...b, fixed: i === moved || !near.has(i) })), { gather: false, rounds: LOCAL_ROUNDS, tiltMax });
+      const solveFree = () => physSolve(bodies.map((b, i) => ({ ...b, fixed: i === moved || !near.has(i) })), { gather: false, rounds: LOCAL_ROUNDS, tiltMax });
+      let solved = solveFree();
+      /* opts.spreadSettle (the WebGL stage): the neighbours pushed out may still sink into heads that were held still;
+         those are freed too and the push solved again, a ring further each pass */
+      for (let pass = 0; opts.spreadSettle && pass < SPREAD_PASSES; pass++) {
+        const grew = sunkInto(solved).filter(i => i !== moved && !near.has(i));
+        if (!grew.length) break;
+        grew.forEach(i => near.add(i));
+        solved.forEach((b, i) => { bodies[i] = { ...bodies[i], x: b.x, y: b.y, z: b.z }; });
+        solved = solveFree();
+      }
       return fromBodies(list, solved);
+    }
+
+    /* the heads that sink into a neighbour past the physics allowance (js/physics.js physMinGap) */
+    const SPREAD_PASSES = 3, SUNK_SLACK = .5;
+    function sunkInto(bodies) {
+      const out = new Set();
+      for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i], b = bodies[j];
+        if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < physMinGap(a, b) - SUNK_SLACK) { out.add(i); out.add(j); }
+      }
+      return [...out];
     }
 
     /* how much paper shows between the flower heads from above, inside the bouquet (its inner OPEN_REACH): heads are
@@ -233,8 +254,10 @@
     function steepen(stems) {
       const flowers = stems.filter(s => !kinds[s.kind].filler);
       const most = Math.max(...flowers.map(s => s.tilt));
-      if (!(most > tiltMax)) return stems;
-      return stems.map(s => ({ ...s, tilt: round1(s.tilt * tiltMax / most) }));
+      const fillerMax = tiltMax + PHYS_FILLER_RIM;   // greenery may lean past the flowers, as physics lets it
+      const capped = s => (kinds[s.kind].filler && s.tilt > fillerMax ? { ...s, tilt: fillerMax } : s);
+      if (!(most > tiltMax)) return stems.some(s => capped(s) !== s) ? stems.map(capped) : stems;
+      return stems.map(s => capped({ ...s, tilt: round1(s.tilt * tiltMax / most) }));
     }
 
     /* what a renderer needs to build the bouquet: the dome's radius and, for every stem, where its head is and which way
@@ -289,4 +312,4 @@
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null
     : { DOME_TILT_MAX, DOME_CAP, domeHeadSize, domeRadius, domeStemLength, domeHead, domeDir, domeAngles, camProject, camScreenToDome, camFrontHalf, camFacing, camVisibleShares, CAM_BIND,
-      physSolve, physNear, interleave, spiralRadii, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow });
+      physSolve, physNear, physMinGap, PHYS_FILLER_RIM, interleave, spiralRadii, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow });

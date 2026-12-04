@@ -2,7 +2,7 @@
    (classic-script globals wrapGeomPaper / wrapGeomStems / wrapGeomBow). Look from the realism trial (docs/mockups/realism-trial/wrap.js). */
 import * as THREE from 'three';
 import { lookOfWrap, lookOfRibbon } from './look-keys.js';
-import { paperMaterial, ribbonMaterial, disposeLooks } from './looks.js';
+import { createLooks } from './looks.js';
 
 const STEM_COLOR = '#5f7a43';
 const STEM_SIDES = 6;
@@ -48,6 +48,7 @@ export function createWrap({ wraps, ribbons }) {
   const group = new THREE.Group();
   const paper = new THREE.Group(), stems = new THREE.Group(), bow = new THREE.Group();
   group.add(paper, stems, bow);
+  const { paperMaterial, ribbonMaterial, dispose: disposeLooks } = createLooks();
   const stemMat = new THREE.MeshStandardMaterial({ color: STEM_COLOR, roughness: .7 });
   const stemGeo = new THREE.CylinderGeometry(1, 1, 1, STEM_SIDES, 1);
   let bowR = null;
@@ -62,23 +63,47 @@ export function createWrap({ wraps, ribbons }) {
     clearGroup(paper);
     addMeshes(paper, wrapGeomPaper(heads, R), paperMat());
     paper.visible = Boolean(paperLook);
-
-    clearGroup(stems, stemGeo);
-    const segs = wrapGeomStems(heads, R, footY);
-    if (segs.length) {
-      // one draw for every stem: a bouquet of 51 stems is 102 segments
-      const inst = new THREE.InstancedMesh(stemGeo, stemMat, segs.length);
-      segs.forEach((s, i) => inst.setMatrixAt(i, segmentMatrix(s)));
-      inst.castShadow = true;
-      inst.computeBoundingSphere();
-      stems.add(inst);
-    }
+    setStems(heads, R, footY);
 
     if (R !== bowR) {
       clearGroup(bow);
       addMeshes(bow, wrapGeomBow(R), ribbonMaterial(ribbonLook));
       bowR = R;
     }
+  }
+
+  /** only the stems (the motion of stage 3 moves them every frame; the paper is built once for the new bouquet): one
+   * draw for every stem, its instance buffer reused while the count fits */
+  function setStems(heads, R, footY) {
+    const segs = wrapGeomStems(heads, R, footY);
+    let inst = stems.children[0];
+    if (!inst || inst.instanceMatrix.count < segs.length) {
+      clearGroup(stems, stemGeo);
+      if (!segs.length) return;
+      inst = new THREE.InstancedMesh(stemGeo, stemMat, segs.length);   // a bouquet of 51 stems is 102 segments
+      inst.castShadow = true;
+      stems.add(inst);
+    }
+    inst.count = segs.length;
+    segs.forEach((s, i) => inst.setMatrixAt(i, segmentMatrix(s)));
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+  }
+
+  /* the two tails hang from the knot (wrapGeomBow: band, loop, tail, loop, tail, knot): a swing turns them round it */
+  const TAILS = [2, 4];
+  /** @param {number} angle radians round the knot, in the front plane; 0 puts them back */
+  function swayTails(angle) {
+    if (bowR === null) return;
+    const r = WRAP_GEOM_TIE_R * bowR * 1.12, pivot = new THREE.Vector3(0, WRAP_GEOM.TIE_Y * bowR, r + 4);
+    const c = Math.cos(angle), s = Math.sin(angle);
+    TAILS.forEach(i => {
+      const m = bow.children[i];
+      if (!m) return;
+      m.rotation.z = angle;
+      // turn round the knot, not round the bouquet's axis: position = pivot − R·pivot
+      m.position.set(pivot.x - (pivot.x * c - pivot.y * s), pivot.y - (pivot.x * s + pivot.y * c), 0);
+    });
   }
 
   /** @param {{wrap?: string, ribbon?: string}} look catalogue keys; @returns {boolean} whether anything changed (a new shadow) */
@@ -105,5 +130,5 @@ export function createWrap({ wraps, ribbons }) {
     disposeLooks();
   }
 
-  return { group, set, setLook, dispose };
+  return { group, set, setStems, setLook, swayTails, dispose };
 }

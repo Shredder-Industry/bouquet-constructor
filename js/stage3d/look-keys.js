@@ -15,11 +15,14 @@ const NO_WRAP = 'none';
 
 /** @param {string} key a wraps key @param {object} wraps the catalogue's wraps
  * @returns {{key: string, color: string, tex: string, roughness: number, bump: number, glow: number, sheen?: number}|null}
- *   null: no paper («Без упаковки»). A key the stage has no style for (an old link) draws white paper */
+ *   null: no paper («Без упаковки»). A catalogue wrap without a style of its own keeps its colour in the plain white
+ *   paper's style; a key not in the catalogue (an old link) draws the first styled wrap the shop sells */
 export function lookOfWrap(key, wraps) {
   if (key === NO_WRAP) return null;
-  const known = WRAP_STYLE[key] && wraps[key] ? key : FALLBACK_WRAP;
-  return { key: known, color: wraps[known].front, ...WRAP_STYLE[known] };
+  if (wraps[key]?.front) return { key, color: wraps[key].front, ...(WRAP_STYLE[key] || WRAP_STYLE[FALLBACK_WRAP]) };
+  const styled = Object.keys(wraps).find(k => WRAP_STYLE[k] && wraps[k].front);
+  const any = styled || Object.keys(wraps).find(k => wraps[k].front);
+  return any ? { key: any, color: wraps[any].front, ...(WRAP_STYLE[any] || WRAP_STYLE[FALLBACK_WRAP]) } : null;
 }
 
 /** @param {string} key a ribbons key @param {object} ribbons the catalogue's ribbons

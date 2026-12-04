@@ -63,3 +63,27 @@ test('a new radius, a first size or a big change of the top refits it', () => {
   assert.equal(stageSizeRefit(null, a, 100, 100), true);
   assert.equal(stageSizeRefit(a, { topY: 175, footY: -460 }, 100, 100), true);
 });
+
+test('greenery is measured as wide as it is drawn (1.4)', () => {
+  const L = { R: 100, heads: [{ kind: 'lavender', head: { x: 0, y: 200, z: 0 }, size: 40, filler: true }] };
+  assert.equal(stageSizeOf(L, kinds, 0).topY, 200 + 40 * 1.4 / 2);
+});
+
+const { stageSizeShot, STAGE_SIZE_CM_PER_UNIT } = require('../js/stage-size.js');
+test('the shot fits the whole height when the bouquet is tall', () => {
+  const s = stageSizeShot({ topY: 200, footY: -400, reach: 100 }, { fovDeg: 30, aspect: .75, margin: 1 });
+  assert.equal(s.targetY, -100);
+  assert.ok(Math.abs(s.dist - 300 / Math.tan(15 * Math.PI / 180)) < 1e-6);
+});
+test('the shot fits the width when the bouquet is wide', () => {
+  const s = stageSizeShot({ topY: 100, footY: -100, reach: 300 }, { fovDeg: 30, aspect: .75, margin: 1 });
+  assert.ok(Math.abs(s.dist - 300 / (Math.tan(15 * Math.PI / 180) * .75)) < 1e-6);
+});
+test('stageSizeOf gives the reach in scene units', () => {
+  const sz = stageSizeOf(layoutOf(presetKinds(preset('Нежный'))), kinds, 0);
+  assert.ok(Math.abs(sz.reach * STAGE_SIZE_CM_PER_UNIT * 2 - sz.diameterExactCm) < 1e-9);
+});
+
+const { stageSizeKeepZoom } = require('../js/stage-size.js');
+test('a zoom of half the fit stays half after a resize', () => assert.equal(stageSizeKeepZoom(400, 800, 1000), 500));
+test('no previous fit: the new fit', () => assert.equal(stageSizeKeepZoom(0, 0, 1000), 1000));

@@ -523,3 +523,28 @@ test('without headPow the 3D layout keeps the softened sizes', () => {
   const { heads } = s.layout3d(s.arrange(stemsOf(catalog.presets[0]), 1));
   heads.forEach(h => assert.equal(h.size, domeHeadSize(catalog.kinds[h.kind])));
 });
+
+test('steepen keeps greenery within tiltMax + 6', () => {
+  const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68 });
+  const out = s.steepen([{ id: 1, kind: 'rose_red', az: 0, tilt: 70, rot: 0, manual: false },
+    { id: 2, kind: 'eucalyptus', az: 90, tilt: 88, rot: 0, manual: false }]);
+  assert.ok(out.find(x => x.id === 2).tilt <= 74, `${out.find(x => x.id === 2).tilt}`);
+});
+
+test('spreadSettle: after ten drops on 51 roses no two heads sink past the physics allowance', () => {
+  const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68, headPow: 1, spreadSettle: true });
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  let st = s.arrange(Array.from({ length: 51 }, (_, i) => ({ id: i + 1, kind: 'rose_red', rot: 0, manual: false })), 1);
+  for (let k = 0; k < 10; k++) {
+    const b = st[Math.floor(rnd() * st.length)];
+    st = s.settle(s.dragTo(st, b.id, (b.az + 40 * (rnd() - .5) + 360) % 360, Math.max(0, Math.min(68, b.tilt + 20 * (rnd() - .5)))), b.id);
+  }
+  const H = s.layout3d(st).heads;
+  let worst = 0;
+  for (let i = 0; i < H.length; i++) for (let j = i + 1; j < H.length; j++) {
+    const a = H[i], b = H[j], d = Math.hypot(a.head.x - b.head.x, a.head.y - b.head.y, a.head.z - b.head.z);
+    worst = Math.max(worst, 1 - d / ((a.size + b.size) / 2));
+  }
+  assert.ok(worst <= .32, `worst overlap ${worst.toFixed(3)}`);
+});
