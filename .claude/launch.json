@@ -30,6 +30,16 @@
       "port": 3000
     },
     {
+      "name": "dev-lan",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file=.env.local",
+        "-e",
+        "process.env.HOST='0.0.0.0';require('./tools/dev-server.js')"
+      ],
+      "port": 3000
+    },
+    {
       "name": "mockups",
       "runtimeExecutable": "python3",
       "runtimeArgs": [

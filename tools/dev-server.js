@@ -1,5 +1,6 @@
 /* Local dev server: static files + POST /api/realistic (same handler as on Vercel).
-   Run: node --env-file=.env.local tools/dev-server.js   (PORT defaults to 3000) */
+   Run: node --env-file=.env.local tools/dev-server.js   (PORT defaults to 3000)
+   HOST=0.0.0.0 opens it to the local network, e.g. to try it on a phone; default is this Mac only. */
 
 const http = require('node:http');
 const fs = require('node:fs/promises');
@@ -8,6 +9,7 @@ const handler = require('../api/realistic.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
 const MAX_BODY_BYTES = 4_000_000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon' };
@@ -61,4 +63,4 @@ http.createServer(async (req, res) => {
     return;
   }
   await serveStatic(req, res);
-}).listen(PORT, '127.0.0.1', () => process.stdout.write(`Dev server: http://localhost:${PORT}\n`));
+}).listen(PORT, HOST, () => process.stdout.write(`Dev server: http://${HOST === '127.0.0.1' ? 'localhost' : HOST}:${PORT}\n`));
