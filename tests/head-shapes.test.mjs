@@ -17,8 +17,6 @@ const MIN_POINTS = 100;
 const HOLE_RADIUS = .08;     // × width: the circle round the stem's axis the rays go through
 const HOLE_GRID = 5;
 const HOLE_MIN_HIT = .8;
-/* kinds whose model has a hole at its middle today: Task 2 of the arrangement plan fixes them */
-const HOLED = new Set(['tulip_yellow', 'tulip_lilac']);
 
 const kinds = Object.keys(LIBRARY.flowers);
 
@@ -70,7 +68,7 @@ function holeShare(frame) {
 
 for (const kind of kinds.filter(k => !LIBRARY.flowers[k].filler)) {
   test(`no flower model has a hole at its middle seen along its stem: ${kind}`,
-    HOLED.has(kind) ? { todo: 'Task 2' } : {}, async () => {
+    async () => {
       const glb = await readGlb(fileURLToPath(new URL(`../assets/flowers/mesh/${kind}-mid.glb`, import.meta.url)));
       const share = holeShare(headShapeFrame(glb, false));
       assert.ok(share >= HOLE_MIN_HIT, `${kind}: ${(share * 100).toFixed(0)} % of the rays hit`);

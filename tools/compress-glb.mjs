@@ -16,7 +16,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { bloomCutY, bloomCutKeep, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
+const { bloomCutY, bloomCutKeep, bloomPlug, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
 const SHARPEN_SIGMA = .6;
 
 const JSON_CHUNK = 0x4E4F534A, BIN_CHUNK = 0x004E4942, ALIGN = 4, QUALITY = 84;
@@ -110,16 +110,21 @@ function bloomTriangles(json, bin) {
   }
   const q = meshNodes[0].rotation || [0, 0, 0, 1], c = Math.cos(-BLOOM_CUT_TIP), s = Math.sin(-BLOOM_CUT_TIP);
   const prims = json.meshes[meshNodes[0].mesh].primitives.filter(p => (p.mode ?? TRIANGLES) === TRIANGLES && p.indices !== undefined);
-  const ysOf = new Map(prims.map(p => {
-    const pos = readAccessor(json, bin, p.attributes.POSITION), ys = new Float32Array(pos.length / 3);
-    for (let i = 0; i < ys.length; i++) {
-      const [, y, z] = rotate(q, [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
-      ys[i] = y * c - z * s;   // the tip: a turn round X
+  const tippedOf = new Map(prims.map(p => {
+    const pos = readAccessor(json, bin, p.attributes.POSITION), n = pos.length / 3;
+    const xs = new Float32Array(n), ys = new Float32Array(n), zs = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = rotate(q, [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
+      xs[i] = x; ys[i] = y * c - z * s; zs[i] = y * s + z * c;   // the tip: a turn round X
     }
-    return [p, ys];
+    return [p, { xs, ys, zs }];
   }));
-  const cutY = bloomCutY(Float32Array.from([...ysOf.values()].flatMap(ys => [...ys])));
-  return { cutY, keep: new Map(prims.map(p => [p, bloomCutKeep(readAccessor(json, bin, p.indices), ysOf.get(p), cutY)])) };
+  const join = axis => Float32Array.from([...tippedOf.values()].flatMap(t => [...t[axis]]));
+  const cutY = bloomCutY(join('ys')), plug = bloomPlug(join('xs'), join('ys'), join('zs'), cutY);
+  return { cutY, keep: new Map(prims.map(p => {
+    const { xs, ys, zs } = tippedOf.get(p);
+    return [p, bloomCutKeep(readAccessor(json, bin, p.indices), ys, cutY, { ...plug, xs, zs })];
+  })) };
 }
 
 function parse(buf) {
