@@ -1,15 +1,15 @@
 /* Flower heads of the WebGL stage: every head is a 3D model (assets/flowers/mesh/<kind>-<level>.glb, tools/build-flower-meshes.mjs)
    drawn as one InstancedMesh per kind and per GLB part. Ported from the realism trial (docs/mockups/realism-trial/heads-mesh.js):
-   each model is cut to its bloom, tipped back from its 3/4 photo, scaled to the head's width and turned along its stem. */
+   each model is cut to its bloom, tipped back from the photo it was made from (3/4 unless its file says otherwise), scaled to the head's width and turned along its stem. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-/* the bloom's share of a model's height and the 3/4 photo's tip: js/bloom-cut.js (classic-script globals), shared with
+/* the bloom's share of a model's height and the tip of the photo a model was made from: js/bloom-cut.js (classic-script globals), shared with
    tools/compress-glb.mjs --bloom, which cuts models when they are built */
 /* read when used, not when this module is imported: a page without the classic scripts gets the stage's own readable
    message (stage.js requireGlobals), not a bare ReferenceError at import */
 const BLOOM_SHARE = () => BLOOM_CUT_SHARE;
-const PHOTO_TIP = () => BLOOM_CUT_TIP;
+const PHOTO_TIP_OF = extras => photoTipOf(extras);
 /* the measured bloom box takes in the sepals and leaves at the cut: the petals alone are narrower. One value with the
    bouquet's size (js/stage-size.js, a classic-script global), so the size pill measures the heads as drawn */
 const FLOWER_WIDEN = () => STAGE_SIZE_WIDEN;
@@ -25,10 +25,10 @@ const GLOW = new THREE.Color(SELECTED_GLOW, SELECTED_GLOW, SELECTED_GLOW);
 
 /* the model's parts in one frame (Y up), tipped back, with its bloom box and the height it is cut at.
    precutY: the file is already the bloom (asset.extras.bloomCut.y, the height it was cut at when built): its box is
-   measured above that height as for an uncut model, and nothing more is cut */
-function measure(root, precutY) {
+   measured above that height as for an uncut model, and nothing more is cut. tipRad: the photo's tip (photoTipOf) */
+function measure(root, precutY, tipRad) {
   root.updateMatrixWorld(true);
-  const tip = new THREE.Matrix4().makeRotationX(-PHOTO_TIP());
+  const tip = new THREE.Matrix4().makeRotationX(-tipRad);
   const parts = [];
   root.traverse(o => {
     if (o.isMesh) parts.push({ geo: o.geometry.clone().applyMatrix4(o.matrixWorld).applyMatrix4(tip), mat: o.material });
@@ -61,7 +61,7 @@ function keepAbove(geo, y) {
 function prepare(gltf, filler) {
   const precutY = gltf.asset?.extras?.bloomCut?.y;
   const precut = Number.isFinite(precutY);
-  const { parts, bloom, cut } = measure(gltf.scene, precut ? precutY : null);
+  const { parts, bloom, cut } = measure(gltf.scene, precut ? precutY : null, PHOTO_TIP_OF(gltf.asset?.extras));
   if (!filler && !precut) parts.forEach(p => keepAbove(p.geo, cut));
   parts.forEach(p => {
     (Array.isArray(p.mat) ? p.mat : [p.mat]).forEach(m => {
