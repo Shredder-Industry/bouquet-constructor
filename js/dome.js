@@ -2,8 +2,8 @@
    Origin = the binding, Y up, Z towards the viewer of the side view. az: degrees around the vertical (90 faces the side
    camera); tilt: degrees from the vertical (0 = straight up in the centre). Pure functions. Classic script, see js/order.js. */
 
-/* a florist cuts every flower to the dome, whatever its natural height (cm.height still gives the bouquet's size in cm,
-   js/measure.js): left at their own lengths, a 55 cm sunflower stood over 40 cm daisies and hid them */
+/* a florist cuts every flower to the dome, whatever its natural height (stem lengths come from cm.tail, js/stage-size.js):
+   left at their own lengths, a 55 cm sunflower stood over 40 cm daisies and hid them */
 const DOME_LEN_BASE = 250;      // scene units of stem above the binding
 const DOME_FILLER_LEN = 1.2;    // greenery stands a little longer: it peeks out round the cap, between the flowers and the paper
 const DOME_TILT_MAX = 88;       // the steepest a stem may lean out of the bundle: a tall cap reaches down its sides

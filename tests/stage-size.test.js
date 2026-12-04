@@ -4,9 +4,8 @@ const { LIBRARY } = require('../js/library.js');
 const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
 const { createScene3d } = require('../js/scene3d.js');
-const { bouquetSizeCm } = require('../js/measure.js');
 const { WRAP_GEOM } = require('../js/wrap-geom.js');
-const { stageSizeOf } = require('../js/stage-size.js');
+const { stageSizeOf, STAGE_SIZE_CM_PER_UNIT } = require('../js/stage-size.js');
 
 /* the WebGL stage's layout: js/app.js WEBGL_TILT_MAX, WEBGL_HEAD_POW */
 const catalog = applyShop(LIBRARY, SHOP);
@@ -17,17 +16,34 @@ const presetKinds = p => Object.entries(p.items).flatMap(([kind, n]) => Array.fr
 const layoutOf = list => scene.layout3d(scene.arrange(stemsOf(list), 1));
 const preset = name => catalog.presets.find(p => p.name === name);
 
-test('a rose bouquet stands as tall as promised', () => {
-  const list = presetKinds(preset('Нежный'));
-  const sz = stageSizeOf(layoutOf(list), kinds, 0);
-  assert.equal(sz.heightCm, bouquetSizeCm(list.map(k => kinds[k]), 0).height);
+const tieOf = L => WRAP_GEOM.TIE_Y * L.R;
+const tailShare = (L, sz) => (tieOf(L) - sz.footY) / (sz.topY - tieOf(L));
+
+test("a daisy bouquet's tail is .6 of its height over the tie", () => {
+  const L = layoutOf(Array.from({ length: 5 }, () => 'daisy'));
+  assert.ok(Math.abs(tailShare(L, stageSizeOf(L, kinds, 0)) - .6) < 1e-9);
 });
 
-test('51 hydrangeas: taller than promised, the tail never shorter than a third above the tie', () => {
-  const L = layoutOf(Array.from({ length: 51 }, () => 'hydrangea_blue'));
-  const sz = stageSizeOf(L, kinds, 0), tie = WRAP_GEOM.TIE_Y * L.R;
-  assert.ok(sz.heightCm > 45, `height ${sz.heightCm}`);
-  assert.ok(tie - sz.footY >= (sz.topY - tie) / 3 - 1e-9);
+test("roses with one daisy take the daisy's .6", () => {
+  const L = layoutOf([...Array.from({ length: 6 }, () => 'rose_red'), 'daisy']);
+  assert.ok(Math.abs(tailShare(L, stageSizeOf(L, kinds, 0)) - .6) < 1e-9);
+});
+
+test('roses alone keep the long .85 tail', () => {
+  const L = layoutOf(Array.from({ length: 6 }, () => 'rose_red'));
+  assert.ok(Math.abs(tailShare(L, stageSizeOf(L, kinds, 0)) - .85) < 1e-9);
+});
+
+test("the pill's height is the drawn height", () => {
+  const L = layoutOf(presetKinds(preset('Нежный'))), sz = stageSizeOf(L, kinds, 0);
+  const drawn = (sz.topY - sz.footY) * STAGE_SIZE_CM_PER_UNIT;
+  assert.ok(Math.abs(sz.heightCm - drawn) <= 2.5 + 1e-9, `${sz.heightCm} vs ${drawn}`);
+});
+
+test('a 51-stem bouquet is taller than a 5-stem one', () => {
+  const many = stageSizeOf(layoutOf(Array.from({ length: 51 }, () => 'hydrangea_blue')), kinds, 0);
+  const few = stageSizeOf(layoutOf(Array.from({ length: 5 }, () => 'hydrangea_blue')), kinds, 0);
+  assert.ok(many.heightCm > few.heightCm, `${many.heightCm} vs ${few.heightCm}`);
 });
 
 test('one lavender has a size, no NaN', () => {
@@ -43,16 +59,11 @@ test('the wrap pad widens the diameter on both sides', () => {
   assert.ok(Math.abs(wrapped - bare - 10) <= 5, `${bare} → ${wrapped}`);
 });
 
-/* the promise is rounded to 5 cm (js/measure.js), so a «10 cm» bouquet may really be 12.5: 15% plus half a step.
-   todo: on the dome packing (js/dome-pack.js) «Для мамы» draws 25.6 cm against 25.5 allowed (its eucalyptus collar);
-   bouquetSizeCm is no longer shown in the app (the pill reads stageSizeOf), Task 6 decides what this promise is */
-test('every preset: the stage is within 15% (plus the promised rounding) of the promised diameter', {
-  todo: 'dome packing: «Для мамы» 25.6 cm vs 25.5 allowed — Task 6 (js/measure.js)' }, () => {
-  for (const p of catalog.presets) {
-    const list = presetKinds(p), promised = bouquetSizeCm(list.map(k => kinds[k]), 0).diameter;
-    const got = stageSizeOf(layoutOf(list), kinds, 0).diameterExactCm;
-    assert.ok(Math.abs(got - promised) <= .15 * promised + 2.5, `${p.name}: promised ${promised}, stage ${got.toFixed(1)}`);
-  }
+test('no wrap: the diameter has no paper margin', () => {
+  const L = layoutOf(presetKinds(preset('Нежный')));
+  const bare = stageSizeOf(L, kinds, 0), wrapped = stageSizeOf(L, kinds, 5);
+  assert.ok(Math.abs(bare.diameterExactCm - 2 * bare.reach * STAGE_SIZE_CM_PER_UNIT) < 1e-9);
+  assert.ok(Math.abs(wrapped.diameterExactCm - bare.diameterExactCm - 10) < 1e-9);
 });
 
 const { stageSizeRefit } = require('../js/stage-size.js');
@@ -72,7 +83,7 @@ test('greenery is measured as wide as it is drawn (1.4)', () => {
   assert.equal(stageSizeOf(L, kinds, 0).topY, 200 + 40 * 1.4 / 2);
 });
 
-const { stageSizeShot, STAGE_SIZE_CM_PER_UNIT } = require('../js/stage-size.js');
+const { stageSizeShot } = require('../js/stage-size.js');
 test('the shot fits the whole height when the bouquet is tall', () => {
   const s = stageSizeShot({ topY: 200, footY: -400, reach: 100 }, { fovDeg: 30, aspect: .75, margin: 1 });
   assert.equal(s.targetY, -100);

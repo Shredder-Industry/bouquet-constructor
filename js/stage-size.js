@@ -2,27 +2,27 @@
    86 scene units, js/dome.js). One function for the stage (floor, stems, camera) and the size pill, so the pill says what
    the stage shows. Pure. Classic script in an IIFE (helpers private, tests/scripts.test.js); module.exports in Node tests.
 
-   Honest sizes (stage 2 design, the user's call): heads keep their centimetres; the stems below the tie are as long as it
-   takes for the promised height (js/measure.js), but never shorter than a third of the bouquet above the tie — a big dome
-   that does not fit the promise stands taller, and the pill says so. */
+   Honest sizes: heads keep their centimetres; the stems below the tie are as long as the shortest kind in the bouquet
+   allows (cm.tail of each kind, a share of the height above the tie: a florist cuts every stem to the shortest), and the
+   pill reads what is drawn. */
 
 (function (root, globals) {
   const inNode = !globals;
-  const { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM, bouquetSizeCm } = globals
-    || { ...require('./dome.js'), ...require('./wrap-geom.js'), ...require('./measure.js') };
+  const { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM } = globals
+    || { ...require('./dome.js'), ...require('./wrap-geom.js') };
 
   const CM_PER_UNIT = DOME_HEAD_CM / DOME_HEAD_BASE;
-  const MIN_TAIL = 1 / 3;          // × the height from the tie to the top of the heads
+  const DEFAULT_TAIL = .85;        // × the height from the tie to the top of the heads, for a kind without cm.tail
   /* a head's model is drawn this much wider than its size: the measured bloom box takes in the sepals and leaves at the
      cut, the petals alone are narrower (js/stage3d/heads.js reads it from here) */
   const WIDEN = 1.15;
   const FILLER_WIDEN = 1.4;        // greenery is drawn as a sprig a little larger than its head size (heads.js too)
-  const SIZE_STEP_CM = 5;          // the pill's rounding, as js/measure.js
+  const SIZE_STEP_CM = 5;          // the pill's rounding, (5 cm steps, never zero)
   const round = v => Math.max(SIZE_STEP_CM, Math.round(v / SIZE_STEP_CM) * SIZE_STEP_CM);
 
   /**
    * @param {{R: number, heads: {kind: string, head: {x,y,z}, size: number}[]}} layout js/scene3d.js layout3d
-   * @param {object} kinds the catalogue's kinds (cm.height, cm.head)
+   * @param {object} kinds the catalogue's kinds (cm.tail)
    * @param {number} wrapPadCm how far the paper reaches past the heads on each side, 0 without a wrap
    * @returns {{footY: number, topY: number, reach: number, heightCm: number, diameterCm: number, diameterExactCm: number} | null}
    *   reach: how far the widest head reaches from the axis, scene units
@@ -35,9 +35,8 @@
     const topY = Math.max(...layout.heads.map(h => h.head.y + half(h)));
     const reach = Math.max(...layout.heads.map(h => Math.hypot(h.head.x, h.head.z) + half(h)));
     const tieY = WRAP_GEOM.TIE_Y * layout.R;
-    const promised = bouquetSizeCm(layout.heads.map(h => kinds[h.kind]), 0);
-    const byPromise = promised ? topY - promised.height / CM_PER_UNIT : -Infinity;
-    const footY = Math.min(byPromise, tieY - (topY - tieY) * MIN_TAIL);
+    const tail = Math.min(...layout.heads.map(h => kinds[h.kind]?.cm?.tail ?? DEFAULT_TAIL));
+    const footY = tieY - (topY - tieY) * tail;
     const diameterExactCm = 2 * reach * CM_PER_UNIT + 2 * wrapPadCm;
     return { footY, topY, reach, heightCm: round((topY - footY) * CM_PER_UNIT), diameterCm: round(diameterExactCm), diameterExactCm };
   }
@@ -79,4 +78,4 @@
   root.STAGE_SIZE_FILLER_WIDEN = FILLER_WIDEN;
   if (inNode) module.exports = { stageSizeOf, stageSizeRefit, stageSizeKeepZoom, stageSizeShot, STAGE_SIZE_SHOT: SHOT, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
 })(typeof window !== 'undefined' ? window : globalThis,
-  typeof module !== 'undefined' && module.exports ? null : { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM, bouquetSizeCm });
+  typeof module !== 'undefined' && module.exports ? null : { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM });
