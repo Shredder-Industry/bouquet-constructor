@@ -41,10 +41,23 @@
     return prev === 'full' ? 'peek' : 'full';
   }
 
-  const LABELS = { peek: 'свёрнута', half: 'наполовину', full: 'открыта' };
   const DRAG_START_PX = 6;     // a smaller move is a tap (a tab, a «+»), not a drag
   const SPEED_WINDOW_MS = 80;  // the release speed is measured over the last moves of the finger
 
+  /** @param {{t: number, h: number}[]} samples the panel's height over time @param {number} now the release time, ms
+   * @returns {number} px/ms over the samples younger than SPEED_WINDOW_MS; 0 when the finger stood still */
+  function sheetReleaseSpeed(samples, now) {
+    const recent = samples.filter(s => now - s.t < SPEED_WINDOW_MS);
+    if (recent.length < 2) return 0;
+    const first = recent[0], last = recent[recent.length - 1];
+    return last.t > first.t ? (last.h - first.h) / (last.t - first.t) : 0;
+  }
+
+  /** @param {number} dx @param {number} dy the finger's move since it touched the list, px (dy > 0: down)
+   * @returns {boolean} whether the move pulls the panel down rather than scrolling the list or a sideways row */
+  const sheetPullsPanel = (dx, dy) => dy > 0 && dy > Math.abs(dx);
+
+  const LABELS = { peek: 'свёрнута', half: 'наполовину', full: 'открыта' };
   /**
    * Wires the panel to the page on phones (< 960 px); does nothing wider.
    * @param {{panel: HTMLElement, handle: HTMLElement, grips: HTMLElement[], bar: HTMLElement}} els
@@ -56,8 +69,8 @@
     let pos = 'half', prev = 'half', heights = null, drag = null;
 
     const measure = () => {
-      const viewH = (window.visualViewport && visualViewport.height) || innerHeight;
-      heights = sheetHeights(viewH, bar.offsetHeight);
+      /* the whole screen, as 100dvh in the CSS: the keyboard and a pinch zoom only shrink the visible area */
+      heights = sheetHeights(innerHeight, bar.offsetHeight);
     };
     const apply = () => {
       if (!phone.matches) { html.style.removeProperty('--sheet-h'); return; }
@@ -69,20 +82,21 @@
     const refresh = () => { measure(); apply(); };
 
     /* the visible tab's list: a drag down on it moves the panel only while the list is scrolled to its top */
-    const listAt = target => target.closest('.tabpanel');
+    /* …but not on a sideways row (the filter chips) */
+    const listAt = target => (target.closest('.chips') ? null : target.closest('.tabpanel'));
     function down(ev) {
-      if (!phone.matches || ev.button > 0) return;
+      if (!phone.matches || ev.button > 0 || (drag && drag.moving)) return;   // a second finger does not take over a drag
       const onGrip = grips.some(g => g.contains(ev.target));
       const list = listAt(ev.target);
       if (!onGrip && !(list && list.scrollTop <= 0)) return;
-      drag = { y0: ev.clientY, h0: heights[pos], onGrip, id: ev.pointerId, moving: false, samples: [] };
+      drag = { x0: ev.clientX, y0: ev.clientY, h0: heights[pos], onGrip, id: ev.pointerId, moving: false, samples: [] };
     }
     function move(ev) {
       if (!drag || ev.pointerId !== drag.id) return;
       const dy = drag.y0 - ev.clientY;                     // > 0: the finger goes up, the panel grows
       if (!drag.moving) {
         if (Math.abs(dy) < DRAG_START_PX) return;
-        if (!drag.onGrip && dy > 0) { drag = null; return; }   // up on the list is the list's own scroll
+        if (!drag.onGrip && !sheetPullsPanel(ev.clientX - drag.x0, -dy)) { drag = null; return; }   // the list's own scroll
         drag.moving = true;
         html.classList.add('sheet-dragging');
         try { panel.setPointerCapture(ev.pointerId); } catch (_) { /* the pointer may already be gone */ }
@@ -99,14 +113,16 @@
       drag = null;
       if (!moving) return;
       html.classList.remove('sheet-dragging');
-      const first = samples[0], last = samples[samples.length - 1];
-      const dt = last.t - first.t;
-      const v = dt > 0 ? (last.h - first.h) / dt : 0;
+      const last = samples[samples.length - 1];
+      const v = sheetReleaseSpeed(samples, performance.now());
       panel.style.removeProperty('height');
       set(sheetSnap(last.h, v, heights));
       suppressClick = true;
+      /* only the click that ends this drag: a later keyboard or VoiceOver activation fires no pointerdown to reset it */
+      setTimeout(() => { suppressClick = false; }, CLICK_AFTER_DRAG_MS);
     }
     /* the click that ends a drag on a tab must not switch the tab */
+    const CLICK_AFTER_DRAG_MS = 350;
     let suppressClick = false;
     panel.addEventListener('click', ev => { if (suppressClick) { ev.stopPropagation(); ev.preventDefault(); suppressClick = false; } }, true);
     panel.addEventListener('pointerdown', ev => { suppressClick = false; down(ev); });
@@ -115,23 +131,25 @@
        going down on a list already at its top belongs to the panel */
     panel.addEventListener('touchmove', ev => {
       if (!drag || drag.onGrip) return;
-      if (drag.moving || ev.touches[0].clientY > drag.y0) ev.preventDefault();
+      const t = ev.touches[0];
+      if (drag.moving || sheetPullsPanel(t.clientX - drag.x0, t.clientY - drag.y0)) ev.preventDefault();
     }, { passive: false });
     panel.addEventListener('pointerup', up);
     panel.addEventListener('pointercancel', up);
     handle.addEventListener('click', () => set(sheetTapNext(pos, prev)));
 
     addEventListener('resize', refresh);
-    if (window.visualViewport) visualViewport.addEventListener('resize', refresh);
     phone.addEventListener('change', refresh);
     refresh();
     return { set, get: () => pos, refresh };
   }
 
   root.initSheet = initSheet;
+  root.sheetReleaseSpeed = sheetReleaseSpeed;
+  root.sheetPullsPanel = sheetPullsPanel;
   root.SHEET = SHEET;
   root.sheetHeights = sheetHeights;
   root.sheetSnap = sheetSnap;
   root.sheetTapNext = sheetTapNext;
-  if (inNode) module.exports = { SHEET, sheetHeights, sheetSnap, sheetTapNext };
+  if (inNode) module.exports = { SHEET, sheetHeights, sheetSnap, sheetTapNext, sheetReleaseSpeed, sheetPullsPanel };
 })(typeof window !== 'undefined' ? window : globalThis);

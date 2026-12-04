@@ -35,3 +35,25 @@ test('tapping the handle cycles peek → half → full → half → peek', () =>
   assert.equal(sheetTapNext('full'), 'half');
   assert.equal(sheetTapNext('half', 'full'), 'peek');
 });
+
+const { sheetReleaseSpeed, sheetPullsPanel } = require('../js/sheet.js');
+const fs = require('node:fs');
+
+test('holding still before release is not a flick', () => {
+  const samples = [{ t: 0, h: 380 }, { t: 40, h: 300 }];
+  assert.equal(sheetReleaseSpeed(samples, 1040), 0);
+  assert.equal(sheetReleaseSpeed(samples, 50), -2);
+  assert.equal(sheetReleaseSpeed([{ t: 0, h: 380 }], 10), 0);
+  assert.equal(sheetReleaseSpeed([], 10), 0);
+});
+
+test('only a clearly downward move on the list pulls the panel', () => {
+  assert.equal(sheetPullsPanel(0, 3), true);
+  assert.equal(sheetPullsPanel(5, 1), false);   // sideways swipe on the filter chips
+  assert.equal(sheetPullsPanel(-4, 4), false);  // diagonal: not clearly vertical
+  assert.equal(sheetPullsPanel(0, -3), false);  // up is the list's own scroll
+});
+
+test('panel heights follow the whole screen, not the area left by the keyboard or a pinch zoom', () => {
+  assert.doesNotMatch(fs.readFileSync('js/sheet.js', 'utf8'), /visualViewport/);
+});
