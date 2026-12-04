@@ -6,6 +6,8 @@ const { applyShop } = require('../js/catalog.js');
 const { camFacing } = require('../js/camera.js');
 const { createScene3d } = require('../js/scene3d.js');
 const { domeHeadSize } = require('../js/dome.js');
+const { DOME_PACK_CAP } = require('../js/dome-pack.js');
+const { STAGE_SIZE_WIDEN } = require('../js/stage-size.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
 const scene3d = createScene3d({ ...catalog, library: LIBRARY });
@@ -186,7 +188,9 @@ for (const p of catalog.presets) test(`preset "${p.name}": from above no flower 
   assert.ok(H.some(h => Math.hypot(h.x, h.z) < h.r + .5 * rMin), 'something covers the middle');
 });
 
-/* share of the bouquet's inner plan (80% of its reach) not covered by any flower's disc: paper showing between heads */
+/* CLEANUP PR: the two openShare tests below measure the old SVG dome (radiusOf/headAt, the default tiltMax and head sizes),
+   not the dome the WebGL stage draws; the stage's own check is 'the stage from above' further down. Remove with physics.js.
+   share of the bouquet's inner plan (80% of its reach) not covered by any flower's disc: paper showing between heads */
 function openShare(list) {
   const H = planHeads(list), reach = Math.max(...H.map(h => Math.hypot(h.x, h.z))) * .8;
   let all = 0, open = 0;
@@ -204,6 +208,29 @@ for (const p of catalog.presets) test(`preset "${p.name}": from above the heads 
 test('51 stems: from above the heads close up, at most 2% of paper shows inside', () => {
   const share = openShare(scene3d.arrange(MIX51, 3));
   assert.ok(share <= .02, `${(share * 100).toFixed(1)}% open`);
+});
+
+/* the stage from above: the dome the WebGL stage draws (js/app.js: tiltMax 68, heads by their centimetres), its heads as
+   drawn (size / 2 × STAGE_SIZE_WIDEN). Share of the inner plan (80% of the flowers' reach) no flower's disc covers */
+const stage3d = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: DOME_PACK_CAP, headPow: 1 });
+const STAGE_OPEN_MAX = .03, STAGE_OPEN_STEP = 1;   // share; the grid's step, scene units
+function stageOpenShare(list) {
+  const H = stage3d.layout3d(list).heads.filter(h => !h.filler)
+    .map(h => ({ x: h.head.x, z: h.head.z, r: h.size / 2 * STAGE_SIZE_WIDEN }));
+  if (H.length < 2) return 0;
+  const reach = Math.max(...H.map(h => Math.hypot(h.x, h.z))) * .8;
+  let all = 0, open = 0;
+  for (let x = -reach; x <= reach; x += STAGE_OPEN_STEP) for (let z = -reach; z <= reach; z += STAGE_OPEN_STEP) {
+    if (Math.hypot(x, z) > reach) continue;
+    all++;
+    if (!H.some(h => Math.hypot(x - h.x, z - h.z) < h.r)) open++;
+  }
+  return open / all;
+}
+for (const p of catalog.presets) test(`preset "${p.name}" on the stage: from above at most 3% of paper shows inside, seeds 1–3`, () => {
+  const open = [1, 2, 3].map(seed => ({ seed, share: stageOpenShare(stage3d.arrange(stemsOf(p), seed)) }))
+    .filter(({ share }) => share > STAGE_OPEN_MAX);
+  assert.deepEqual(open.map(({ seed, share }) => `seed ${seed}: ${(share * 100).toFixed(1)}%`), []);
 });
 
 /* ---------- stage 3: the bouquet in a photo wrap ---------- */
