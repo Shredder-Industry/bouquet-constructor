@@ -206,3 +206,15 @@ test('paper builds for 1 and 51 stems and for greenery only', () => {
     assert.ok(parts.every(p => p.positions.every(Number.isFinite)));
   }
 });
+
+/* review of A3: the low front sheets showed more bare stem than the old paper (its front edge never fell under .24 R) */
+test('the front edge stays as high as the old paper, so stems do not show over it', () => {
+  const NB = 20, edge = new Array(NB).fill(-Infinity);
+  for (const p of paper) for (let i = 0; i < p.positions.length; i += 3) {
+    const x = p.positions[i], y = p.positions[i + 1], z = p.positions[i + 2], a = azOf(x, z) - Math.PI / 2;
+    if (Math.abs(a) > .5) continue;
+    const b = Math.min(NB - 1, Math.floor((a + .5) * NB));
+    edge[b] = Math.max(edge[b], y);
+  }
+  assert.ok(Math.min(...edge) >= .24 * R, `front edge falls to ${Math.min(...edge) / R} R`);
+});

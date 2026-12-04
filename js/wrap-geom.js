@@ -18,7 +18,7 @@ const WRAP_GEOM = { TIE_Y: WRAP_GEOM_TIE_Y, STEM_BOTTOM: WRAP_GEOM_STEM_BOTTOM }
    them show (A3) */
 const WRAP_GEOM_LAYERS = [
   { n: 5, span: 2.3, side: 1.25, lift: .16, push: 0, start: -Math.PI / 2, pleats: 8, sideAt: .66, azPow: 1 },
-  { n: 3, span: 1.9, side: 1.1, lift: .16, push: .1, start: Math.PI / 2 - .85, pleats: 6, sideAt: .74, azPow: .75 },
+  { n: 3, span: 1.9, side: 1.1, lift: .27, push: .1, start: Math.PI / 2 - .85, pleats: 6, sideAt: .82, azPow: .75 },
 ];
 
 /* the paper's radius at height y for a cone through the tie and (topY, topR) */
