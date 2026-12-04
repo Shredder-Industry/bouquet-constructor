@@ -307,8 +307,8 @@ for (const p of catalog.presets.filter(q => Object.keys(q.items).some(k => catal
     const flowerTop = Math.min(...tops.filter(t => !catalog.kinds[t.kind].filler).map(t => t.top));
     const green = tops.filter(t => catalog.kinds[t.kind].filler);
     assert.ok(green.length, 'greenery drawn');
-    /* lavender's spikes (a sprig wider than its head, cm.spray) stand a little over small flowers, as real ones do */
-    const rise = g => (catalog.kinds[g.kind].cm && catalog.kinds[g.kind].cm.spray ? SPRIG_RISE : 0);
+    /* lavender's spikes stand a little over small flowers, as real ones do */
+    const rise = g => (catalog.kinds[g.kind].type === 'lavender' ? SPRIG_RISE : 0);   // a gypsophila cloud gets none
     for (const g of green) assert.ok(g.top >= flowerTop - rise(g), `${g.kind} top ${g.top.toFixed(0)} above the flowers' ${flowerTop.toFixed(0)}`);
   });
 }
