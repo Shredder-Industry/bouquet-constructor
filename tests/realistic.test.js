@@ -33,6 +33,15 @@ test('buildPrompt lists every flower and the wrap', () => {
   assert.ok(p.includes('Not an illustration'));
 });
 
+test('buildPrompt asks for the whole bouquet with margins, not a close-up', () => {
+  const p = buildPrompt(named);
+  assert.ok(p.includes('Full-length shot of the whole bouquet'));
+  assert.ok(p.includes('stem ends'));
+  assert.ok(p.includes('do not crop'));
+  assert.ok(!p.includes('shallow depth of field'));
+  assert.ok(!p.includes('sharp focus on the flowers'));
+});
+
 test('buildPrompt says no wrapping when wrap is null', () => {
   assert.ok(buildPrompt({ ...named, wrap: null }).includes('No wrapping'));
 });
