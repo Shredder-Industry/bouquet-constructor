@@ -80,6 +80,62 @@ function wrapGeomSheet({ R, phi, span, topY, topR, push, seed, endY }) {
   return { positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint32Array(indices) };
 }
 
+/* A3: square paper sheets. A florist sets a square sheet corner-up behind the bunch and pinches it at the tie: here each
+   sheet is that square standing on its diagonal, its middle gathered into the tie, its top corner pointing up, its side
+   corners out. The paper is wider than the cone it covers, so the extra width folds into pleats: deep at the tie, where
+   much paper meets a thin bunch, shallow higher up. Pleats and flop only push outwards, so the cone's fit holds. */
+const WRAP_GEOM_SQ_NU = 72, WRAP_GEOM_SQ_NV = 44;
+const WRAP_GEOM_SQ_TIE_S = .36;     // where along the sheet's vertical diagonal the tie pinches it (0 bottom corner, 1 top)
+const WRAP_GEOM_SQ_SKIRT = .06;     // a little paper below the tie
+const WRAP_GEOM_SQ_MAX_PLEAT = .11; // × R: the deepest a pleat goes out
+const WRAP_GEOM_SQ_SHARP = .55;     // < 1 makes the pleat's ridge sharp and its valley round, like a pressed crease
+
+
+/* a pressed crease: 0 in the valleys, 1 on the ridges; the ridge is sharp */
+function wrapGeomCrease(x) {
+  const tri = 1 - Math.abs(((x % 2) + 2) % 2 - 1);   // 0..1 triangle wave, period 2
+  return Math.pow(tri, WRAP_GEOM_SQ_SHARP);
+}
+
+/** @param {{R, phi, span, side, topY, topR, cornerY, push, pleats, seed}} o @returns {{positions, uvs, indices}} a (NU+1)×(NV+1) grid, row 0 under the tie */
+function wrapGeomSquareSheet({ R, phi, span, side, topY, topR, cornerY, push, pleats, seed }) {
+  const pos = [], uv = [], indices = [];
+  const rand = k => Math.sin(seed * 12.9898 + k * 78.233) * .5 + .5;
+  const yt = WRAP_GEOM_TIE_Y * R, bottom = WRAP_GEOM_PAPER_BOTTOM * R;
+  const s0 = WRAP_GEOM_SQ_TIE_S;
+  const sideY = yt + (cornerY - yt) * (.66 + rand(3) * .1);         // the side corners: a little under half way up
+  for (let j = 0; j <= WRAP_GEOM_SQ_NV; j++) {
+    const s = (s0 - WRAP_GEOM_SQ_SKIRT) + (1 - s0 + WRAP_GEOM_SQ_SKIRT) * (j / WRAP_GEOM_SQ_NV);
+    const hw = s < .5 ? s / .5 : (1 - s) / .5;                       // the diamond's half width, 1 at the side corners
+    const up = Math.max(0, (s - s0) / (1 - s0));                     // 0 at the tie, 1 at the top corner
+    for (let i = 0; i <= WRAP_GEOM_SQ_NU; i++) {
+      const t = i / WRAP_GEOM_SQ_NU * 2 - 1;                          // across the sheet, −1..1
+      const across = t * hw;                                         // the paper's own coordinate across (side corners at ±1)
+      /* height: the middle line rises from the tie to the top corner; the edges towards the side corners stay lower */
+      const midY = s < s0 ? bottom + (yt - bottom) * (s - (s0 - WRAP_GEOM_SQ_SKIRT)) / WRAP_GEOM_SQ_SKIRT : yt + (cornerY - yt) * up;
+      const edge = Math.abs(t);
+      const y = midY + (sideY - midY) * Math.pow(edge, 2.4) * (s >= .5 ? 1 : Math.min(1, up / ((.5 - s0) / (1 - s0))));
+      const a = phi + across * span / 2;
+      const coneR = wrapGeomConeR(Math.min(y, topY), R, topY, topR);
+      /* pleats: the paper's width here against the arc it covers. Lots of paper on a thin bunch → deep folds */
+      const paperW = 2 * hw * side * R, arc = Math.max(1e-6, span * hw * coneR);
+      const extra = Math.max(0, 1 - arc / paperW);
+      const depth = Math.min(WRAP_GEOM_SQ_MAX_PLEAT * R, Math.sqrt(extra) * paperW / pleats * .5);
+      const crease = wrapGeomCrease(across * pleats + rand(1) * 2);
+      /* the edges and corners flop outwards and a little down: paper is not stiff */
+      const flop = Math.pow(edge * hw, 3) * .05 * R * up + Math.pow(up, 3) * .05 * R;
+      const r = coneR + push * up + depth * crease + flop;
+      pos.push(Math.cos(a) * r, y - flop * .25, Math.sin(a) * r);
+      uv.push(across * side * 1.6, s * 2.4);
+    }
+  }
+  for (let j = 0; j < WRAP_GEOM_SQ_NV; j++) for (let i = 0; i < WRAP_GEOM_SQ_NU; i++) {
+    const a = j * (WRAP_GEOM_SQ_NU + 1) + i, b = a + 1, c = a + WRAP_GEOM_SQ_NU + 1, d = c + 1;
+    indices.push(a, c, b, b, c, d);
+  }
+  return { positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint32Array(indices) };
+}
+
 /** @param {{head: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads @param {number} R the dome's radius
  * @returns {{positions: Float32Array, uvs: Float32Array, indices: Uint32Array}[]} sheets: the back ones first, then the front skirt */
 function wrapGeomPaper(heads, R) {
@@ -149,4 +205,5 @@ function wrapGeomBow(R) {
   return [band, ...sides, knotBand];
 }
 
-if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomStems, wrapGeomBow, wrapGeomPaperRadius, WRAP_GEOM };
+if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomStems, wrapGeomBow, wrapGeomPaperRadius, WRAP_GEOM,
+  wrapGeomSquareSheet, wrapGeomCone, wrapGeomConeR, WRAP_GEOM_SQ_NU, WRAP_GEOM_SQ_NV };

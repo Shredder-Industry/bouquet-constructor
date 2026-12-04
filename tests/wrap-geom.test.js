@@ -4,7 +4,8 @@ const { LIBRARY } = require('../js/library.js');
 const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
 const { createScene3d } = require('../js/scene3d.js');
-const { wrapGeomPaper, wrapGeomStems, wrapGeomBow, wrapGeomPaperRadius, WRAP_GEOM } = require('../js/wrap-geom.js');
+const { wrapGeomPaper, wrapGeomStems, wrapGeomBow, wrapGeomPaperRadius, WRAP_GEOM, wrapGeomSquareSheet, wrapGeomCone, wrapGeomConeR,
+  WRAP_GEOM_SQ_NU: NU, WRAP_GEOM_SQ_NV: NV } = require('../js/wrap-geom.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
 const scene = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68 });
@@ -108,4 +109,38 @@ test('a long tail fans out with its length, and the stems fill the tie', () => {
   const spread = pts => Math.max(...pts.map(p => Math.hypot(p.x, p.z)));
   assert.ok(spread(segs.filter((_, i) => i % 2).map(s => s.to)) >= .12 * (tie - footY), 'the feet fan with the tail');
   assert.ok(spread(segs.filter((_, i) => i % 2).map(s => s.from)) >= .05 * R, 'the bunch at the tie is not one strand');
+});
+
+/* ---------- one square sheet (A3: docs/superpowers/specs/2026-12-04-bouquet-webgl-paper-sheets-design.md) ---------- */
+const cone = wrapGeomCone(heads, R);
+const sheet = wrapGeomSquareSheet({ R, phi: -Math.PI / 2, span: 2.3, side: 1.25, topY: cone.topY, topR: cone.topR,
+  cornerY: cone.topY, push: 0, pleats: 8, seed: 1 });
+const vert = (i, j) => { const k = 3 * (j * (NU + 1) + i); return { x: sheet.positions[k], y: sheet.positions[k + 1], z: sheet.positions[k + 2] }; };
+const rowSpread = j => {
+  const rs = Array.from({ length: NU + 1 }, (_, i) => { const v = vert(i, j); return Math.hypot(v.x, v.z); });
+  return Math.max(...rs) - Math.min(...rs);
+};
+
+test('a square sheet pleats deeper at the tie than near its top', () => {
+  assert.ok(rowSpread(Math.round(NV * .15)) > rowSpread(Math.round(NV * .85)));
+});
+
+test('a square sheet has a top corner above its side edges', () => {
+  const top = vert(NU / 2, NV).y;
+  assert.ok(top >= vert(0, NV).y + .1 * R);
+  assert.ok(top >= vert(NU, NV).y + .1 * R);
+});
+
+test('a square sheet never dips inside the cone', () => {
+  for (let k = 0; k < sheet.positions.length; k += 3) {
+    const x = sheet.positions[k], y = sheet.positions[k + 1], z = sheet.positions[k + 2];
+    assert.ok(Math.hypot(x, z) >= wrapGeomConeR(Math.min(y, cone.topY), R, cone.topY, cone.topR) - .01 * R, `vertex ${k / 3} inside`);
+  }
+});
+
+test('a square sheet is a valid grid', () => {
+  assert.equal(sheet.positions.length / 3, (NU + 1) * (NV + 1));
+  assert.ok(sheet.positions.every(Number.isFinite));
+  assert.ok(sheet.indices.every(i => i < sheet.positions.length / 3));
+  assert.equal(sheet.uvs.length / 2, sheet.positions.length / 3);
 });
