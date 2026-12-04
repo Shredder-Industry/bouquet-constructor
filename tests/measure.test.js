@@ -34,3 +34,11 @@ test('empty or unsized bouquet has no size', () => {
 test('never rounds down to zero', () => {
   assert.equal(bouquetSizeCm([lavender], 0).diameter, 5);
 });
+
+test('a sprig wider than the flowers (lavender, cm.spray) widens the promised rim', () => {
+  const daisy = { cm: { head: 4, height: 40 } }, sprig = { filler: true, cm: { head: 2, height: 40, spray: 5 } };
+  const flowers = Array(9).fill(daisy);
+  assert.equal(bouquetSizeCm(flowers, 0).diameter, 10);
+  assert.equal(bouquetSizeCm([...flowers, sprig], 0).diameter, 15);
+  assert.equal(bouquetSizeCm([...Array(11).fill(rose), sprig], 0).diameter, bouquetSizeCm(Array(11).fill(rose), 0).diameter);
+});

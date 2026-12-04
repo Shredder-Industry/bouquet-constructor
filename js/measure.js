@@ -8,7 +8,8 @@ const roundSize = v => Math.max(SIZE_STEP_CM, Math.round(v / SIZE_STEP_CM) * SIZ
 /**
  * Height: the tallest stem. Diameter: a dome packed from the flower heads (greenery rings the edge,
  * so it counts only when there are no flowers), plus one widest head for the rim, plus the wrap on both sides.
- * @param {Array<{filler?: boolean, cm?: {head: number, height: number}}>} kinds one entry per stem; no cm = skipped
+ * A sprig wider than its head (cm.spray: lavender's spikes) rings the rim as wide as it is, when it is the widest there.
+ * @param {Array<{filler?: boolean, cm?: {head: number, height: number, spray?: number}}>} kinds one entry per stem; no cm = skipped
  * @param {number} wrapPadCm how far the wrap reaches past the flowers on each side, 0 without wrap
  * @returns {{height: number, diameter: number} | null} null when nothing in the bouquet has a size
  */
@@ -17,7 +18,8 @@ function bouquetSizeCm(kinds, wrapPadCm) {
   if (!sized.length) return null;
   const flowers = sized.filter(k => !k.filler), dome = flowers.length ? flowers : sized;
   const radius = Math.sqrt(dome.reduce((sum, k) => sum + (k.cm.head * HEAD_OVERLAP / 2) ** 2, 0));
-  const widest = Math.max(...dome.map(k => k.cm.head));
+  const sprigs = sized.filter(k => k.filler && k.cm.spray).map(k => k.cm.spray);
+  const widest = Math.max(...dome.map(k => k.cm.head), ...sprigs);
   return {
     height: roundSize(Math.max(...sized.map(k => k.cm.height))),
     diameter: roundSize(2 * radius + widest + 2 * wrapPadCm),
