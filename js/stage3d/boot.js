@@ -1,4 +1,4 @@
-/* Loads the WebGL stage only for ?engine=webgl; the other modes never fetch three.js. Says how it went with an event:
+/* Loads the WebGL stage, the bouquet stage for everyone. Says how it went with an event:
    'stage3d-ready' (window.stage3d holds createStage3d) or 'stage3d-failed' (js/app.js shows its error screen, whose
    «Попробовать снова» reloads the page: a browser keeps a failed module download for the page's life, three.js
    included, so only a reload fetches them anew). */
@@ -14,4 +14,4 @@ async function loadStage() {
   }
 }
 
-if (new URLSearchParams(location.search).get('engine') === 'webgl') await loadStage();
+await loadStage();

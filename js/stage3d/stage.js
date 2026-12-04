@@ -1,4 +1,4 @@
-/* The WebGL stage (?engine=webgl): the bouquet drawn with three.js — 3D flower models, paper, stems, bow, light — turned
+/* The WebGL stage: the bouquet drawn with three.js — 3D flower models, paper, stems, bow, light — turned
    by OrbitControls, a bud dragged on its own sphere with a finger. The layout stays with the app: every head's place comes
    from opts.layoutOf (js/scene3d.js layout3d), never worked out here. This file: the API, the camera and the pointer.
    Classic-script globals used: pickDomeAngles (js/pick.js), qualityStart / qualityState / qualityStep
