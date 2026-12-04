@@ -28,15 +28,17 @@ const WRAP_GEOM_RIM_TURN = .025;                        // × R: the rim turns o
 const WRAP_GEOM_NU = 192, WRAP_GEOM_NV = 48;            // the sheet's grid: round the bouquet × from under the tie to the edge
 const WRAP_GEOM_UV_U = 6, WRAP_GEOM_UV_V = 2.4;         // the paper texture's repeats round and up
 const WRAP_GEOM_MIN_EDGE = .2;                          // × R above the tie: the edge never falls lower
-const WRAP_GEOM_SPREAD_BINS = 2, WRAP_GEOM_SPREAD_LEVELS = 1;   // a point covers its neighbours (the samples are sparse)
-const WRAP_GEOM_RING_MAX = 4, WRAP_GEOM_RING_MEAN = 4;  // the radius round the bouquet: rolling max, then mean (± bins)
+const WRAP_GEOM_SPREAD_BINS = 0, WRAP_GEOM_SPREAD_LEVELS = 0;   // a point covers this many more neighbours (wrapGeomReach)
+const WRAP_GEOM_RING_MAX = 1, WRAP_GEOM_RING_MEAN = 1;  // the radius round the bouquet: rolling max, then mean (± bins)
 const WRAP_GEOM_EDGE_MAX = 6, WRAP_GEOM_EDGE_MEAN = 10; // the edge's height round the bouquet: the same, calmer
 const WRAP_GEOM_BALL = { round: 12, up: 6 };            // a ball's samples for a head without a model shape
 const WRAP_GEOM_NO_FLOWER_R = .3;                       // × R: the mean head radius of a bouquet of greenery only
 /* the edge never shows a bare stem: over each flower on the rim (none further out in front of it) the edge stands this much
-   above the point where its stem leaves its head; smoothed like the radius (a rolling max as wide as the mean keeps it
-   above that point), joined to the waist line with a soft max this wide */
+   above the point where its stem leaves its head, joined to the waist line with a soft max this wide */
 const WRAP_GEOM_STEM_COVER = .03, WRAP_GEOM_EDGE_SOFT = .04;   // × R
+/* those stem points spread round the bouquet: a rolling max then a mean, both ±this many bins (the max as wide as the
+   mean keeps the floor above every stem point) */
+const WRAP_GEOM_STEM_SMOOTH = 4;
 const WRAP_GEOM_RIM_OVERLAP = .25;                      // × the two heads' sizes: a head further out this close hides one
 
 /* the globals of the scripts loaded around this one, or their modules in Node */
@@ -82,32 +84,34 @@ function wrapGeomRingMax(arr, n) {
   });
 }
 
-/* the heights the outline is sampled at: LEVELS rows from just above the tie to the top of the heads */
+/* the heights the outline is sampled at: LEVELS rows from just above the tie to the top of the heads. levelPos(y) is y's
+   place between the rows (the paper's radius is read between rows floor and floor + 1) */
 function wrapGeomLevels(pts, R) {
   const yt = WRAP_GEOM_TIE_Y * R, rt = WRAP_GEOM_TIE_R * R;
   const top = pts.reduce((m, p) => Math.max(m, p.y), yt + WRAP_GEOM_MIN_EDGE * R);
   const ys = Array.from({ length: WRAP_GEOM_LEVELS }, (_, j) => yt + (top - yt) * (j + 1) / WRAP_GEOM_LEVELS);
-  const levelOf = y => Math.max(0, Math.min(WRAP_GEOM_LEVELS - 1, Math.round((y - yt) / (top - yt) * WRAP_GEOM_LEVELS - 1)));
-  return { yt, rt, top, ys, levelOf };
+  const levelPos = y => Math.max(0, Math.min(WRAP_GEOM_LEVELS - 1, (y - yt) / (top - yt) * WRAP_GEOM_LEVELS - 1));
+  return { yt, rt, top, ys, levelPos };
 }
 
-/* how far out the points reach at each angle and level, each spread over its neighbours */
+/* angle a's place between the bins (a ring is read between bins floor and floor + 1) */
+const wrapGeomBinPos = a => ((a / (2 * Math.PI)) % 1 + 1) % 1 * WRAP_GEOM_BINS - .5;
+
+/* how far out the points reach at each angle and level. A point fills the two bins and the two rows the paper's radius is
+   read between at its angle and height (wrapGeomRingAt, wrapGeomRadiusFn), so the paper read there never falls inside it;
+   SPREAD more on each side */
 function wrapGeomReach(pts, lv) {
   const reach = Array.from({ length: WRAP_GEOM_BINS }, () => new Float64Array(WRAP_GEOM_LEVELS));
   pts.forEach(p => {
     if (p.y <= lv.yt) return;
-    const col = reach[wrapGeomBinOf(Math.atan2(p.z, p.x))], j = lv.levelOf(p.y), d = Math.hypot(p.x, p.z);
-    if (d > col[j]) col[j] = d;
+    const d = Math.hypot(p.x, p.z), b0 = Math.floor(wrapGeomBinPos(Math.atan2(p.z, p.x))), j0 = Math.floor(lv.levelPos(p.y));
+    const jLo = Math.max(0, j0 - WRAP_GEOM_SPREAD_LEVELS), jHi = Math.min(WRAP_GEOM_LEVELS - 1, j0 + 1 + WRAP_GEOM_SPREAD_LEVELS);
+    for (let b = b0 - WRAP_GEOM_SPREAD_BINS; b <= b0 + 1 + WRAP_GEOM_SPREAD_BINS; b++) {
+      const col = reach[(b % WRAP_GEOM_BINS + WRAP_GEOM_BINS) % WRAP_GEOM_BINS];
+      for (let j = jLo; j <= jHi; j++) if (d > col[j]) col[j] = d;
+    }
   });
-  return reach.map((col, b) => Array.from(col, (_, j) => {
-    let m = 0;
-    for (let db = -WRAP_GEOM_SPREAD_BINS; db <= WRAP_GEOM_SPREAD_BINS; db++)
-      for (let dj = -WRAP_GEOM_SPREAD_LEVELS; dj <= WRAP_GEOM_SPREAD_LEVELS; dj++) {
-        const jj = j + dj;
-        if (jj >= 0 && jj < WRAP_GEOM_LEVELS) m = Math.max(m, wrapGeomRingIndex(reach, b + db)[jj]);
-      }
-    return m;
-  }));
+  return reach.map(col => Array.from(col));
 }
 
 /* one angle's hull: from the tie straight to the outline, then straight up past the widest ring. widestY is null where no
@@ -133,16 +137,16 @@ function wrapGeomEdgeBase(hull, lv) {
 
 /* a ring's value at angle a, between its two nearest bins */
 function wrapGeomRingAt(ring, a) {
-  const f = ((a / (2 * Math.PI)) % 1 + 1) % 1 * WRAP_GEOM_BINS - .5, b0 = (Math.floor(f) + WRAP_GEOM_BINS) % WRAP_GEOM_BINS, t = f - Math.floor(f);
+  const f = wrapGeomBinPos(a), b0 = (Math.floor(f) + WRAP_GEOM_BINS) % WRAP_GEOM_BINS, t = f - Math.floor(f);
   return ring[b0] * (1 - t) + ring[(b0 + 1) % WRAP_GEOM_BINS] * t;
 }
 
 /* the paper's radius at (y, a) from the smoothed hull rows */
 function wrapGeomRadiusFn(radius, lv, R) {
-  const { yt, rt, top } = lv, bottom = WRAP_GEOM_PAPER_BOTTOM * R;
+  const { yt, rt } = lv, bottom = WRAP_GEOM_PAPER_BOTTOM * R;
   return (y, a) => {
     if (y <= yt) return rt * (1 + WRAP_GEOM_SKIRT_FLARE * (yt - y) / (yt - bottom + 1e-6));
-    const f = Math.max(0, Math.min(WRAP_GEOM_LEVELS - 1, (y - yt) / (top - yt) * WRAP_GEOM_LEVELS - 1)), j = Math.floor(f), t = f - j;
+    const f = lv.levelPos(y), j = Math.floor(f), t = f - j;
     const r0 = wrapGeomRingAt(radius[j], a), r1 = wrapGeomRingAt(radius[Math.min(WRAP_GEOM_LEVELS - 1, j + 1)], a);
     return r0 + (r1 - r0) * t + WRAP_GEOM_AIR * R * Math.min(1, (y - yt) / (WRAP_GEOM_AIR_RISE * R));
   };
@@ -167,7 +171,7 @@ function wrapGeomStemFloor(flowers, R) {
     const b = wrapGeomBinOf(Math.atan2(z, x));
     floor[b] = Math.max(floor[b], y + WRAP_GEOM_STEM_COVER * R);
   });
-  return wrapGeomRingMean(wrapGeomRingMax(floor, WRAP_GEOM_RING_MAX), WRAP_GEOM_RING_MAX);
+  return wrapGeomRingMean(wrapGeomRingMax(floor, WRAP_GEOM_STEM_SMOOTH), WRAP_GEOM_STEM_SMOOTH);
 }
 
 /* the edge's height at each bin: the heads' waist, lower at the front (+Z), never under a rim flower's stem */
@@ -195,7 +199,8 @@ function wrapGeomPaperShape(heads, R) {
   const lv = wrapGeomLevels(flowerPts.concat(greenPts), R);
   const edgeRing = wrapGeomEdgeRing(flowers, flowerPts, lv, R);
   const edgeAt = a => wrapGeomRingAt(edgeRing, a);
-  const wrapped = flowerPts.concat(greenPts.filter(p => p.y < edgeAt(Math.atan2(p.z, p.x))));
+  const below = p => p.y < edgeAt(Math.atan2(p.z, p.x));
+  const wrapped = flowers.length ? flowerPts.concat(greenPts.filter(below)) : flowerPts.filter(below);
   const hull = wrapGeomHull(wrapped, lv);
   const radius = lv.ys.map((_, j) => wrapGeomRingMean(wrapGeomRingMax(hull.map(h => h.r[j]), WRAP_GEOM_RING_MAX), WRAP_GEOM_RING_MEAN));
   return { radiusAt: wrapGeomRadiusFn(radius, lv, R), edgeAt, tieY: lv.yt };
