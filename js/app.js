@@ -560,7 +560,16 @@
   const stageCol = document.querySelector('.stage-col');
   const COMPACT_AFTER = 24;
   let mini = false, expanded = false, lastTabsTop = '';
+  const phoneLayout = matchMedia('(max-width:959px)');
+  /* on phones the stage fills the screen above the catalogue panel (js/sheet.js): no compact / mini sizes there */
+  const sheet = initSheet({panel: document.querySelector('.panel'), handle: $('sheetHandle'), grips: [$('sheetHandle'), $('tabs')], bar: $('bar')});
+  let sheetBeforeCard = null;
   function layoutStage() {
+    if (phoneLayout.matches) {
+      stageCol.classList.remove('mini', 'compact');
+      $('expand').hidden = true;
+      return;
+    }
     const scrolled = window.scrollY > tabsAnchor() + COMPACT_AFTER - stageCol.offsetHeight;
     stageCol.classList.toggle('mini', mini && !expanded);
     stageCol.classList.toggle('compact', !mini && scrolled && !expanded);
@@ -571,8 +580,17 @@
   }
   addEventListener('scroll', () => { if (expanded && window.scrollY < 4) expanded = false; layoutStage(); }, {passive:true});
   addEventListener('resize', layoutStage);
-  $('cardText').addEventListener('focus', () => { mini = true; expanded = false; layoutStage(); });
-  $('cardText').addEventListener('blur', () => { mini = false; layoutStage(); });
+  $('cardText').addEventListener('focus', () => {
+    mini = true; expanded = false;
+    if (phoneLayout.matches) { sheetBeforeCard = sheet.get(); sheet.set('full'); }
+    layoutStage();
+  });
+  $('cardText').addEventListener('blur', () => {
+    mini = false;
+    if (phoneLayout.matches && sheetBeforeCard) { sheet.set(sheetBeforeCard); sheetBeforeCard = null; }
+    layoutStage();
+  });
+  phoneLayout.addEventListener('change', layoutStage);
   $('expand').addEventListener('click', () => { expanded = true; layoutStage(); });
 
   /* ---------- order view ---------- */
@@ -589,6 +607,7 @@
   function closeOrder() {
     $('orderView').hidden = true;
     document.body.classList.remove('ordering');
+    sheet.refresh();
     layoutStage();
   }
   $('orderTitle').tabIndex = -1;
