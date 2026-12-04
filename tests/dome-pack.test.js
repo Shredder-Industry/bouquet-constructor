@@ -1,0 +1,185 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { LIBRARY } = require('../js/library.js');
+const { SHOP } = require('../js/shop.js');
+const { applyShop } = require('../js/catalog.js');
+const { domeHeadSize } = require('../js/dome.js');
+const { domePack, domePackHeads, DOME_PACK_PEN, DOME_PACK_CAP } = require('../js/dome-pack.js');
+
+const catalog = applyShop(LIBRARY, SHOP);
+const kinds = catalog.kinds;
+const headSize = k => domeHeadSize(k, 1);
+const RAD = Math.PI / 180;
+
+/* the 5 bouquets of the spike the user approved (docs/mockups/arrangement-trial.html on spike/arrangement),
+   every catalogue preset, and the edge cases */
+const BOUQUETS = {
+  '3 гортензии + 2 кустовые': { hydrangea_blue: 3, rose_spray: 2 },
+  'Подсолнух + 20 мелких': { sunflower: 1, daisy: 10, tulip_yellow: 5, rose_spray: 5 },
+  '51 микс': { rose_red: 8, rose_cream: 8, peony_pink: 5, chrysanthemum: 6, tulip_lilac: 8, daisy: 6, eucalyptus: 6, gypsophila: 4 },
+  'Много зелени': { rose_powder: 7, peony_white: 2, eucalyptus: 5, gypsophila: 4, lavender: 3 },
+  'Пионы + тюльпаны + ромашки': { peony_pink: 3, tulip_yellow: 6, daisy: 6, eucalyptus: 2 },
+  ...Object.fromEntries(SHOP.presets.map(p => [`preset ${p.name}`, p.items])),
+  '51 гортензия': { hydrangea_blue: 51 },
+  '1 роза': { rose_red: 1 },
+  'только зелень': { eucalyptus: 3, gypsophila: 2, lavender: 2 },
+};
+
+function stemsOf(items) {
+  let id = 1;
+  return Object.entries(items).flatMap(([kind, n]) =>
+    Array.from({ length: n }, () => ({ id: id++, kind, rot: 0, manual: false, az: 0, tilt: 0 })));
+}
+
+const isFlower = s => !kinds[s.kind].filler;
+const packOf = (items, opts = {}) => domePack(stemsOf(items), kinds, { headSize, ...opts });
+const headsOf = packed => domePackHeads(packed.stems, kinds, packed.R, headSize);
+const unit = p => { const l = Math.hypot(p.x, p.y, p.z); return { x: p.x / l, y: p.y / l, z: p.z / l }; };
+const angle = (a, b) => { const u = unit(a), v = unit(b); return Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y + u.z * v.z))); };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+const packedAll = Object.fromEntries(Object.entries(BOUQUETS).map(([name, items]) => [name, packOf(items)]));
+const withFlowers = Object.entries(packedAll).filter(([, p]) => p.stems.some(isFlower));
+
+test('heads touch: no flower is further than its own width from its nearest neighbour', () => {
+  for (const [name, packed] of withFlowers) {
+    const flowers = headsOf(packed).filter(h => !h.filler);
+    if (flowers.length < 2) continue;
+    for (const h of flowers) {
+      const gap = Math.min(...flowers.filter(o => o !== h).map(o => dist(h.head, o.head) - h.size / 2 - o.size / 2));
+      assert.ok(gap <= h.size, `${name}: ${h.kind} #${h.id} is ${gap.toFixed(1)} from its neighbour, wider than ${h.size.toFixed(1)}`);
+    }
+  }
+});
+
+test('heads overlap at most by PEN', () => {
+  for (const [name, packed] of withFlowers) {
+    const flowers = headsOf(packed).filter(h => !h.filler);
+    for (let i = 0; i < flowers.length; i++) for (let j = i + 1; j < flowers.length; j++) {
+      const a = flowers[i], b = flowers[j];
+      const min = (a.size / 2 / packed.R + b.size / 2 / packed.R) * (1 - DOME_PACK_PEN) - 1e-3;
+      const d = angle(a.head, b.head);
+      assert.ok(d >= min, `${name}: #${a.id} and #${b.id} are ${d.toFixed(4)} rad apart, under ${min.toFixed(4)}`);
+    }
+  }
+});
+
+test('the outermost flower leans at most 68°', () => {
+  assert.equal(DOME_PACK_CAP, 68);
+  for (const [name, packed] of withFlowers) {
+    const most = Math.max(...packed.stems.filter(isFlower).map(s => s.tilt));
+    assert.ok(most <= 68, `${name}: ${most}°`);
+  }
+});
+
+test('a small bouquet is small: 3 roses fit R ≤ 1.2 × rose size; 5 is denser than 15', () => {
+  const rose = headSize(kinds.rose_red);
+  const R3 = packOf({ rose_red: 3 }).R, R5 = packOf({ rose_red: 5 }).R, R15 = packOf({ rose_red: 15 }).R;
+  assert.ok(R3 <= 1.2 * rose, `3 roses: R ${R3.toFixed(1)} > ${(1.2 * rose).toFixed(1)}`);
+  assert.ok(R3 <= R5 && R5 < R15, `R grows with the number: ${R3.toFixed(1)}, ${R5.toFixed(1)}, ${R15.toFixed(1)}`);
+});
+
+/* a bouquet that is mostly one kind (≥ 75 % of its flowers) cannot spread that kind's few others evenly: it is skipped */
+test('kinds are mixed: no kind has more than half its stems in one 90° sector', () => {
+  for (const [name, packed] of withFlowers) {
+    const flowers = packed.stems.filter(isFlower);
+    const byKind = new Map();
+    flowers.forEach(s => byKind.set(s.kind, [...(byKind.get(s.kind) || []), s]));
+    if (Math.max(...[...byKind.values()].map(g => g.length)) >= .75 * flowers.length) continue;
+    for (const [kind, group] of byKind) {
+      if (group.length < 4) continue;
+      const most = Math.max(...group.map(s => group.filter(o => (o.az - s.az + 360) % 360 < 90).length));
+      assert.ok(most <= group.length / 2, `${name}: ${most} of ${group.length} ${kind} in one 90° sector`);
+    }
+  }
+});
+
+test("the flowers' mass sits on the axis: |Σ area·dir.xz| / Σ area ≤ .1", () => {
+  for (const [name, packed] of withFlowers) {
+    const flowers = headsOf(packed).filter(h => !h.filler);
+    const area = h => Math.PI * (h.size / 2) ** 2;
+    const total = flowers.reduce((s, h) => s + area(h), 0);
+    const x = flowers.reduce((s, h) => s + area(h) * h.dir.x, 0), z = flowers.reduce((s, h) => s + area(h) * h.dir.z, 0);
+    const off = Math.hypot(x, z) / total;
+    assert.ok(off <= .1, `${name}: ${off.toFixed(3)}`);
+  }
+});
+
+test('half the greenery is between flowers, the rest in the collar', () => {
+  for (const [name, packed] of withFlowers) {
+    const green = packed.stems.filter(s => !isFlower(s));
+    if (!green.length) continue;
+    const rim = Math.max(...packed.stems.filter(isFlower).map(s => s.tilt));
+    const collar = green.filter(s => s.tilt >= rim + 5).length;
+    const want = green.length - Math.round(green.length / 2);
+    assert.ok(Math.abs(collar - want) <= 1, `${name}: ${collar} of ${green.length} sprigs in the collar, want ${want}`);
+  }
+});
+
+test('fixed buds do not move', () => {
+  const first = packOf(BOUQUETS['51 микс']);
+  const fixed = new Set([3, 20, 40, 47]);
+  const moved = first.stems.map(s => (fixed.has(s.id) ? { ...s, az: (s.az + 40) % 360, tilt: Math.min(60, s.tilt + 10), manual: true } : s));
+  const again = domePack(moved, kinds, { headSize, fixed, from: moved });
+  for (const id of fixed) {
+    const was = moved.find(s => s.id === id), now = again.stems.find(s => s.id === id);
+    assert.equal(now.az, was.az, `#${id} az`);
+    assert.equal(now.tilt, was.tilt, `#${id} tilt`);
+  }
+});
+
+/* a move is a head's change of place on the dome (angle × R): the dome grows by the added rose's area (R × 1.01 for the
+   51), which alone takes a gypsophila sprig 3 units further out — more than a quarter of its 9 */
+test('from: an added rose moves at most 3 others by more than a quarter of a head', () => {
+  /* mid-size and big bouquets: in a small one a rose is a large share of the dome and parts most of it (see the task
+     report for every bouquet's numbers) */
+  for (const items of [{ rose_red: 15 }, BOUQUETS['51 микс'], BOUQUETS['Пионы + тюльпаны + ромашки']]) {
+    const before = packOf(items);
+    const added = { id: 999, kind: 'rose_red', rot: 0, manual: false, az: 0, tilt: 0 };
+    const after = domePack([...before.stems, added], kinds, { headSize, from: before.stems });
+    const was = new Map(headsOf(before).map(h => [h.id, h]));
+    const moved = headsOf(after).filter(h => h.id !== 999 && angle(h.head, was.get(h.id).head) * after.R > h.size / 4);
+    assert.ok(moved.length <= 3, `${Object.keys(items).join('+')}: ${moved.length} heads moved (${moved.map(h => h.id)})`);
+  }
+});
+
+test('the same bouquet packs the same way', () => {
+  const a = packOf(BOUQUETS['51 микс']), b = packOf(BOUQUETS['51 микс']);
+  assert.deepEqual(a, b);
+});
+
+test('51 stems pack in under 50 ms', () => {
+  const stems = stemsOf(BOUQUETS['51 микс']);
+  assert.equal(stems.length, 51);
+  domePack(stems, kinds, { headSize });
+  const RUNS = 5, t0 = performance.now();
+  for (let i = 0; i < RUNS; i++) domePack(stems, kinds, { headSize });
+  const mean = (performance.now() - t0) / RUNS;
+  assert.ok(mean < 50, `${mean.toFixed(1)} ms`);
+});
+
+test('one stem: az 0, tilt 0; only greenery: no NaN', () => {
+  const one = packOf({ rose_red: 1 });
+  assert.equal(one.stems[0].az, 0);
+  assert.equal(one.stems[0].tilt, 0);
+  const green = packOf(BOUQUETS['только зелень']);
+  assert.ok(Number.isFinite(green.R));
+  green.stems.forEach(s => assert.ok(Number.isFinite(s.az) && Number.isFinite(s.tilt), `#${s.id}`));
+  headsOf(green).forEach(h => ['x', 'y', 'z'].forEach(c => assert.ok(Number.isFinite(h.head[c]) && Number.isFinite(h.dir[c]), `#${h.id}`)));
+});
+
+test('stems keep their order and fields; angles are rounded to 0.1°; heads have the stage shape', () => {
+  const stems = stemsOf(BOUQUETS['Много зелени']).map(s => ({ ...s, rot: 2, extra: 'x' }));
+  const packed = domePack(stems, kinds, { headSize });
+  assert.deepEqual(packed.stems.map(s => s.id), stems.map(s => s.id));
+  packed.stems.forEach(s => {
+    assert.equal(s.rot, 2); assert.equal(s.extra, 'x');
+    assert.equal(Math.round(s.az * 10) / 10, s.az); assert.equal(Math.round(s.tilt * 10) / 10, s.tilt);
+    assert.ok(s.az >= 0 && s.az < 360);
+  });
+  const h = headsOf(packed)[0];
+  assert.deepEqual(Object.keys(h).sort(), ['dir', 'filler', 'head', 'id', 'kind', 'size']);
+  /* Y up, az from +X towards +Z, as js/dome.js domeDir */
+  const s = packed.stems[0], up = Math.cos(s.tilt * RAD);
+  assert.ok(Math.abs(unit(h.head).y - up) < 1e-9);
+});
