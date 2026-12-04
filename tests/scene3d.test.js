@@ -307,8 +307,8 @@ for (const p of catalog.presets.filter(q => Object.keys(q.items).some(k => catal
     const flowerTop = Math.min(...tops.filter(t => !catalog.kinds[t.kind].filler).map(t => t.top));
     const green = tops.filter(t => catalog.kinds[t.kind].filler);
     assert.ok(green.length, 'greenery drawn');
-    /* lavender's spikes (a sprig wider than its head, cm.spray) stand a little over small flowers, as real ones do */
-    const rise = g => (catalog.kinds[g.kind].cm && catalog.kinds[g.kind].cm.spray ? SPRIG_RISE : 0);
+    /* lavender's spikes stand a little over small flowers, as real ones do */
+    const rise = g => (catalog.kinds[g.kind].type === 'lavender' ? SPRIG_RISE : 0);   // a gypsophila cloud gets none
     for (const g of green) assert.ok(g.top >= flowerTop - rise(g), `${g.kind} top ${g.top.toFixed(0)} above the flowers' ${flowerTop.toFixed(0)}`);
   });
 }
@@ -492,7 +492,10 @@ test('without opts the scene is as before', () => {
   const before = [[184.9, 36.9], [50.4, 8.7], [113.2, 34], [73.8, 30.8], [152.3, 18.1], [321.9, 88], [332, 30.2], [250.9, 25.6], [33.7, 28.9], [14.2, 41.5],
     [218.8, 73.6], [145.8, 40.3], [90.5, 59.7], [348.4, 88], [96, 88], [233.3, 88], [352.9, 66.4], [293.5, 55.8], [271.6, 80.3], [246.8, 88], [14.8, 88],
     [126.8, 87.9], [165.2, 88], [48.5, 88], [191.6, 71.7]];
-  const out = createScene3d({ ...catalog, library: LIBRARY }).arrange(stems(25), 3);
+  /* the snapshot is about the options, not the sizes: gypsophila keeps the size it had then (no cm.spray yet) */
+  const { spray, ...gypCm } = catalog.kinds.gypsophila.cm;
+  const then = { ...catalog, kinds: { ...catalog.kinds, gypsophila: { ...catalog.kinds.gypsophila, cm: gypCm } } };
+  const out = createScene3d({ ...then, library: LIBRARY }).arrange(stems(25), 3);
   assert.deepEqual(out.map(s => [s.az, s.tilt]), before);
 });
 

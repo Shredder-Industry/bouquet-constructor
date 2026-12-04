@@ -1,6 +1,6 @@
 /* Shared library: how each item looks. Shops choose from it and set prices in js/shop.js. Classic script, see js/order.js.
    photo: transparent side-view PNG; cx/cy/w = head centre and head width as a share of the image,
-   size = head width in scene units. cm: typical head diameter and bouquet height in cm (spray: the whole sprig's width where one head is not the sprig — a spray rose's blooms, lavender's three spikes — sizes it in 3D); a shop may override them in js/shop.js. Items without a photo fall back to the drawn SVG head.
+   size = head width in scene units. cm: typical head diameter and bouquet height in cm (spray: the whole sprig's width where one head is not the sprig — a spray rose's blooms, lavender's three spikes, gypsophila's cloud — sizes it in 3D); a shop may override them in js/shop.js. Items without a photo fall back to the drawn SVG head.
    views (3D stage only, js/shot.js): the same flower shot from the side, at three quarters (q34) and from above (top) —
    assets/flowers/v2/*.webp, made and measured by tools/prep-flowers.mjs, which rewrites the FLOWER_VIEWS block below;
    cx/cy/w/h = head box as a share of the square picture. The flat stage keeps using photo. */
@@ -198,7 +198,7 @@ const LIBRARY = {
     chrysanthemum:{name:'Хризантема',        type:'daisy',    scale:1.1, photo:{src:'assets/flowers/chrysanthemum.png', cx:.52, cy:.41, w:.78, size:76}, cm:{head:8, height:50}, views:FLOWER_VIEWS.chrysanthemum},
     lavender:    {name:'Лаванда',           type:'lavender',  tier:2, filler:true, cm:{head:2, height:40, spray:5}, views:FLOWER_VIEWS.lavender},
     eucalyptus:  {name:'Эвкалипт',          type:'eucalyptus',scale:1.1, tier:2, filler:true, photo:{src:'assets/flowers/eucalyptus.png', cx:.50, cy:.40, w:.40, size:56}, cm:{head:5, height:50}, views:FLOWER_VIEWS.eucalyptus},
-    gypsophila:  {name:'Гипсофила',         type:'gypsophila',tier:2, filler:true, cm:{head:1, height:45}, views:FLOWER_VIEWS.gypsophila},
+    gypsophila:  {name:'Гипсофила',         type:'gypsophila',tier:2, filler:true, cm:{head:1, height:45, spray:5}, views:FLOWER_VIEWS.gypsophila},
   },
   /* texture: kraft | paper | felt, sets the paper grain in js/wrap.js */
   wraps: {

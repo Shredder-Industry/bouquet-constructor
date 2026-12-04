@@ -87,3 +87,10 @@ test('pow 1 sizes heads in proportion to their centimetres', () => {
 test('the default softening is unchanged', () => {
   assert.equal(domeHeadSize({ cm: { head: 18 } }), 86 * Math.pow(18 / 7, .6));
 });
+
+test('greenery made of tiny flowers or spikes is sized by its whole sprig (cm.spray), as wide as a eucalyptus sprig', () => {
+  const { LIBRARY } = require('../js/library.js');
+  const euc = domeHeadSize(LIBRARY.flowers.eucalyptus, 1);
+  assert.equal(domeHeadSize(LIBRARY.flowers.gypsophila, 1), euc);
+  assert.equal(domeHeadSize(LIBRARY.flowers.lavender, 1), euc);
+});
