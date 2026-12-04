@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bloomCutY, bloomCutKeep, bloomPlug, BLOOM_CUT_SHARE, BLOOM_PLUG_RADIUS, BLOOM_PLUG_DEPTH } = require('../js/bloom-cut.js');
+const { bloomCutY, bloomCutKeep, bloomPlug, BLOOM_PLUG_KINDS, BLOOM_CUT_SHARE, BLOOM_PLUG_RADIUS, BLOOM_PLUG_DEPTH } = require('../js/bloom-cut.js');
 
 test('the cut is 42% down from the top', () => {
   assert.equal(BLOOM_CUT_SHARE, .42);
@@ -11,7 +11,8 @@ test('a triangle with one corner above the cut is kept', () => {
   assert.deepEqual([...bloomCutKeep([0, 1, 2, 3, 4, 5], [0, 0, 60, 0, 0, 10], 58)], [0, 1, 2]);
 });
 
-/* a cup of 4 corners round the axis at the top, the cup's floor (a triangle in the middle) well below the cut, and a far-off leaf */
+/* (the `.concat(0)` in the tests below adds a stem's bottom vertex at height 0, so the model spans 0..60)
+   a cup of 4 corners round the axis at the top, the cup's floor (a triangle in the middle) well below the cut, and a far-off leaf */
 const CUP = {
   xs: [-10, 10, 0, -1, 1, 0, 40, 50, 45, -1, 1, 0],
   zs: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
@@ -32,4 +33,16 @@ test('the plug reaches BLOOM_PLUG_DEPTH of the height below the cut and BLOOM_PL
   assert.equal(plug.cx, 0);
   assert.ok(Math.abs(plug.radius - 20 * BLOOM_PLUG_RADIUS) < 1e-9);
   assert.ok(Math.abs(plug.floorY - (34.8 - 60 * BLOOM_PLUG_DEPTH)) < 1e-9);
+});
+
+test('the plug is opt-in: only the two tulips, every other kind is cut plainly as shipped', () => {
+  assert.deepEqual([...BLOOM_PLUG_KINDS].sort(), ['tulip_lilac', 'tulip_yellow']);
+  const { LIBRARY } = require('../js/library.js');
+  for (const k of BLOOM_PLUG_KINDS) assert.ok(LIBRARY.flowers[k], `${k} is a library kind`);
+  assert.ok(!BLOOM_PLUG_KINDS.includes('rose_red') && !BLOOM_PLUG_KINDS.includes('peony_pink'));
+});
+
+test('build-flower-meshes passes --bloom-plug for the plug kinds only', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../tools/build-flower-meshes.mjs'), 'utf8');
+  assert.match(src, /BLOOM_PLUG_KINDS\.includes\(kind\) \? \['--bloom-plug'\] : \[\]/);
 });

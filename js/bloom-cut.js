@@ -1,7 +1,7 @@
 /* Cutting a flower model down to its bloom. fal's models are the whole 3/4 photo: bloom, stem and leaves, one texture for
    all of it. The stage shows only the bloom, so tools/compress-glb.mjs --bloom cuts the rest away when the levels are built
-   (the triangles budget goes to the bloom). js/stage3d/heads.js cuts models without that mark (asset.extras.bloomCut)
-   the same way on load. Pure. Classic script; module.exports in Node. */
+   (the triangles budget goes to the bloom). Shipped models carry the mark (asset.extras.bloomCut) and are not cut again;
+   js/stage3d/heads.js cuts only models without it, with a plain cut (no plug, see BLOOM_PLUG_KINDS). Pure. Classic script; module.exports in Node. */
 
 const BLOOM_CUT_SHARE = .42;                 // the top share of a model's height that is its bloom
 /* the 3/4 photo shows a bloom tipped about this far towards the camera (+Z): the model is tipped back so it faces +Y
@@ -12,6 +12,9 @@ const BLOOM_CUT_TIP = 35 * Math.PI / 180;
    (× the model's height), stay: they close the cup (and add a short stem stub the stage hides) */
 const BLOOM_PLUG_RADIUS = .12;
 const BLOOM_PLUG_DEPTH = .25;
+/* the plug is opt-in: only the kinds whose cup floor the cut slices, so a rebuild of any other kind stays as shipped.
+   tools/build-flower-meshes.mjs passes --bloom-plug to compress-glb for these */
+const BLOOM_PLUG_KINDS = ['tulip_yellow', 'tulip_lilac'];
 
 /** @param {ArrayLike<number>} ys every vertex's height, the model tipped back @returns {number} the height of the cut */
 function bloomCutY(ys) {
@@ -25,6 +28,8 @@ function bloomCutY(ys) {
  * @param {number} cutY @returns {{cx: number, cz: number, radius: number, floorY: number}} the bloom's axis (the middle of
  *   its box above the cut), the radius round it and the height below which nothing is kept */
 function bloomPlug(xs, ys, zs, cutY) {
+  /* the bloom's box is the extents of the vertices at or above the cut (as the stage measures it), its axis the middle of
+     that box. Nothing at or above the cut gives an infinite box: the plug then keeps nothing (NaN compares false). */
   let lo = Infinity, hi = -Infinity, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < ys.length; i++) {
     if (ys[i] < lo) lo = ys[i];
@@ -52,4 +57,4 @@ function bloomCutKeep(indices, ys, cutY, plug) {
   return Uint32Array.from(keep);
 }
 
-if (typeof module !== 'undefined') module.exports = { bloomCutY, bloomCutKeep, bloomPlug, BLOOM_CUT_SHARE, BLOOM_CUT_TIP, BLOOM_PLUG_RADIUS, BLOOM_PLUG_DEPTH };
+if (typeof module !== 'undefined') module.exports = { bloomCutY, bloomCutKeep, bloomPlug, BLOOM_PLUG_KINDS, BLOOM_CUT_SHARE, BLOOM_CUT_TIP, BLOOM_PLUG_RADIUS, BLOOM_PLUG_DEPTH };
