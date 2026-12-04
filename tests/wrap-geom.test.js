@@ -49,7 +49,8 @@ test('the paper sheets themselves enclose every flower head', () => {
     checked++;
     assert.ok(outer >= Math.hypot(h.head.x, h.head.z) + h.size / 2 - FOLDS, `${h.kind} #${h.id}: paper ${outer}`);
   }
-  assert.ok(checked >= 3, 'some heads stand inside the paper');
+  /* the square sheets sit lower than the old cone band: most heads stand above the edge, as in the approved spike (A3) */
+  assert.ok(checked >= 1, 'some heads stand inside the paper');
 });
 
 test('the edge is high at the back and low at the front', () => {
@@ -143,4 +144,65 @@ test('a square sheet is a valid grid', () => {
   assert.ok(sheet.positions.every(Number.isFinite));
   assert.ok(sheet.indices.every(i => i < sheet.positions.length / 3));
   assert.equal(sheet.uvs.length / 2, sheet.positions.length / 3);
+});
+
+/* ---------- the bouquet's paper: eight square sheets ---------- */
+const azOf = (x, z) => Math.atan2(z, x);
+const BACK = 5;
+
+test('the paper is eight square sheets, the front three outside the back five', () => {
+  assert.equal(paper.length, 8);
+  const BIN = .2, nb = Math.ceil(2 * Math.PI / BIN);
+  /* mean radius of the upper half of each layer, per azimuth bin */
+  const meanR = parts => {
+    const sum = new Array(nb).fill(0), n = new Array(nb).fill(0);
+    for (const p of parts) for (let i = 0; i < p.positions.length; i += 3) {
+      const x = p.positions[i], y = p.positions[i + 1], z = p.positions[i + 2];
+      if (y < WRAP_GEOM.TIE_Y * R / 2) continue;
+      const b = Math.floor((azOf(x, z) + Math.PI) / BIN) % nb;
+      sum[b] += Math.hypot(x, z); n[b]++;
+    }
+    return sum.map((s, b) => (n[b] ? s / n[b] : null));
+  };
+  const back = meanR(paper.slice(0, BACK)), front = meanR(paper.slice(BACK));
+  /* the front sector, where the front sheets lie whole (their own side edges fade into the back ones) */
+  const inFront = k => Math.abs(-Math.PI + (k + .5) * BIN - Math.PI / 2) <= .8;
+  const both = back.map((b, k) => (inFront(k) && b !== null && front[k] !== null ? [b, front[k]] : null)).filter(Boolean);
+  assert.ok(both.length > 3, 'the layers share azimuths');
+  assert.ok(both.filter(([b, f]) => f > b).length >= both.length * 2 / 3);
+});
+
+test('the paper stays under 60k triangles', () => {
+  assert.ok(paper.reduce((n, p) => n + p.indices.length / 3, 0) <= 60000);
+});
+
+test('no deep gap between front sheets', () => {
+  const NB = 48, edge = new Array(NB).fill(-Infinity);
+  for (const p of paper) for (let i = 0; i < p.positions.length; i += 3) {
+    const x = p.positions[i], y = p.positions[i + 1], z = p.positions[i + 2];
+    if (z <= 0) continue;
+    const b = Math.min(NB - 1, Math.floor(azOf(x, z) / Math.PI * NB));
+    edge[b] = Math.max(edge[b], y);
+  }
+  const maxOf = (from, to) => Math.max(...edge.slice(Math.max(0, from), Math.max(0, to)));
+  for (let k = 0; k < NB; k++) {
+    if (edge[k] === -Infinity) continue;
+    const left = maxOf(k - 6, k), right = maxOf(k + 1, k + 7);
+    if (left === -Infinity || right === -Infinity) continue;
+    assert.ok(edge[k] >= Math.min(left, right) - .15 * R, `gap at bin ${k}: ${edge[k]} vs ${Math.min(left, right)}`);
+  }
+});
+
+test('paper builds for 1 and 51 stems and for greenery only', () => {
+  const bouquets = [
+    [{ id: 1, kind: 'rose_red', rot: 0, manual: false }],
+    Array.from({ length: 51 }, (_, i) => ({ id: i + 1, kind: kinds[i % kinds.length], rot: 0, manual: false })),
+    Array.from({ length: 5 }, (_, i) => ({ id: i + 1, kind: 'eucalyptus', rot: 0, manual: false })),
+  ];
+  for (const b of bouquets) {
+    const l = scene.layout3d(scene.arrange(b, 3));
+    const parts = wrapGeomPaper(l.heads, l.R);
+    assert.equal(parts.length, 8);
+    assert.ok(parts.every(p => p.positions.every(Number.isFinite)));
+  }
 });
