@@ -1,4 +1,4 @@
-/* A small readout over the stage for phone checks, only with ?engine=webgl&fps=1: quality level, frames drawn per second,
+/* A small readout over the stage for phone checks, only with ?fps=1: quality level, frames drawn per second,
    stems and triangles. A DOM element, not WebGL; it never asks the stage to draw (rendering stays on demand). */
 const REFRESH_MS = 500;   // the text changes at most twice a second
 const FPS_SPAN_MS = 1000; // frames counted over the last second
