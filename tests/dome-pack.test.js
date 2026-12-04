@@ -38,7 +38,17 @@ const unit = p => { const l = Math.hypot(p.x, p.y, p.z); return { x: p.x / l, y:
 const angle = (a, b) => { const u = unit(a), v = unit(b); return Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y + u.z * v.z))); };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-const packedAll = Object.fromEntries(Object.entries(BOUQUETS).map(([name, items]) => [name, packOf(items)]));
+/* the stage's arrange (js/scene3d.js) turns the mix by its seed: every preset laid with seeds 2–5 meets the same checks
+   (seed 1 is the preset itself above) */
+const { createScene3d } = require('../js/scene3d.js');
+const { domePackRadius } = require('../js/dome-pack.js');
+const stage = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: DOME_PACK_CAP, headPow: 1 });
+const SEEDS = [2, 3, 4, 5];
+const arranged = Object.fromEntries(SHOP.presets.flatMap(p => SEEDS.map(seed => {
+  const stems = stage.arrange(stemsOf(p.items), seed);
+  return [`preset ${p.name} seed ${seed}`, { R: domePackRadius(stems, kinds, headSize), stems }];
+})));
+const packedAll = { ...Object.fromEntries(Object.entries(BOUQUETS).map(([name, items]) => [name, packOf(items)])), ...arranged };
 const withFlowers = Object.entries(packedAll).filter(([, p]) => p.stems.some(isFlower));
 
 test('heads touch: no flower is further than its own width from its nearest neighbour', () => {

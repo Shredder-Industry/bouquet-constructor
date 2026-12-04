@@ -421,7 +421,8 @@ test('arrange is the dome packing, hand-placed stems included', () => {
   const s = stemsOf(catalog.presets[0]).map((x, i) => (i === 0 ? { ...x, manual: true, az: 100, tilt: 30 } : x));
   const out = stage.arrange(s, 5);
   assert.deepEqual(out, stage.arrange(s, 5), 'repeatable');
-  assert.deepEqual(out.map(x => [x.id, x.az, x.tilt]), domePack(s, catalog.kinds, { headSize: packSize }).stems.map(x => [x.id, x.az, x.tilt]));
+  assert.deepEqual(out.map(x => [x.id, x.az, x.tilt]), domePack(s, catalog.kinds, { headSize: packSize, shift: 4 }).stems.map(x => [x.id, x.az, x.tilt]));
+  assert.ok(out.every(x => x.manual === false), 'the packing placed every bud: none is hand-placed any more');
   assert.ok(out.every(x => x.screen === undefined && x.x === undefined), 'screen places are not stored in the state');
 });
 
@@ -433,10 +434,30 @@ test('an old link is re-laid by the new packing, same kinds and counts', () => {
   const laid = stage.arrange(back.stems, back.seed);
   const count = l => l.reduce((m, s) => ({ ...m, [s.kind]: (m[s.kind] || 0) + 1 }), {});
   assert.deepEqual(count(laid), count(old));
-  assert.deepEqual(laid.map(s => [s.az, s.tilt]), domePack(back.stems, catalog.kinds, { headSize: packSize }).stems.map(s => [s.az, s.tilt]));
+  assert.deepEqual(laid.map(s => [s.az, s.tilt]), domePack(back.stems, catalog.kinds, { headSize: packSize, shift: back.seed - 1 }).stems.map(s => [s.az, s.tilt]));
   assert.ok(laid.filter(s => !isFiller(s)).every(s => s.tilt <= 68));
 });
 
 test('the layout version is 2', () => {
   assert.equal(stage.LAYOUT_VERSION, 2);
+});
+
+test('an old link with manual buds opens with none manual', () => {
+  const { encodeBouquet, decodeBouquet } = require('../js/share.js');
+  const old = MIX51.slice(0, 12).map((s, i) => ({ ...s, az: (i * 47) % 360, tilt: 60, manual: i % 3 === 0 }));
+  const back = decodeBouquet(encodeBouquet({ ...baseState, nextId: 13, card: { on: false, text: '' }, stems: old }));
+  assert.ok(back.stems.some(s => s.manual), 'the link carries hand-placed buds');
+  assert.ok(stage.arrange(back.stems, back.seed).every(s => s.manual === false));
+});
+
+/* «Перемешать» (js/app.js shuffle) re-arranges with the next seed: another dome, never a quiet no-op */
+test('shuffle: another seed lays another dome, the same seed the same one', () => {
+  const sunny = stemsOf(catalog.presets.find(p => p.name === 'Солнечный'));
+  const one = stage.arrange(sunny, 1), two = stage.arrange(sunny, 2);
+  assert.deepEqual(stage.arrange(sunny, 2), two, 'the same seed, the same dome');
+  assert.deepEqual(one.map(s => [s.az, s.tilt]), domePack(sunny, catalog.kinds, { headSize: packSize }).stems.map(s => [s.az, s.tilt]), 'seed 1 as mixed');
+  const R = domePack(sunny, catalog.kinds, { headSize: packSize }).R;
+  const flowers = one.filter(s => !isFiller(s));
+  const moved = flowers.filter(s => apart(s, byId(two, s.id)) * RAD * R > packSize(catalog.kinds[s.kind]) / 2);
+  assert.ok(moved.length >= flowers.length / 3, `${moved.length} of ${flowers.length} flowers changed place`);
 });

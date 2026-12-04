@@ -83,14 +83,16 @@
     }
 
     /* the dome packing (js/dome-pack.js): fixed buds stay where they are; from: the bouquet as it stood, so the others
-       go on from there (a stem not in it is new and starts in the widest gap of the rim) */
-    const pack = (list, fixed, from) => domePack(list, kinds, { headSize: packSize, fixed, ...(from ? { from } : {}) }).stems;
+       go on from there (a stem not in it is new and starts in the widest gap of the rim); shift: a fresh dome's mix turned */
+    const pack = (list, fixed, from, shift = 0) => domePack(list, kinds, { headSize: packSize, fixed, shift, ...(from ? { from } : {}) }).stems;
     const manualIds = list => new Set(list.filter(s => s.manual).map(s => s.id));
 
-    /* a fresh dome: the packing's spiral and gather, mixed kinds, greenery in the gaps and the collar. The packing is
-       deterministic, so seed is not used */
+    /* a fresh dome: the packing's spiral and gather, mixed kinds, greenery in the gaps and the collar. The seed turns the
+       mixed order round (seed 1: as mixed), so «Перемешать» puts other kinds in the centre and the rings; the same seed
+       always gives the same dome. Every bud is placed by the packing, so none stays hand-placed (an old save's or link's
+       manual buds would otherwise be held fixed by the next insert) */
     function arrange(stems, seed) {
-      return pack(stems.map(clean), new Set(), null);
+      return pack(stems.map(s => ({ ...clean(s), manual: false })), new Set(), null, Number.isFinite(seed) ? seed - 1 : 0);
     }
     /* one flower in: it starts in the widest gap of the rim, the others go on from where they stand, hand-placed buds stay */
     function insert(stems, stem) {

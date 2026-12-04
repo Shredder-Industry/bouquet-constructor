@@ -315,9 +315,11 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   /**
    * @param {Array<{id: number, kind: string, az?: number, tilt?: number}>} stems
    * @param {object} kinds the catalogue's kinds
-   * @param {{headSize?: (kind: object) => number, fixed?: Set<number>, from?: object[]}} [opts] headSize: a head's width
-   *   (js/dome.js domeHeadSize with pow 1, the default); fixed: ids that stay where they are; from: the stems as they
-   *   were before a stem was added or removed (the packing goes on from there, no spiral)
+   * @param {{headSize?: (kind: object) => number, fixed?: Set<number>, from?: object[], shift?: number}} [opts] headSize: a
+   *   head's width (js/dome.js domeHeadSize with pow 1, the default); fixed: ids that stay where they are; from: the stems
+   *   as they were before a stem was added or removed (the packing goes on from there, no spiral); shift: a fresh dome
+   *   only — the mixed order of the flowers is turned round by this many places before it is laid on the spiral, so
+   *   another kind takes the centre and the rings (0, the default: as mixed)
    * @returns {{R: number, stems: object[]}} the stems in their order with new az, tilt (0.1°)
    */
   function domePack(stems, kinds, opts = {}) {
@@ -325,9 +327,9 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     const fixed = opts.fixed || new Set();
     const sizeOf = s => headSize(kinds[s.kind]);
     const isFiller = s => Boolean(kinds[s.kind].filler);
-    const flowers = interleaveKinds(stems.filter(s => !isFiller(s)));
-    const R = radiusOf(flowers.map(sizeOf));
     const fresh = !opts.from;   // after an edit nobody trades places: the heads stay where the customer saw them
+    const flowers = turnedBy(interleaveKinds(stems.filter(s => !isFiller(s))), fresh ? opts.shift : 0);
+    const R = radiusOf(flowers.map(sizeOf));
     const prev = previousGreenery(opts.from, kinds), radius = s => sizeOf(s) / 2 / R;
     const cap = fresh ? DOME_PACK_CAP : capUnderCollar(prev);
     const body = s => ({ s, a: sizeOf(s) / 2 / R, m: sizeOf(s) ** 2, fixed: fixed.has(s.id), cap });
@@ -341,6 +343,12 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     placeGreenery(fillers, packed.map(p => ({ u: p.u, a: p.a })), rim, radius, prev)
       .forEach((u, id) => spots.set(id, u));
     return { R, stems: stems.map(s => (spots.has(s.id) ? withAngles(s, spots.get(s.id)) : s)) };
+  }
+
+  /* the list turned round by shift places (cyclic, any integer) */
+  function turnedBy(list, shift) {
+    const k = list.length ? ((Math.round(shift || 0) % list.length) + list.length) % list.length : 0;
+    return k ? [...list.slice(k), ...list.slice(0, k)] : list;
   }
 
   function withAngles(s, u) {
