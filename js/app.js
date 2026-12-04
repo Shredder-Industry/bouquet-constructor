@@ -365,13 +365,12 @@
     $('tabGiftsN').textContent = giftCount() || '';
   }
 
-  /* rough bouquet size from typical flower sizes (js/library.js), the shop may correct them in js/shop.js.
-     Only the wrap margin is converted from the drawing, at the library rose's scale. */
+  /* the size pill reads the bouquet as the WebGL stage draws it (js/stage-size.js: heads by their centimetres, stems as long as
+     the shortest kind allows). Only the wrap margin is converted from the drawing, at the library rose's scale. */
   const REF_ROSE = LIBRARY.flowers.rose_red;
   const WRAP_PAD_CM = WRAP_PAD * REF_ROSE.cm.head / (REF_ROSE.photo.size * SCENE.PHOTO_HEAD_SCALE);
   function renderSizePill() {
     const pad = state.wrap === 'none' ? 0 : WRAP_PAD_CM;
-    // the WebGL stage stands at its real size, which a big dome may take past the promise: the pill reads the stage
     const staged = stageSizeOf(SCENE.layout3d(state.stems), KINDS, pad);
     const size = staged && {height: staged.heightCm, diameter: staged.diameterCm};
     $('sizePill').hidden = !size;

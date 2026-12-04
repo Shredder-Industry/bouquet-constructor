@@ -17,7 +17,7 @@
      cut, the petals alone are narrower (js/stage3d/heads.js reads it from here) */
   const WIDEN = 1.15;
   const FILLER_WIDEN = 1.4;        // greenery is drawn as a sprig a little larger than its head size (heads.js too)
-  const SIZE_STEP_CM = 5;          // the pill's rounding, (5 cm steps, never zero)
+  const SIZE_STEP_CM = 5;          // the pill's rounding (5 cm steps, never zero)
   const round = v => Math.max(SIZE_STEP_CM, Math.round(v / SIZE_STEP_CM) * SIZE_STEP_CM);
 
   /**
