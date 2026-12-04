@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бумага: сейчас и квадратные листы</title>
+<!-- SPIKE (throwaway): the app's WebGL stage with the paper switched between today's sheets (js/wrap-geom.js) and square
+     sheets gathered at the tie (docs/mockups/wrap-sheets.js). Serve the repo root and open /docs/mockups/wrap-sheets.html -->
+<script type="importmap">{"imports":{"three":"../../vendor/three/three.module.min.js","three/addons/":"../../vendor/three/addons/"}}</script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #f3eee9; color: #3a2e2a; display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 16px; }
+  header button { font: inherit; background: #fff; border: 1px solid #ddd2c8; border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  #status { font-variant-numeric: tabular-nums; color: #6b5b52; }
+  /* the canvas is sized by CSS: the stage resizes its drawing buffer (and snapshot does for a moment) without moving the page */
+  canvas { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; }
+  .grp { display: inline-flex; gap: 4px; }
+  header button.on { background: #3a2e2a; color: #fff; border-color: #3a2e2a; }
+  #shot { position: fixed; right: 12px; bottom: 12px; width: 160px; border: 1px solid #ddd2c8; background: #fff; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <span class="grp"><button type="button" data-paper="now">Сейчас</button><button type="button" data-paper="square" class="on">Квадратные листы</button></span>
+  <span class="grp"><button type="button" data-wrap="kraft">Крафт</button><button type="button" data-wrap="white" class="on">Белая</button><button type="button" data-wrap="powder">Фетр</button><button type="button" data-wrap="graphite">Графит</button></span>
+  <span class="grp" id="presets"></span>
+  <span class="grp"><button type="button" data-view="side">Сбоку</button><button type="button" data-view="top">Сверху</button></span>
+  <span id="status">загрузка…</span>
+</header>
+<canvas id="stage"></canvas>
+<!-- the app's classic scripts, in index.html's order (without js/app.js, which starts the app, and the splash: petal-fall.js, splash.js draw the intro over the page) -->
+<script src="../../js/order.js"></script>
+<script src="../../js/library.js"></script>
+<script src="../../js/shop.js"></script>
+<script src="../../js/catalog.js"></script>
+<script src="../../js/bouquet.js"></script>
+<script src="../../js/share.js"></script>
+<script src="../../js/wrap.js"></script>
+<script src="../../js/bow.js"></script>
+<script src="../../js/layout.js"></script>
+<script src="../../js/dome.js"></script>
+<script src="../../js/wrap-geom.js"></script>
+<script src="wrap-sheets.js"></script>
+<script src="../../js/camera.js"></script>
+<script src="../../js/pick.js"></script>
+<script src="../../js/wrap3d.js"></script>
+<script src="../../js/shot.js"></script>
+<script src="../../js/physics.js"></script>
+<script src="../../js/measure.js"></script>
+<script src="../../js/stage-size.js"></script>
+<script src="../../js/bloom-cut.js"></script>
+<script src="../../js/depth.js"></script>
+<script src="../../js/weight.js"></script>
+<script src="../../js/stem.js"></script>
+<script src="../../js/light.js"></script>
+<script src="../../js/gift-art.js"></script>
+<script src="../../js/gift-layout.js"></script>
+<script src="../../js/art.js"></script>
+<script src="../../js/scene.js"></script>
+<script src="../../js/scene3d.js"></script>
+<script src="../../js/realistic.js"></script>
+<script src="../../js/snapshot.js"></script>
+<script src="../../js/realistic-ui.js"></script>
+<script src="../../js/frame.js"></script>
+<script src="../../js/motion.js"></script>
+<script src="../../js/quality.js"></script>
+<script type="module">
+import { createStage3d } from '../../js/stage3d/stage.js';
+
+const TILT_MAX = 68, SEED = 1;
+const PAPER = { now: wrapGeomPaper, square: wrapSheetsPaper };
+const catalog = { ...applyShop(LIBRARY, SHOP), library: LIBRARY };
+const scene = createScene3d(catalog, { tiltMax: TILT_MAX, headPow: 1, spreadSettle: true });
+const status = document.getElementById('status');
+let stems = [], selected = null, wrap = 'white';
+
+function loadPreset(p) {
+  const r = ART.rng(SEED);
+  let nextId = 1;
+  const fresh = Object.entries(p.items).flatMap(([kind, n]) =>
+    Array.from({ length: n }, () => ({ id: nextId++, kind, x: 200, y: 200, rot: Math.round((r() - .5) * 60), manual: false })));
+  stems = scene.arrange(fresh, SEED);
+  selected = null;
+}
+
+const stage = createStage3d({
+  canvas: document.getElementById('stage'),
+  kinds: catalog.kinds, wraps: catalog.wraps, ribbons: catalog.ribbons,
+  tiltMax: TILT_MAX,
+  layoutOf: list => scene.layout3d(list),
+  onPick: id => { selected = id; stage.update(stems, selected); },
+  onDrag: (id, az, tilt) => { stems = scene.dragTo(stems, id, az, tilt); stage.update(stems, selected); },
+  onDrop: id => { stems = scene.settle(stems, id); stage.update(stems, selected); },
+  onEmpty: () => { selected = null; stage.update(stems, selected); },
+});
+/* a new array makes the stage rebuild the paper with whichever builder is in place now */
+const redraw = () => { stems = stems.slice(); stage.update(stems, selected, { wrap }); };
+const mark = (sel, btn) => document.querySelectorAll(sel).forEach(b => b.classList.toggle('on', b === btn));
+
+const presetBox = document.getElementById('presets');
+catalog.presets.forEach((p, i) => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: p.name });
+  b.dataset.preset = i;
+  b.addEventListener('click', () => { loadPreset(p); mark('[data-preset]', b); redraw(); });
+  presetBox.append(b);
+});
+document.querySelectorAll('[data-paper]').forEach(b => b.addEventListener('click', () => {
+  window.wrapGeomPaper = PAPER[b.dataset.paper];
+  mark('[data-paper]', b);
+  redraw();
+}));
+document.querySelectorAll('[data-wrap]').forEach(b => b.addEventListener('click', () => { wrap = b.dataset.wrap; mark('[data-wrap]', b); redraw(); }));
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => stage.setView(b.dataset.view)));
+
+window.wrapGeomPaper = PAPER.square;
+loadPreset(catalog.presets[0]);
+mark('[data-preset]', presetBox.firstChild);
+redraw();
+window.check = { stage, scene, get stems() { return stems; } };
+setInterval(() => { status.textContent = `${stems.length} стеблей · уровень ${stage.level()}`; }, 500);
+</script>
+</body>
+</html>
