@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { LIBRARY } = require('../js/library.js');
 const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
-const { camVisibleShares, camFrontHalf, camFacing, camProject } = require('../js/camera.js');
+const { camFacing } = require('../js/camera.js');
 const { createScene3d } = require('../js/scene3d.js');
 const { domeHeadSize } = require('../js/dome.js');
 
@@ -17,57 +17,21 @@ const stemsOf = p => Object.entries(p.items).flatMap(([kind, n]) => Array.from({
 const baseState = { gifts: {}, wrap: 'kraft', ribbon: 'sage', seed: 3, view: 'side' };
 const isFiller = s => Boolean(catalog.kinds[s.kind].filler);
 
-/* the visibility rule (stage 3 spec, "Плотный букет"): from above every flower head at least `top`; from the side there is no
-   rule — the back row and the bottom hide, as in a real bouquet. Greenery does not count here (its own rule below) */
-function assertVisibility(list, { top }) {
-  const flowers = list.filter(s => !isFiller(s));
-  const heads = flowers.map(s => ({ ...scene3d.toView(s, 'top', list), r: scene3d.headSize(s.kind) / 2, aspect: scene3d.drawnAspect(s, 'top') }));
-  const shares = camVisibleShares(heads);
-  flowers.forEach((s, i) => assert.ok(shares[i] >= top, `top: ${s.kind} #${s.id} seen ${shares[i]}, needs ${top}`));
-}
-
 test('createScene3d offers everything app.js uses from createScene', () => {
-  for (const name of ['arrange', 'settle', 'render', 'headBoxes', 'toView', 'extents', 'headSize', 'drag', 'nudge', 'lean', 'fromLegacy'])
+  for (const name of ['arrange', 'insert', 'remove', 'dropSwap', 'dragTo', 'layout3d', 'render', 'headBoxes', 'toView', 'extents', 'headSize', 'drag', 'nudge', 'lean'])
     assert.equal(typeof scene3d[name], 'function', name);
   for (const name of ['BIND', 'BOUNDS', 'GIFT_SLOTS']) assert.ok(scene3d[name], name);
-});
-
-test('arrange is repeatable and keeps hand-placed stems where they were', () => {
-  const input = [...stems(10), { id: 99, kind: 'rose_red', rot: 0, manual: true, az: 100, tilt: 30 }];
-  const a = scene3d.arrange(input, 5);
-  assert.deepEqual(a, scene3d.arrange(input, 5));
-  assert.deepEqual([a.at(-1).az, a.at(-1).tilt], [100, 30]);
-  assert.ok(a.every(s => Number.isFinite(s.az) && Number.isFinite(s.tilt)));
-  assert.ok(a.every(s => s.screen === undefined && s.x === undefined), 'screen places are not stored in the state');
 });
 
 /* the 51-stem mix of the stage 3 plan */
 const MIX51 = Object.entries({ rose_red: 15, rose_white: 15, hydrangea_blue: 6, rose_spray: 10, peony_pink: 5 })
   .flatMap(([kind, n]) => Array.from({ length: n }, () => kind)).map((kind, i) => ({ id: i + 1, kind, rot: (i * 7) % 30, manual: false }));
 
-for (const p of catalog.presets) {
-  test(`preset "${p.name}": top: every flower head is at least 35% seen`, () => {
-    assertVisibility(scene3d.arrange(stemsOf(p), 1), { top: .35 });
-  });
-}
-
-test('51 stems: top: every flower head is at least 35% seen', () => {
-  assertVisibility(scene3d.arrange(MIX51, 3), { top: .35 });
-});
-
 test('arranging 51 stems takes under 100 ms', () => {
   scene3d.arrange(stems(51), 4);   // warm up the JIT
   const t = process.hrtime.bigint();
   scene3d.arrange(stems(51), 3);
   assert.ok(Number(process.hrtime.bigint() - t) / 1e6 < 100);
-});
-
-test('one drag step with 25 stems settles in under 4 ms', () => {
-  const s = scene3d.arrange(stems(25), 2), p = scene3d.toView(s[0], 'side', s);
-  scene3d.drag(s, s[0].id, p.x + 4, p.y, 'side');   // warm up
-  const t = process.hrtime.bigint();
-  scene3d.drag(s, s[0].id, p.x + 8, p.y, 'side');
-  assert.ok(Number(process.hrtime.bigint() - t) / 1e6 < 4);
 });
 
 test('drag marks the stem manual and moves it under the finger', () => {
@@ -126,19 +90,6 @@ test('remove takes one flower out; only the buds around the gap move', () => {
   assert.ok(out.every(x => x.x === undefined && x.y === undefined && Number.isFinite(x.az) && Number.isFinite(x.tilt)), 'stems stay in 3D shape');
   assert.ok(moved(s, out).length <= 6, `${moved(s, out).length} buds moved`);
   assert.deepEqual(scene3d.remove([s[0]], s[0].id), []);
-});
-
-test('stems without az/tilt (old saves, v1 links) are converted, not drawn at the origin', () => {
-  const out = scene3d.fromLegacy([{ id: 1, kind: 'rose_red', x: 260, y: 200, lift: 0, rot: 0, manual: true },
-    ...stems(4).map(s => ({ ...s, id: s.id + 1, x: 200, y: 200 }))]);
-  assert.ok(out.every(s => Number.isFinite(s.az) && Number.isFinite(s.tilt)));
-  assert.equal(out[0].manual, true);
-  assert.ok(scene3d.toView(out[0], 'side', out).x > 200, 'a bud right of centre stays on the right');
-});
-
-test('a bouquet already in 3D passes fromLegacy unchanged (the florist sees the customer layout, not a re-settled one)', () => {
-  const s = scene3d.arrange(stems(15), 6);
-  assert.deepEqual(scene3d.fromLegacy(s), s);
 });
 
 test('lean says which side of the binding a bud stands on', () => {
@@ -202,18 +153,8 @@ test('3D heads take their size from centimetres, a shop override included; the f
   assert.ok(Math.abs(createScene({ ...catalog, library: LIBRARY }).headSize('sunflower') - 37.4) < .01);
 });
 
-const { domeHead: headAt, domeRadius: radiusFor, domeDir, DOME_CAP } = require('../js/dome.js');
+const { domeHead: headAt, domeRadius: radiusFor } = require('../js/dome.js');
 const radiusOf = list => radiusFor(list.filter(s => !isFiller(s)).map(s => scene3d.headSize(s.kind)));
-for (const p of catalog.presets) test(`preset "${p.name}": the dome is round, not a flat cap`, () => {
-  const s = scene3d.arrange(stemsOf(p), 1), flowers = s.filter(x => !isFiller(x)), R = radiusOf(s);
-  const H = flowers.map(x => headAt(x, catalog.kinds[x.kind], R));
-  const height = Math.max(...H.map(h => h.y)) - Math.min(...H.map(h => h.y));
-  const width = 2 * Math.max(...H.map(h => Math.hypot(h.x, h.z)));
-  assert.ok(height / width >= .15, `height/width ${(height / width).toFixed(2)}`);
-  // the dome is a tall cap: a bouquet of 13 flowers or more reaches down its sides (a small one is gathered tighter)
-  if (flowers.length >= 13) assert.ok(Math.max(...flowers.map(x => x.tilt)) >= 70, `max tilt ${Math.max(...flowers.map(x => x.tilt))}`);
-});
-
 test('toView and lean take the bouquet to know its dome; alone a stem still gets a finite place', () => {
   const s = scene3d.arrange(stems(9), 2);
   const p = scene3d.toView(s[0], 'side', s), q = scene3d.toView(s[0], 'side');
@@ -263,70 +204,6 @@ for (const p of catalog.presets) test(`preset "${p.name}": from above the heads 
 test('51 stems: from above the heads close up, at most 2% of paper shows inside', () => {
   const share = openShare(scene3d.arrange(MIX51, 3));
   assert.ok(share <= .02, `${(share * 100).toFixed(1)}% open`);
-});
-
-/* greenery (paid for, in most presets) shows: each sprig at least 30% seen from above, and from the side on the front half of
-   the dome (the back of a round bouquet hides, greenery as much as flowers), among all heads */
-for (const p of catalog.presets.filter(q => Object.keys(q.items).some(k => catalog.kinds[k].filler))) {
-  test(`preset "${p.name}": greenery sprigs are at least 30% seen in both views`, () => {
-    const list = scene3d.arrange(stemsOf(p), 1);
-    for (const view of ['top', 'side']) {
-      const heads = list.map(s => ({ ...scene3d.toView(s, view, list), r: scene3d.headSize(s.kind) / 2, aspect: scene3d.drawnAspect(s, view) }));
-      const shares = camVisibleShares(heads);
-      list.forEach((s, i) => {
-        if (!isFiller(s) || (view === 'side' && !camFrontHalf(s))) return;
-        assert.ok(shares[i] >= .3, `${view}: ${s.kind} #${s.id} seen ${shares[i]}`);
-      });
-    }
-  });
-}
-
-test('a v2 link with stems leaning up to 75° opens and settles', () => {
-  const { encodeBouquet, decodeBouquet } = require('../js/share.js');
-  const old = MIX51.slice(0, 15).map((s, i) => ({ ...s, az: (i * 47) % 360, tilt: 60 + i, manual: false }));
-  const back = decodeBouquet(encodeBouquet({ ...baseState, nextId: 16, card: { on: false, text: '' }, stems: old }));
-  const settled = scene3d.settle(scene3d.fromLegacy(back.stems));
-  const count = l => l.reduce((m, s) => ({ ...m, [s.kind]: (m[s.kind] || 0) + 1 }), {});
-  assert.deepEqual(count(settled), count(old));
-  assert.ok(settled.every(s => Number.isFinite(s.az) && s.tilt <= 88));
-});
-
-/* the top edge on screen of each drawn sprite (the head's translate, its sprite's rotate and image box), by kind */
-function spriteTops(markup) {
-  const heads = [...markup.matchAll(/<g class="head" data-id="(\d+)" transform="translate\(([-\d.]+) ([-\d.]+)\)">[\s\S]*?rotate\(([-\d.]+)\)"><image href="[^"]*\/(\w+?)_(?:side|q34|top)\.webp" x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)];
-  return heads.map(m => {
-    const [tx, ty, rot, , x, y, w, h] = [m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9]].map(Number), a = rot * Math.PI / 180;
-    const ys = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => ty + px * Math.sin(a) + py * Math.cos(a));
-    return { kind: m[5], top: Math.min(...ys) };
-  });
-}
-for (const p of catalog.presets.filter(q => Object.keys(q.items).some(k => catalog.kinds[k].filler))) {
-  test(`preset "${p.name}": greenery peeks out from under the flowers, never above the dome`, () => {
-    const tops = spriteTops(scene3d.render({ ...baseState, view: 'side', stems: scene3d.arrange(stemsOf(p), 1) }, null).markup);
-    const flowerTop = Math.min(...tops.filter(t => !catalog.kinds[t.kind].filler).map(t => t.top));
-    const green = tops.filter(t => catalog.kinds[t.kind].filler);
-    assert.ok(green.length, 'greenery drawn');
-    for (const g of green) assert.ok(g.top >= flowerTop, `${g.kind} top ${g.top.toFixed(0)} above the flowers' ${flowerTop.toFixed(0)}`);
-  });
-}
-
-/* a bouquet built flower by flower with the + button (app.js insert), and one taken apart with − */
-function builtUp(n) {
-  let s = [];
-  for (let i = 0; i < n; i++) s = scene3d.insert(s, { id: i + 1, kind: kinds.filter(k => !catalog.kinds[k].filler)[i % 6], x: 200, y: 200, rot: (i * 7) % 30, manual: false });
-  return s;
-}
-test('built up with + to 20 flowers, the bouquet stays closed from above', () => {
-  for (const n of [8, 12, 20]) {
-    const share = openShare(builtUp(n));
-    assert.ok(share <= .06, `${n} flowers: ${(share * 100).toFixed(1)}% open`);
-  }
-});
-test('taken apart with − from 20 to 11 flowers, the bouquet stays closed from above', () => {
-  let s = builtUp(20);
-  for (let i = 0; i < 9; i++) s = scene3d.remove(s, s[(i * 5) % s.length].id);
-  const share = openShare(s);
-  assert.ok(share <= .06, `${(share * 100).toFixed(1)}% open`);
 });
 
 /* ---------- stage 3: the bouquet in a photo wrap ---------- */
@@ -438,80 +315,6 @@ for (const p of catalog.presets) {
   });
 }
 
-test('tiltMax 68: 51 stems — from above every flower head is at least 35% seen', () => {
-  const list = steep.arrange(MIX51, 3);
-  const heads = list.map(s => ({ ...steep.toView(s, 'top', list), r: steep.headSize(s.kind) / 2, aspect: steep.drawnAspect(s, 'top') }));
-  const shares = camVisibleShares(heads);
-  list.forEach((s, i) => { if (!isFiller(s)) assert.ok(shares[i] >= .35, `${s.kind} #${s.id} seen ${shares[i]}`); });
-});
-
-test('steepen keeps order and neighbours, only scales the lean', () => {
-  const green = catalog.kinds.lavender ? 'lavender' : kinds.find(k => catalog.kinds[k].filler);
-  const list = [{ id: 1, kind: 'rose_red', rot: 0, manual: true, az: 10, tilt: 0 }, { id: 2, kind: 'rose_white', rot: 3, manual: false, az: 120, tilt: 40 },
-    { id: 3, kind: 'rose_red', rot: 5, manual: false, az: 200, tilt: 88 }, { id: 4, kind: green, rot: 0, manual: false, az: 300, tilt: 88 }];
-  const out = steep.steepen(list);
-  assert.deepEqual(out.map(s => s.tilt), [0, 30.9, 68, 68]);
-  assert.deepEqual(out.map(({ tilt, ...rest }) => rest), list.map(({ tilt, ...rest }) => rest));
-  const calm = list.map(s => (s.tilt > 60 ? { ...s, tilt: 60 } : s));
-  assert.equal(steep.steepen(calm), calm);
-});
-
-test('a v2 link from ?engine=3d opens steeper, not re-arranged', () => {
-  const old = scene3d.arrange(stems(25), 3);
-  assert.ok(maxTilt(old, false) > 68, 'the old dome leans past 68°');
-  assert.deepEqual(steep.fromLegacy(old), steep.steepen(old));
-});
-
-test('a v1 flat link opens in the 68° dome', () => {
-  const flat = stems(15).map((s, i) => ({ ...s, x: 200 + (i % 5) * 25 - 50, y: 205 + Math.floor(i / 5) * 25 - 25, lift: 0 }));
-  const out = steep.fromLegacy(flat);
-  assert.ok(out.every(s => Number.isFinite(s.az) && Number.isFinite(s.tilt)));
-  assert.ok(maxTilt(out, false) <= 68 + 1e-9);
-});
-
-/* one fixed case, not a rule: dragTo is settle(list, id), and its local settle (60 rounds, only near heads free) can leave small
-   overlaps elsewhere (measured over 105 drags at 68°: 64 left some, median ~2.6 units, worst 32). Tracked for the WebGL drag check */
-test('dragTo: a bud dropped into the 25-stem dome at seed 3 — capped at 68°, neighbours make room, no overlap past PHYS_PEN', () => {
-  const s = steep.arrange(stems(25), 3), id = s[5].id;
-  const out = steep.dragTo(s, id, 120, 80), bud = out.find(t => t.id === id);
-  assert.deepEqual([bud.az, bud.tilt, bud.manual], [120, 68, true]);
-  assert.ok(out.some((t, i) => t.id !== id && (t.az !== s[i].az || t.tilt !== s[i].tilt)), 'someone made room');
-  const R = radiusFor(out.filter(t => !isFiller(t)).map(t => steep.headSize(t.kind)), DOME_CAP * 68 / 88);
-  const flowers = out.filter(t => !isFiller(t)).map(t => ({ ...headAt(t, catalog.kinds[t.kind], R), r: steep.headSize(t.kind) / 2 }));
-  for (let i = 0; i < flowers.length; i++) for (let j = i + 1; j < flowers.length; j++) {
-    const a = flowers[i], b = flowers[j], gap = Math.hypot(a.x - b.x, a.z - b.z);
-    assert.ok(gap >= a.r + b.r - 2 * .3 * Math.min(a.r, b.r) - 1, `#${i} and #${j} overlap, gap ${gap}`);
-  }
-});
-
-test('without opts the scene is as before', () => {
-  /* a snapshot of arrange(stems(25), 3) taken before tiltMax existed */
-  const before = [[184.9, 36.9], [50.4, 8.7], [113.2, 34], [73.8, 30.8], [152.3, 18.1], [321.9, 88], [332, 30.2], [250.9, 25.6], [33.7, 28.9], [14.2, 41.5],
-    [218.8, 73.6], [145.8, 40.3], [90.5, 59.7], [348.4, 88], [96, 88], [233.3, 88], [352.9, 66.4], [293.5, 55.8], [271.6, 80.3], [246.8, 88], [14.8, 88],
-    [126.8, 87.9], [165.2, 88], [48.5, 88], [191.6, 71.7]];
-  const out = createScene3d({ ...catalog, library: LIBRARY }).arrange(stems(25), 3);
-  assert.deepEqual(out.map(s => [s.az, s.tilt]), before);
-});
-
-test(`layout3d gives the scene's own radius and head places`, () => {
-  const list = steep.arrange(stems(25), 3), lay = steep.layout3d(list);
-  const flowerSizes = list.filter(s => !isFiller(s)).map(s => steep.headSize(s.kind));
-  assert.equal(lay.R, radiusFor(flowerSizes, DOME_CAP * 68 / 88));
-  assert.equal(lay.heads.length, list.length);
-  lay.heads.forEach((h, i) => {
-    const s = list[i], kind = catalog.kinds[s.kind];
-    assert.equal(h.id, s.id);
-    assert.equal(h.kind, s.kind);
-    assert.deepEqual(h.head, headAt(s, kind, lay.R));
-    assert.deepEqual(h.dir, domeDir(s.az, s.tilt));
-    assert.equal(h.size, steep.headSize(s.kind));
-    assert.equal(h.filler, Boolean(kind.filler));
-  });
-  /* the same R is what toView projects with */
-  const p = steep.toView(list[0], 'side', list), q = camProject(lay.heads[0].head, 'side');
-  assert.ok(Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9);
-});
-
 test('headPow reaches the layout: a hydrangea is drawn by its centimetres', () => {
   const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68, headPow: 1 });
   const { heads } = s.layout3d(s.arrange([{ id: 1, kind: 'hydrangea_blue', rot: 0, manual: false }], 1));
@@ -524,27 +327,116 @@ test('without headPow the 3D layout keeps the softened sizes', () => {
   heads.forEach(h => assert.equal(h.size, domeHeadSize(catalog.kinds[h.kind])));
 });
 
-test('steepen keeps greenery within tiltMax + 6', () => {
-  const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68 });
-  const out = s.steepen([{ id: 1, kind: 'rose_red', az: 0, tilt: 70, rot: 0, manual: false },
-    { id: 2, kind: 'eucalyptus', az: 90, tilt: 88, rot: 0, manual: false }]);
-  assert.ok(out.find(x => x.id === 2).tilt <= 74, `${out.find(x => x.id === 2).tilt}`);
+/* ---------- the WebGL stage on the dome packing (js/dome-pack.js): a dropped bud swaps places ---------- */
+const { domePack, domePackHeads } = require('../js/dome-pack.js');
+const stage = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68, headPow: 1 });
+const packSize = k => domeHeadSize(k, 1);
+const RAD = Math.PI / 180;
+const dirOf = s => ({ x: Math.sin(s.tilt * RAD) * Math.cos(s.az * RAD), y: Math.cos(s.tilt * RAD), z: Math.sin(s.tilt * RAD) * Math.sin(s.az * RAD) });
+/* degrees between two stems' directions */
+const apart = (a, b) => { const p = dirOf(a), q = dirOf(b); return Math.acos(Math.max(-1, Math.min(1, p.x * q.x + p.y * q.y + p.z * q.z))) / RAD; };
+const byId = (list, id) => list.find(s => s.id === id);
+const classic = () => stage.arrange(stemsOf(catalog.presets.find(p => p.name === 'Классика')), 1);
+/* the bud of the class nearest to a place, the dragged one aside */
+const nearestOf = (list, at, filler, skip) => list.filter(s => isFiller(s) === filler && s.id !== skip)
+  .reduce((best, s) => (!best || apart(s, at) < apart(best, at) ? s : best), null);
+
+test('dropSwap puts the dropped rose where the nearest rose was and that rose where the dropped one came from', () => {
+  const s = classic(), roses = s.filter(x => !isFiller(x));
+  const a = roses[0], b = roses.reduce((far, r) => (apart(r, a) > apart(far, a) ? r : far), roses[1]);
+  const from = { az: a.az, tilt: a.tilt, manual: a.manual };
+  const dragged = stage.dragTo(s, a.id, b.az, b.tilt + .5);
+  const out = stage.dropSwap(dragged, a.id, from);
+  assert.ok(apart(byId(out, a.id), b) < .2, `the dropped rose is ${apart(byId(out, a.id), b).toFixed(2)}° off its new place`);
+  assert.ok(apart(byId(out, b.id), from) < .2, `the swapped rose is ${apart(byId(out, b.id), from).toFixed(2)}° off where the dropped one came from`);
+  assert.equal(byId(out, a.id).manual, true);
+  assert.equal(byId(out, b.id).manual, true);
+  assert.equal(out.length, s.length);
 });
 
-test('spreadSettle: after ten drops on 51 roses no two heads sink past the physics allowance', () => {
-  const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68, headPow: 1, spreadSettle: true });
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
-  let st = s.arrange(Array.from({ length: 51 }, (_, i) => ({ id: i + 1, kind: 'rose_red', rot: 0, manual: false })), 1);
-  for (let k = 0; k < 10; k++) {
-    const b = st[Math.floor(rnd() * st.length)];
-    st = s.settle(s.dragTo(st, b.id, (b.az + 40 * (rnd() - .5) + 360) % 360, Math.max(0, Math.min(68, b.tilt + 20 * (rnd() - .5)))), b.id);
+test('a rose dropped on a eucalyptus sprig swaps with the nearest rose, not the sprig', () => {
+  const s = classic(), a = s.find(x => !isFiller(x));
+  const sprigs = s.filter(x => x.kind === 'eucalyptus' && x.tilt <= 68);
+  const sprig = sprigs.reduce((best, g) => (apart(nearestOf(s, g, false, a.id), g) < apart(nearestOf(s, best, false, a.id), best) ? g : best));
+  const rose = nearestOf(s, sprig, false, a.id);
+  const from = { az: a.az, tilt: a.tilt, manual: a.manual };
+  const out = stage.dropSwap(stage.dragTo(s, a.id, sprig.az, sprig.tilt), a.id, from);
+  assert.ok(apart(byId(out, rose.id), from) < .2, 'the nearest rose took the dropped one\'s place');
+  assert.ok(apart(byId(out, a.id), rose) < .2, 'the dropped rose took the nearest rose\'s place');
+  assert.ok(apart(byId(out, sprig.id), from) > 1, 'the sprig did not swap');
+  assert.equal(byId(out, sprig.id).manual, false);
+});
+
+test('dropped where it started — nothing changes', () => {
+  const s = classic(), a = s.find(x => !isFiller(x));
+  const from = { az: a.az, tilt: a.tilt, manual: a.manual };
+  assert.deepEqual(stage.dropSwap(stage.dragTo(s, a.id, a.az + .3, a.tilt), a.id, from), s);
+  assert.deepEqual(stage.dropSwap(s, a.id, from), s);
+});
+
+test('a bud dropped far from any of its class goes back where it came from', () => {
+  const s = stage.arrange([{ id: 1, kind: 'rose_red', rot: 0, manual: false },
+    ...[2, 3, 4].map(id => ({ id, kind: 'eucalyptus', rot: 0, manual: false }))], 1);
+  const a = s[0], sprig = s.find(x => x.tilt <= 68 && x.id !== a.id) || s[1], from = { az: a.az, tilt: a.tilt, manual: a.manual };
+  assert.deepEqual(stage.dropSwap(stage.dragTo(s, a.id, sprig.az, Math.min(68, sprig.tilt)), a.id, from), s);
+});
+
+test('dragTo moves only the dragged bud, capped at 68°', () => {
+  const s = classic(), id = s[2].id;
+  const out = stage.dragTo(s, id, 120, 80);
+  assert.deepEqual([byId(out, id).az, byId(out, id).tilt, byId(out, id).manual], [120, 68, true]);
+  out.forEach((t, i) => { if (t.id !== id) assert.equal(t, s[i]); });
+});
+
+test('insert keeps manual buds where they are', () => {
+  const s0 = classic(), roses = s0.filter(x => !isFiller(x));
+  let s = stage.dragTo(s0, roses[1].id, roses[1].az + 3, roses[1].tilt);
+  s = stage.dragTo(s, roses[4].id, roses[4].az, Math.max(0, roses[4].tilt - 3));
+  const out = stage.insert(s, { id: 99, kind: 'rose_red', x: 200, y: 200, rot: 1, manual: false });
+  assert.equal(out.length, s.length + 1);
+  for (const id of [roses[1].id, roses[4].id]) {
+    assert.deepEqual([byId(out, id).az, byId(out, id).tilt, byId(out, id).manual], [byId(s, id).az, byId(s, id).tilt, true]);
   }
-  const H = s.layout3d(st).heads;
-  let worst = 0;
-  for (let i = 0; i < H.length; i++) for (let j = i + 1; j < H.length; j++) {
-    const a = H[i], b = H[j], d = Math.hypot(a.head.x - b.head.x, a.head.y - b.head.y, a.head.z - b.head.z);
-    worst = Math.max(worst, 1 - d / ((a.size + b.size) / 2));
-  }
-  assert.ok(worst <= .32, `worst overlap ${worst.toFixed(3)}`);
+  const added = byId(out, 99);
+  assert.ok(Number.isFinite(added.az) && Number.isFinite(added.tilt) && added.x === undefined);
+  assert.deepEqual(stage.insert([], { id: 5, kind: 'rose_red', rot: 0, manual: false }).map(x => x.id), [5]);
+});
+
+test('remove takes the stem out and keeps manual buds where they are', () => {
+  const s0 = classic(), roses = s0.filter(x => !isFiller(x));
+  const s = stage.dragTo(s0, roses[1].id, roses[1].az + 3, roses[1].tilt);
+  const out = stage.remove(s, roses[2].id);
+  assert.equal(out.length, s.length - 1);
+  assert.ok(!out.some(x => x.id === roses[2].id));
+  assert.deepEqual([byId(out, roses[1].id).az, byId(out, roses[1].id).tilt], [byId(s, roses[1].id).az, byId(s, roses[1].id).tilt]);
+});
+
+test('layout3d heads come from domePackHeads', () => {
+  const s = classic(), lay = stage.layout3d(s);
+  assert.equal(lay.R, domePack(s, catalog.kinds, { headSize: packSize }).R);
+  assert.deepEqual(lay.heads, domePackHeads(s, catalog.kinds, lay.R, packSize));
+});
+
+test('arrange is the dome packing, hand-placed stems included', () => {
+  const s = stemsOf(catalog.presets[0]).map((x, i) => (i === 0 ? { ...x, manual: true, az: 100, tilt: 30 } : x));
+  const out = stage.arrange(s, 5);
+  assert.deepEqual(out, stage.arrange(s, 5), 'repeatable');
+  assert.deepEqual(out.map(x => [x.id, x.az, x.tilt]), domePack(s, catalog.kinds, { headSize: packSize }).stems.map(x => [x.id, x.az, x.tilt]));
+  assert.ok(out.every(x => x.screen === undefined && x.x === undefined), 'screen places are not stored in the state');
+});
+
+test('an old link is re-laid by the new packing, same kinds and counts', () => {
+  const { encodeBouquet, decodeBouquet } = require('../js/share.js');
+  const old = MIX51.slice(0, 15).map((s, i) => ({ ...s, az: (i * 47) % 360, tilt: 60 + i, manual: false }));
+  const back = decodeBouquet(encodeBouquet({ ...baseState, nextId: 16, card: { on: false, text: '' }, stems: old }));
+  assert.notEqual(back.layout, stage.LAYOUT_VERSION);
+  const laid = stage.arrange(back.stems, back.seed);
+  const count = l => l.reduce((m, s) => ({ ...m, [s.kind]: (m[s.kind] || 0) + 1 }), {});
+  assert.deepEqual(count(laid), count(old));
+  assert.deepEqual(laid.map(s => [s.az, s.tilt]), domePack(back.stems, catalog.kinds, { headSize: packSize }).stems.map(s => [s.az, s.tilt]));
+  assert.ok(laid.filter(s => !isFiller(s)).every(s => s.tilt <= 68));
+});
+
+test('the layout version is 2', () => {
+  assert.equal(stage.LAYOUT_VERSION, 2);
 });

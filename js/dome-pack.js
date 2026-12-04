@@ -370,10 +370,16 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     });
   }
 
+  /* the dome's radius domePack gives these stems, without packing them (what the stage draws a bouquet with) */
+  function domePackRadius(stems, kinds, headSize = k => defaultHeadSize(k, 1)) {
+    return radiusOf(stems.filter(s => !kinds[s.kind].filler).map(s => headSize(kinds[s.kind])));
+  }
+
   root.domePack = domePack;
   root.domePackHeads = domePackHeads;
+  root.domePackRadius = domePackRadius;
   if (inNode) {
-    module.exports = { domePack, domePackHeads, DOME_PACK_CAP, DOME_PACK_FILL, DOME_PACK_PEN, DOME_PACK_SINK, DOME_PACK_LIFT,
+    module.exports = { domePack, domePackHeads, domePackRadius, DOME_PACK_CAP, DOME_PACK_FILL, DOME_PACK_PEN, DOME_PACK_SINK, DOME_PACK_LIFT,
       DOME_PACK_GRAVITY, DOME_PACK_ROUNDS, DOME_PACK_RELAX, DOME_PACK_COLLAR_EXTRA, DOME_PACK_IN_GAPS, DOME_PACK_COLLAR_MIN,
       DOME_PACK_COLLAR_R, DOME_PACK_R_MIN };
   }

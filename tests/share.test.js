@@ -60,3 +60,14 @@ test('a 51-stem 3D bouquet still fits in 2500 characters', () => {
 test('card off encodes as no card', () => {
   assert.deepEqual(decodeBouquet(encodeBouquet({ ...state, card: { on: false, text: 'черновик' } })).card, { on: false, text: '' });
 });
+
+test('a link carries the layout version', () => {
+  const code = encodeBouquet({ ...state, layout: 2 });
+  assert.equal(JSON.parse(Buffer.from(code, 'base64url').toString()).l, 2);
+  assert.equal(decodeBouquet(code).layout, 2);
+});
+
+test('an old v2 link decodes with layout 0', () => {
+  const s3 = { ...state, stems: [{ id: 4, kind: 'rose_red', az: 123.4, tilt: 41.26, rot: -12, manual: true }] };
+  assert.equal(decodeBouquet(encodeBouquet(s3)).layout, 0);
+});

@@ -7,13 +7,13 @@
   /* the dome layout (js/scene3d.js), steep enough for the paper to hug it, drawn by the WebGL stage (js/stage3d/) */
   const WEBGL_TILT_MAX = 68;
   const WEBGL_HEAD_POW = 1;   // heads by their centimetres on the WebGL stage (js/dome.js domeHeadSize)
-  const SCENE = createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW, spreadSettle: true});
+  const SCENE = createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW});
   const {BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;   // drawHead, drawGift: the catalogue thumbnails
   /* the same key the flat stage saved under: a customer's old bouquet opens on the new stage */
   const STORE_KEY = `bouquet-workshop-v2-${SHOP.id}`;
-  /* stems from outside (a save, a link) on the dome: old flat stems turn into directions, a dome steeper than the
-     stage's is squeezed once, a dome already on it stays as the customer left it */
-  const inScene = stems => SCENE.fromLegacy(stems);
+  /* stems from outside (a save, a link, sanitized): laid with this packing they stay as the customer left them; laid
+     with an older one (or flat) they are laid again */
+  const inScene = saved => (saved.layout === SCENE.LAYOUT_VERSION ? saved.stems : SCENE.arrange(saved.stems, saved.seed));
 
   const rub = n => formatMoney(n, SHOP.currency);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -21,7 +21,7 @@
   /* ---------- state ---------- */
   const MAX_STEMS = 51;
   const CARD = {price: SHOP.cardPrice, maxLength:200};
-  let state = {stems:[], gifts:{}, card:{on:false, text:''}, wrap: Object.keys(WRAPS)[0], ribbon: Object.keys(RIBBONS)[0], seed:1, nextId:1, view:'side'};
+  let state = {stems:[], gifts:{}, card:{on:false, text:''}, wrap: Object.keys(WRAPS)[0], ribbon: Object.keys(RIBBONS)[0], seed:1, nextId:1, view:'side', layout: SCENE.LAYOUT_VERSION};
   let selected = null;
 
   /* the one gate for any outside bouquet, from localStorage or from a link anyone could send (js/bouquet.js) */
@@ -30,7 +30,7 @@
   function load() {
     try {
       const clean = sanitize(JSON.parse(localStorage.getItem(STORE_KEY)));
-      if (clean) { state = {...state, ...clean, stems: inScene(clean.stems)}; return true; }
+      if (clean) { state = {...state, ...clean, stems: inScene(clean), layout: SCENE.LAYOUT_VERSION}; return true; }
     } catch (e) { /* storage unavailable: start from a preset */ }
     return false;
   }
@@ -38,10 +38,11 @@
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* not persisted in this browser */ }
   }
 
-  const newStem = (kind, r) => ({id: state.nextId++, kind, x:200, y:200, rot: Math.round((r() - .5) * 60), manual:false});
+  const NEW_ROT = 2;   // degrees a new stem's head is turned at most, either way: the packed dome looks combed, not tossed
+  const newStem = (kind, r) => ({id: state.nextId++, kind, x:200, y:200, rot: Math.round((r() - .5) * 2 * NEW_ROT), manual:false});
 
   function update(next, {rearrange = true} = {}) {
-    const merged = {...state, ...next};
+    const merged = {...state, ...next, layout: SCENE.LAYOUT_VERSION};
     state = rearrange ? {...merged, stems: SCENE.arrange(merged.stems, merged.seed)} : merged;
     if (selected && !state.stems.some(s => s.id === selected)) selected = null;
     save();
@@ -106,17 +107,26 @@
      drags buds on their sphere itself; the layout stays here. Gifts are not drawn on it, they stay in the order */
   let webgl = null, shownView = 'side';   // the view the WebGL camera was last sent to
 
-  /* arrow-key nudges settle like a drag does, once the keys rest */
+  /* arrow-key nudges are put down like a drag is, once the keys rest */
   const NUDGE_SETTLE_MS = 500;
   let nudgeHold = 0;
   function settleAfterNudge(id) {
     clearTimeout(nudgeHold);
     nudgeHold = setTimeout(() => { nudgeHold = 0; putDown(id); }, NUDGE_SETTLE_MS);
   }
-  /* a bud put down by hand: its neighbours make room */
+  /* where the bud being moved (by finger or arrows) was when its move began: {id, az, tilt, manual} */
+  let dragFrom = null;
+  function holdFrom(id) {
+    if (dragFrom && dragFrom.id !== id) { clearTimeout(nudgeHold); nudgeHold = 0; putDown(dragFrom.id); }
+    const s = state.stems.find(x => x.id === id);
+    if (!dragFrom && s) dragFrom = {id, az: s.az, tilt: s.tilt, manual: s.manual};
+  }
+  /* a bud put down by hand: it swaps places with the nearest bud of its class, the others make room */
   function putDown(id) {
-    if (state.stems.some(s => s.id === id)) {
-      state = {...state, stems: SCENE.settle(state.stems, id)};
+    const from = dragFrom && dragFrom.id === id ? dragFrom : null;
+    dragFrom = null;
+    if (from && state.stems.some(s => s.id === id)) {
+      state = {...state, stems: SCENE.dropSwap(state.stems, id, from)};
       save();
       renderOrderLinks(receiptLines());
     }
@@ -151,7 +161,7 @@
     whenStage3d().then(({createStage3d}) => {
       webgl = createStage3d({canvas, kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_TILT_MAX, layoutOf: SCENE.layout3d,
         onPick: id => { selected = id; render(); },
-        onDrag: (id, az, tilt) => { state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
+        onDrag: (id, az, tilt) => { holdFrom(id); state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
         onDrop: id => putDown(id),
         onEmpty: () => { selected = null; render(); },
       });
@@ -531,6 +541,7 @@
     if (!dir) return;
     ev.preventDefault();
     const step = ev.shiftKey ? NUDGE_STEP_FAST : NUDGE_STEP;
+    holdFrom(selected);
     state = {...state, stems: nudgeOnSphere(selected, dir, step)};
     save();
     renderOrderLinks(receiptLines());
@@ -575,9 +586,10 @@
   if (location.hash.startsWith(LINK_PREFIX)) {
     const clean = sanitize(decodeBouquet(location.hash.slice(LINK_PREFIX.length)));
     history.replaceState(null, '', location.pathname + location.search);
-    /* positions come from the link as they are: re-arranging would move the stems the customer never touched */
+    /* positions come from the link as they are (inScene lays again only a link from an older packing): re-arranging
+       would move the stems the customer never touched */
     if (clean) {
-      replaceWithUndo({...clean, stems: inScene(clean.stems), view: state.view}, 'Открыт букет по ссылке', {rearrange: false});
+      replaceWithUndo({...clean, stems: inScene(clean), view: state.view}, 'Открыт букет по ссылке', {rearrange: false});
       floristMode = true;
       openOrder();
     }
