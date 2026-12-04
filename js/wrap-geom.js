@@ -44,6 +44,9 @@ const WRAP_GEOM_RIM_OVERLAP = .25;                      // × the two heads' siz
    the flowers, over the paper's edge; the paper does not wrap it. A sprig lower down, among the stems, is wrapped (left out it
    would stand outside the paper's side, under its edge) */
 const WRAP_GEOM_COLLAR_DIP = .25;
+/* × R: a collar sprig may reach this far under the edge outside the paper (a leaf tip over the rim, hidden by the turned-out
+   rim and the heads); one that reaches deeper outside the paper the flowers need would poke through its side: it is wrapped */
+const WRAP_GEOM_COLLAR_SINK = .1;
 
 /* the globals of the scripts loaded around this one, or their modules in Node */
 function wrapGeomDeps() {
@@ -196,7 +199,8 @@ function wrapGeomEdgeRing(flowers, flowerPts, lv, R) {
  *   paper: its radius at height y and angle a (a = atan2(z, x), +Z the front), its edge's height at angle a, where it is tied,
  *   and the greenery heads of the collar. The edge follows the flowers (greenery when there are none). The paper wraps the
  *   flowers and the greenery deep among them (below the edge, its parts that are); the collar's sprigs, round the rim at the
- *   edge, stand over the paper unwrapped. A bouquet of greenery only wraps its sprigs below the edge and has no collar */
+ *   edge, stand over the paper unwrapped (a sprig at the edge that reaches more than COLLAR_SINK under it outside the paper
+ *   is wrapped instead, its parts below the edge). A bouquet of greenery only wraps its sprigs below the edge and has no collar */
 function wrapGeomPaperShape(heads, R) {
   const flowers = heads.filter(h => !h.filler), greens = heads.filter(h => h.filler);
   const outline = flowers.length ? flowers : greens;
@@ -205,13 +209,27 @@ function wrapGeomPaperShape(heads, R) {
   const edgeRing = wrapGeomEdgeRing(flowers, flowerPts, lv, R);
   const edgeAt = a => wrapGeomRingAt(edgeRing, a);
   const below = p => p.y < edgeAt(Math.atan2(p.z, p.x));
-  const collar = flowers.length
+  const atEdge = flowers.length
     ? greens.filter(h => h.head.y >= edgeAt(Math.atan2(h.head.z, h.head.x)) - WRAP_GEOM_COLLAR_DIP * h.size) : [];
-  const held = flowers.length ? wrapGeomHeadPoints(greens.filter(h => !collar.includes(h))).filter(below) : [];
-  const wrapped = flowers.length ? flowerPts.concat(held) : flowerPts.filter(below);
-  const hull = wrapGeomHull(wrapped, lv);
+  const deepPts = flowers.length ? wrapGeomHeadPoints(greens.filter(h => !atEdge.includes(h))).filter(below) : [];
+  const base = wrapGeomRadiusOf(flowers.length ? flowerPts.concat(deepPts) : flowerPts.filter(below), lv, R);
+  /* a sprig at the edge stays collar only if the paper without it holds what it has deeper than SINK under the edge; the
+     paper only widens when a sprig is wrapped, so the collar judged here stays inside the final one */
+  const pokes = p => {
+    const a = Math.atan2(p.z, p.x);
+    return p.y < edgeAt(a) - WRAP_GEOM_COLLAR_SINK * R && Math.hypot(p.x, p.z) > base(p.y, a);
+  };
+  const collar = atEdge.filter(h => !wrapGeomHeadPoints([h]).some(pokes));
+  const sunk = wrapGeomHeadPoints(atEdge.filter(h => !collar.includes(h))).filter(below);
+  const radiusAt = sunk.length ? wrapGeomRadiusOf(flowerPts.concat(deepPts, sunk), lv, R) : base;
+  return { radiusAt, edgeAt, tieY: lv.yt, collar };
+}
+
+/* the paper's radius at (y, a) round some points: their hull, each row smoothed round the bouquet */
+function wrapGeomRadiusOf(pts, lv, R) {
+  const hull = wrapGeomHull(pts, lv);
   const radius = lv.ys.map((_, j) => wrapGeomRingMean(wrapGeomRingMax(hull.map(h => h.r[j]), WRAP_GEOM_RING_MAX), WRAP_GEOM_RING_MEAN));
-  return { radiusAt: wrapGeomRadiusFn(radius, lv, R), edgeAt, tieY: lv.yt, collar };
+  return wrapGeomRadiusFn(radius, lv, R);
 }
 
 /** @param {{head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads @param {number} R the dome's radius
@@ -297,4 +315,4 @@ function wrapGeomBow(R) {
 }
 
 if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomPaperShape, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow,
-  WRAP_GEOM, WRAP_GEOM_AIR, WRAP_GEOM_NU, WRAP_GEOM_NV };
+  WRAP_GEOM, WRAP_GEOM_AIR, WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_COLLAR_SINK };

@@ -5,7 +5,7 @@ const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
 const { createScene3d } = require('../js/scene3d.js');
 const { wrapGeomPaper, wrapGeomPaperShape, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow, WRAP_GEOM, WRAP_GEOM_AIR,
-  WRAP_GEOM_NU, WRAP_GEOM_NV } = require('../js/wrap-geom.js');
+  WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_COLLAR_SINK } = require('../js/wrap-geom.js');
 const { BOUQUETS, stemsOf } = require('./bouquets.js');
 const { DOME_PACK_CAP } = require('../js/dome-pack.js');
 const { STAGE_SIZE_WIDEN } = require('../js/stage-size.js');
@@ -146,7 +146,8 @@ function hugGap(hs, R, shape) {
   })) / R;
 }
 /* where the paper cannot come within HUG_LIMIT: the measured gap (task-5-report.md, fix round 1; the collar left unwrapped:
-   task-7-collar-report.md) and a little headroom, × R, never above the earlier allowance but for «Нежный».
+   task-7-collar-report.md; a collar sprig that would poke through wrapped: final-fix-report.md) and a little headroom,
+   × R, never above the earlier allowance but for «Нежный».
    The paper's radius is smoothed ±1 bin (3.75°) round the bouquet so it has no notches; in a sector whose furthest points
    sit by its side, that smoothing carries the next sector's furthest head into it */
 const HUG_ALLOWANCE = {
@@ -155,9 +156,9 @@ const HUG_ALLOWANCE = {
   '51 микс': .15,                      // rim heads of mixed sizes: a big head's reach spills into its small neighbour's sector
   'Много зелени': .18,                 // eucalyptus and lavender below the edge: sparse sprigs, few points per sector
   'Пионы + тюльпаны + ромашки': .13,   // mixed sizes on the rim
-  'preset Нежный': .20,                // its collar unwrapped: a small head at 136° beside a big one's wall at 120–135°
+  'preset Нежный': .20,                // its gypsophila collar unwrapped: a small head at 136° beside a big one's wall at 120–135°
   'preset Солнечный': .15,             // mixed sizes on the rim
-  'preset Классика': .15,              // mixed sizes on the rim (its eucalyptus is all collar)
+  'preset Классика': .15,              // mixed sizes on the rim (two eucalyptus collar, two wrapped)
   'preset Весенний': .13,              // mixed sizes on the rim
   'preset Мишка и пионы': .13,         // big peonies beside small heads
   'preset Сладкое утро': .16,          // mixed sizes on the rim
@@ -191,23 +192,46 @@ test('a small bouquet has a small paper: 3 roses — top radius ≤ .7 × the 25
   assert.ok(small <= .7 * big, `3 roses: ${small.toFixed(1)}, 25 roses: ${big.toFixed(1)}`);
 });
 
-/* the green collar: sprigs round the rim at the paper's edge stand over it, the paper wraps the flowers only */
-test('the collar shows: «Нежный»\'s eucalyptus and gypsophila stand over the edge, unwrapped', () => {
+/* the green collar: sprigs round the rim at the paper's edge stand over it unwrapped. «Нежный»: its gypsophila sits over the
+   edge (the collar); its eucalyptus hangs .17–.52 R under the edge outside the flowers' paper (final-fix-findings.md, 1), so
+   the paper wraps it there and only its tops show over the edge */
+test('the collar shows: «Нежный»\'s gypsophila stands over the edge unwrapped; its eucalyptus is wrapped, its tops over the edge', () => {
   const { heads: hs } = laid['preset Нежный'], shape = shapes['preset Нежный'];
-  const greens = hs.filter(h => h.filler);
+  const greens = hs.filter(h => h.filler), collar = shape.collar || [];
   assert.ok(greens.length > 0);
-  assert.deepEqual(greens.filter(h => !(shape.collar || []).includes(h)).map(h => `${h.kind} #${h.id}`), [], 'every sprig is collar');
+  assert.deepEqual(greens.filter(h => h.kind === 'gypsophila' && !collar.includes(h)).map(h => `${h.kind} #${h.id}`), [], 'gypsophila is collar');
+  assert.deepEqual(greens.filter(h => h.kind === 'eucalyptus' && collar.includes(h)).map(h => `${h.kind} #${h.id}`), [], 'eucalyptus is wrapped');
   greens.forEach(h => {
     const top = Math.max(...wrapGeomHeadPoints([h]).map(p => p.y));
     assert.ok(top > shape.edgeAt(azOf(h.head.x, h.head.z)), `${h.kind} #${h.id} tops the edge`);
   });
 });
 
-test('the paper narrows to the flowers: «Нежный»\'s top radius is its flowers\' alone, narrower than with the collar', () => {
-  const { heads: hs, R: r } = laid['preset Нежный'];
-  const all = topRadius(wrapGeomPaper(hs, r)[0]), flowersOnly = topRadius(wrapGeomPaper(hs.filter(h => !h.filler), r)[0]);
-  assert.ok(Math.abs(all - flowersOnly) <= .005 * r, `with the collar ${(all / r).toFixed(3)} R, flowers alone ${(flowersOnly / r).toFixed(3)} R`);
-  assert.ok(all / r <= 1.16, `top radius ${(all / r).toFixed(3)} R (1.191 R when the collar was wrapped)`);
+test('the collar adds nothing to the paper: «Нежный»\'s paper is the same without its collar sprigs', () => {
+  const { heads: hs, R: r } = laid['preset Нежный'], collar = shapes['preset Нежный'].collar;
+  assert.ok(collar.length > 0);
+  const all = topRadius(wrapGeomPaper(hs, r)[0]), noCollar = topRadius(wrapGeomPaper(hs.filter(h => !collar.includes(h)), r)[0]);
+  assert.ok(Math.abs(all - noCollar) <= .005 * r, `with the collar ${(all / r).toFixed(3)} R, without ${(noCollar / r).toFixed(3)} R`);
+});
+
+/* the collar never pokes through: a collar sprig's points more than COLLAR_SINK × R under the edge are inside the paper
+   (a sprig reaching deeper outside it is wrapped instead). Every bouquet, seeds 1–3 */
+const COLLAR_SINK = WRAP_GEOM_COLLAR_SINK;
+test('no collar sprig pokes through: its points deeper than COLLAR_SINK under the edge are inside the paper, seeds 1–3', () => {
+  assert.ok(COLLAR_SINK > 0 && COLLAR_SINK <= .12, `COLLAR_SINK ${COLLAR_SINK}`);
+  const out = [];
+  for (const [name, items] of Object.entries(BOUQUETS)) for (const seed of [1, 2, 3]) {
+    const { heads: hs, R: r } = stage.layout3d(stage.arrange(stemsOf(items), seed)), shape = wrapGeomPaperShape(hs, r);
+    (shape.collar || []).forEach(h => {
+      const deep = wrapGeomHeadPoints([h]).filter(p => {
+        const a = azOf(p.x, p.z);
+        return p.y < shape.edgeAt(a) - COLLAR_SINK * r && Math.hypot(p.x, p.z) > shape.radiusAt(p.y, a) + POKE_TOLERANCE;
+      });
+      if (deep.length) out.push(`${name} seed ${seed}: ${h.kind} #${h.id} at ${(azOf(h.head.x, h.head.z) * 180 / Math.PI).toFixed(0)}°, `
+        + `${deep.length} points, ${(Math.max(...deep.map(p => shape.edgeAt(azOf(p.x, p.z)) - p.y)) / r).toFixed(2)} R under the edge`);
+    });
+  }
+  assert.deepEqual(out, []);
 });
 
 test('a bouquet of greenery only still gets a paper: finite, and as wide as its sprigs below the edge', () => {
