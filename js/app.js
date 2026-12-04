@@ -607,6 +607,7 @@
   function closeOrder() {
     $('orderView').hidden = true;
     document.body.classList.remove('ordering');
+    sheet.refresh();
     layoutStage();
   }
   $('orderTitle').tabIndex = -1;
