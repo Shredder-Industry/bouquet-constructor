@@ -32,9 +32,10 @@ function buildPrompt(comp) {
     `Bouquet (flower names in Russian): ${flowers}. ${wrap}${ribbon}.`,
     'Real fresh flowers: natural petal texture, delicate translucency on petal edges, subtle color variation,',
     'tiny natural imperfections, matte leaves. Paper shows realistic creases and soft shadows.',
-    'Photography: full-frame camera, 50mm lens, f/2.8, soft natural window light from the left, gentle shadows,',
-    'warm neutral off-white background, shallow depth of field, true-to-life colors, sharp focus on the flowers,',
-    'florist catalog product shot.',
+    'Framing: Full-length shot of the whole bouquet, from the top flower heads down to the stem ends, centered,',
+    'with generous empty background on every side; do not crop the flowers, the wrapping or the stems, no close-up.',
+    'Photography: full-frame camera, 50mm lens, f/8, camera a few steps back, soft natural window light from the left, gentle shadows,',
+    'warm neutral off-white background, the whole bouquet in focus, true-to-life colors, florist catalog photo.',
     'Not an illustration, not a 3D render, no CGI look, no plastic or waxy petals, no extra flowers, no text, no watermark, no people.',
   ].join(' ');
 }

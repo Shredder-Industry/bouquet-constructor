@@ -64,7 +64,7 @@ test('POST submits one queue job per configured model', async () => {
   const body = JSON.parse(init.body);
   assert.ok(body.prompt.includes('3 × Роза красная'));
   assert.deepEqual(body.image_urls, [`data:image/png;base64,${PNG}`]);
-  assert.deepEqual(body.image_size, { width: 1024, height: 1280 });
+  assert.deepEqual(body.image_size, { width: 960, height: 1280 }); /* 3:4 like the snapshot, so the model has nothing to crop */
   assert.equal(body.num_images, 1);
 });
 
