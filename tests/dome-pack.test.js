@@ -129,17 +129,35 @@ test('fixed buds do not move', () => {
 });
 
 /* a move is a head's change of place on the dome (angle × R): the dome grows by the added rose's area (R × 1.01 for the
-   51), which alone takes a gypsophila sprig 3 units further out — more than a quarter of its 9 */
+   51), which alone takes a gypsophila sprig 3 units further out — more than a quarter of its 9.
+   Every head stays within its own width (the neighbours shift a little, nobody jumps across the bouquet); in a bouquet of
+   15 flowers or more at most 3 others move by more than a quarter of a head */
+const QUARTER_FROM = 15;
+function movesOf(before, after) {
+  const was = new Map(headsOf(before).map(h => [h.id, h]));
+  return headsOf(after).filter(h => was.has(h.id)).map(h => ({ h, by: angle(h.head, was.get(h.id).head) * after.R / h.size }));
+}
+function assertSmallMoves(name, before, after) {
+  const moves = movesOf(before, after), flowers = before.stems.filter(isFlower).length;
+  const far = moves.filter(m => m.by > 1);
+  assert.equal(far.length, 0, `${name}: ${far.map(m => `${m.h.kind} #${m.h.id} by ${m.by.toFixed(2)} heads`).join(', ')}`);
+  if (flowers < QUARTER_FROM) return;
+  const moved = moves.filter(m => m.by > .25);
+  assert.ok(moved.length <= 3, `${name}: ${moved.length} heads moved by more than a quarter (${moved.map(m => m.h.id)})`);
+}
+
 test('from: an added rose moves at most 3 others by more than a quarter of a head', () => {
-  /* mid-size and big bouquets: in a small one a rose is a large share of the dome and parts most of it (see the task
-     report for every bouquet's numbers) */
-  for (const items of [{ rose_red: 15 }, BOUQUETS['51 микс'], BOUQUETS['Пионы + тюльпаны + ромашки']]) {
-    const before = packOf(items);
+  for (const [name, packed] of Object.entries(packedAll)) {
     const added = { id: 999, kind: 'rose_red', rot: 0, manual: false, az: 0, tilt: 0 };
-    const after = domePack([...before.stems, added], kinds, { headSize, from: before.stems });
-    const was = new Map(headsOf(before).map(h => [h.id, h]));
-    const moved = headsOf(after).filter(h => h.id !== 999 && angle(h.head, was.get(h.id).head) * after.R > h.size / 4);
-    assert.ok(moved.length <= 3, `${Object.keys(items).join('+')}: ${moved.length} heads moved (${moved.map(h => h.id)})`);
+    assertSmallMoves(name, packed, domePack([...packed.stems, added], kinds, { headSize, from: packed.stems }));
+  }
+});
+
+test('from: a removed flower moves at most 3 others by more than a quarter of a head', () => {
+  for (const [name, packed] of withFlowers) {
+    const flowers = packed.stems.filter(isFlower), gone = flowers[Math.floor(flowers.length / 2)];
+    const left = packed.stems.filter(s => s !== gone);
+    assertSmallMoves(name, packed, domePack(left, kinds, { headSize, from: packed.stems }));
   }
 });
 
@@ -149,13 +167,15 @@ test('the same bouquet packs the same way', () => {
 });
 
 test('51 stems pack in under 50 ms', () => {
-  const stems = stemsOf(BOUQUETS['51 микс']);
-  assert.equal(stems.length, 51);
-  domePack(stems, kinds, { headSize });
-  const RUNS = 5, t0 = performance.now();
-  for (let i = 0; i < RUNS; i++) domePack(stems, kinds, { headSize });
-  const mean = (performance.now() - t0) / RUNS;
-  assert.ok(mean < 50, `${mean.toFixed(1)} ms`);
+  for (const name of ['51 микс', '51 гортензия']) {
+    const stems = stemsOf(BOUQUETS[name]);
+    assert.equal(stems.length, 51);
+    domePack(stems, kinds, { headSize });
+    const RUNS = 5, t0 = performance.now();
+    for (let i = 0; i < RUNS; i++) domePack(stems, kinds, { headSize });
+    const mean = (performance.now() - t0) / RUNS;
+    assert.ok(mean < 50, `${name}: ${mean.toFixed(1)} ms`);
+  }
 });
 
 test('one stem: az 0, tilt 0; only greenery: no NaN', () => {

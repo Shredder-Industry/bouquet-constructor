@@ -26,8 +26,11 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   const GAP_MIN = -.5;          // a gap takes a sprig while the flowers round it cover at most this share of its radius
                                 // (the spike's .35 left most sprigs of a dense dome without a gap: 8 of 10 in the collar)
   const GAP_KEEP = -1;          // after an edit a sprig stays in its gap unless a flower came over its centre
+  const NEARBY_REACH = .9;      // share of its own width a sprig pushed out of its gap may move (it never jumps)
+  const NEARBY_RINGS = 3, NEARBY_DIRS = 12;   // the spots tried round it
   const GAP_TUCK = .3;          // a sprig in a gap may reach this share of its radius over the flowers round it
   const GAP_SAMPLES = 900;      // points of the golden spiral searched for the widest gap
+  const RIM_SAMPLES = 360;      // points of the rim searched for an added flower's place
   const COLLAR_TILT_MAX = 84;   // degrees: the collar never hangs below the binding's level
   const COLLAR_TILT_ALONE = 20; // degrees the outermost "flower" is taken to lean in a bouquet of greenery only
   const COLLAR_TURN = 17;       // degrees: the collar's first sprig is turned off the +X axis
@@ -72,7 +75,7 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   }
 
   /* how firmly a head holds its place: a fixed bud does not move, one pressed to the cap's edge only if the other cannot */
-  const hold = p => (p.fixed ? 2 : tiltOf(p.u) >= DOME_PACK_CAP - CAP_TOUCH ? 1 : 0);
+  const hold = p => (p.fixed ? 2 : tiltOf(p.u) >= p.cap - CAP_TOUCH ? 1 : 0);
 
   /* how near two heads may come: (a + b)(1 − PEN), and its cosine for a quick test */
   const reachOf = (a, b) => { const min = (a.a + b.a) * (1 - DOME_PACK_PEN) + PACK_MARGIN; return { min, cos: Math.cos(min) }; };
@@ -130,7 +133,7 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
       if (g) P.forEach(p => { if (!p.fixed) p.u = slide(p.u, UP, Math.min(g, tiltOf(p.u) * RAD)); });
       if (mix && round < DOME_PACK_ROUNDS * SWAP_UNTIL && round % SWAP_EVERY === 0) mixSwaps(P, false);
       for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) pushApart(P[i], P[j], j, reach[i][j]);
-      P.forEach(p => { if (!p.fixed) p.u = capAt(p.u, DOME_PACK_CAP); });
+      P.forEach(p => { if (!p.fixed) p.u = capAt(p.u, p.cap); });
     }
     /* heads of one size trade places without moving anyone: the last of the mixing */
     for (let pass = 0; mix && pass < SWAP_FINAL && mixSwaps(P, true); pass++);
@@ -166,7 +169,7 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     const ang = angle(c, UP) - slack;
     if (ang < 1e-4) return P;
     const k = unit(v(-c.z, 0, c.x));   // the axis c × up: turning by +ang about it takes c to up
-    return P.map(p => ({ ...p, u: capAt(turn(p.u, k, ang), DOME_PACK_CAP) }));
+    return P.map(p => ({ ...p, u: capAt(turn(p.u, k, ang), p.cap) }));
   }
 
   /* the dome's radius: the flower heads (× FILL) cover a cap down to CAP */
@@ -186,13 +189,23 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     });
   }
 
-  /* an added or removed stem: the others start where they were (opts.from), a new one in the widest gap among them
-     inside the dome's rim (so the rim and the collar round it stay) and clear of the sprigs in the gaps (sprigs: {u, a}) */
+  /* the widest open spot on the ring at the rim's tilt, as an angular clearance to the nearest head's edge */
+  function widestRimGap(placed, rim) {
+    let best = null;
+    for (let i = 0; i < RIM_SAMPLES; i++) {
+      const u = fromAngles(i * 360 / RIM_SAMPLES, rim), clear = clearAt(u, placed);
+      if (!best || clear > best.clear) best = { u, clear };
+    }
+    return best;
+  }
+
+  /* an added or removed stem: the others start where they were (opts.from), a new one at the rim, in its widest gap
+     clear of the sprigs there (sprigs: {u, a}): its neighbours shift a little, nobody crosses the bouquet */
   function continuedBodies(flowers, body, from, sprigs) {
     const kept = flowers.filter(s => from.has(s.id)).map(s => ({ ...body(s), u: fromAngles(from.get(s.id).az, from.get(s.id).tilt) }));
     const placed = [...kept], rim = Math.max(0, ...kept.map(b => tiltOf(b.u)));
     flowers.filter(s => !from.has(s.id)).forEach(s => {
-      const gap = placed.length ? widestGap([...placed, ...sprigs], rim) : { u: UP };
+      const gap = placed.length ? widestRimGap([...placed, ...sprigs], rim) : { u: UP };
       placed.push({ ...body(s), u: gap.u });
     });
     const byId = new Map(placed.map(b => [b.s.id, b]));
@@ -213,12 +226,33 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     return clear;
   }
 
+  /* the clearest spot within reach (radians) of u: rings round it, NEARBY_DIRS points each */
+  function nearbySpot(u, placed, reach) {
+    const side = unit(Math.abs(u.y) < .9 ? v(-u.z, 0, u.x) : v(1, 0, 0));
+    const other = v(u.y * side.z - u.z * side.y, u.z * side.x - u.x * side.z, u.x * side.y - u.y * side.x);
+    let best = { u, clear: clearAt(u, placed) };
+    for (let ring = 1; ring <= NEARBY_RINGS; ring++) for (let k = 0; k < NEARBY_DIRS; k++) {
+      const d = reach * ring / NEARBY_RINGS, t = k * 2 * Math.PI / NEARBY_DIRS;
+      const w = v(side.x * Math.cos(t) + other.x * Math.sin(t), side.y * Math.cos(t) + other.y * Math.sin(t), side.z * Math.cos(t) + other.z * Math.sin(t));
+      const p = unit(v(u.x * Math.cos(d) + w.x * Math.sin(d), u.y * Math.cos(d) + w.y * Math.sin(d), u.z * Math.cos(d) + w.z * Math.sin(d)));
+      const clear = clearAt(p, placed);
+      if (clear > best.clear) best = { u: p, clear };
+    }
+    return best;
+  }
+
   /* where each sprig was before (opts.from), and whether it was in a gap or in the collar */
   function previousGreenery(from, kinds) {
     if (!from) return new Map();
     const rim = Math.max(0, ...from.filter(s => !kinds[s.kind].filler).map(s => s.tilt));
     return new Map(from.filter(s => kinds[s.kind].filler)
       .map(s => [s.id, { u: fromAngles(s.az, s.tilt), az: s.az, tilt: s.tilt, inGap: s.tilt < rim + DOME_PACK_COLLAR_MIN }]));
+  }
+
+  /* after an edit the flowers stay COLLAR_MIN inside the collar there was, so the collar's sprigs need not step down */
+  function capUnderCollar(prev) {
+    const collar = [...prev.values()].filter(g => !g.inGap).map(g => g.tilt);
+    return Math.min(DOME_PACK_CAP, ...collar.map(t => t - DOME_PACK_COLLAR_MIN));
   }
 
   /* greenery: IN_GAPS of it into the widest gaps between the flowers (a sprig that was in a gap and still fits stays), the
@@ -229,9 +263,13 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
       placed.push({ u, a: Math.max(0, Math.min(radius(s), clear + radius(s) * GAP_TUCK)) });
       spots.set(s.id, u);
     };
+    /* a sprig that was in a gap stays there, or moves to the clearest spot within its own width when a flower came over it */
     const tryKept = s => {
-      const was = prev.get(s.id), clear = was && was.inGap ? clearAt(was.u, placed) : -Infinity;
-      if (spots.size < target && clear > radius(s) * GAP_KEEP) tuck(s, was.u, clear);
+      const was = prev.get(s.id);
+      if (!was || !was.inGap || spots.size >= target) return;
+      const clear = clearAt(was.u, placed);
+      const spot = clear > radius(s) * GAP_KEEP ? { u: was.u, clear } : nearbySpot(was.u, placed, 2 * radius(s) * NEARBY_REACH);
+      tuck(s, spot.u, spot.clear);
     };
     const tryGap = s => {
       const was = prev.get(s.id);
@@ -289,9 +327,10 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     const isFiller = s => Boolean(kinds[s.kind].filler);
     const flowers = interleaveKinds(stems.filter(s => !isFiller(s)));
     const R = radiusOf(flowers.map(sizeOf));
-    const body = s => ({ s, a: sizeOf(s) / 2 / R, m: sizeOf(s) ** 2, fixed: fixed.has(s.id) });
     const fresh = !opts.from;   // after an edit nobody trades places: the heads stay where the customer saw them
     const prev = previousGreenery(opts.from, kinds), radius = s => sizeOf(s) / 2 / R;
+    const cap = fresh ? DOME_PACK_CAP : capUnderCollar(prev);
+    const body = s => ({ s, a: sizeOf(s) / 2 / R, m: sizeOf(s) ** 2, fixed: fixed.has(s.id), cap });
     const sprigs = stems.filter(s => prev.has(s.id) && prev.get(s.id).inGap).map(s => ({ u: prev.get(s.id).u, a: radius(s) }));
     const packedRaw = packFlowers(startBodies(flowers, body, opts, sprigs), fresh ? DOME_PACK_ROUNDS : 0, fresh);
     /* centring may tip a rim head past the cap, where it is held back onto others: the relax rounds part them again */
