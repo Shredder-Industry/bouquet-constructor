@@ -1,128 +1,230 @@
-/* The wrapped bouquet's geometry for the WebGL stage: paper sheets fanned round the dome, bare stems below the tie, a satin
-   band and bow. Pure functions that return typed arrays (no three.js: a later task builds the meshes), so they run in Node tests.
-   Ported from the realism trial (docs/mockups/realism-trial/wrap.js). Units: the dome's scene units, Y up, the binding at 0,
-   the front (towards the side camera) is +Z; sizes are fractions of the dome radius R. Classic script, see js/dome.js. */
+/* The wrapped bouquet's geometry for the WebGL stage: one paper sheet shrink-wrapped round the heads, bare stems below the
+   tie, a satin band and bow. Pure functions that return typed arrays (no three.js: js/stage3d/wrap.js builds the meshes), so
+   they run in Node tests. Units: the dome's scene units, Y up, the binding at 0, the front (towards the side camera) is +Z;
+   sizes are fractions of the dome radius R. Classic script, see js/dome.js; it reads HEAD_SHAPES (js/head-shapes-data.js),
+   headShapePoints (js/head-shape.js) and STAGE_SIZE_WIDEN (js/stage-size.js) when called, not when loaded. */
 
 const WRAP_GEOM_TIE_Y = -.85, WRAP_GEOM_TIE_R = .085;   // where the ribbon binds the bunch, how thick the bunch is there
 const WRAP_GEOM_PAPER_BOTTOM = -.93;                    // the paper gathers just under the tie
 const WRAP_GEOM_STEM_BOTTOM = -1.6;                     // bare stems below
 const WRAP_GEOM_BUNCH = .07;                            // × R: how far a stem sits from the axis at the tie (inside TIE_R)
 const WRAP_GEOM_FOOT_FAN = .12, WRAP_GEOM_TAIL_FAN = .14;  // the feet's spread: × R, or × the tail's length if longer
-const WRAP_GEOM_FLARE = .75;                            // the cone's profile: < 1 opens fast above the tie, like a real wrap
-const WRAP_GEOM_HEAD_CLEAR = 1.05;                      // the whole head stays inside (heads are drawn a little wider than their size)
-const WRAP_GEOM_BACK_TOP = .72, WRAP_GEOM_FRONT_END = .14;   // the edge's height at the back (-Z) and at the front (+Z)
-const WRAP_GEOM_MIN_TOP_R = 1.1;                        // the paper never opens narrower than this at its top
 const WRAP_GEOM = { TIE_Y: WRAP_GEOM_TIE_Y, STEM_BOTTOM: WRAP_GEOM_STEM_BOTTOM };
 
-/* back ring: five tall square sheets round the bunch; front: three lower, further out, so their edges and the shadow under
-   them show (A3) */
-const WRAP_GEOM_LAYERS = [
-  { n: 5, span: 2.3, side: 1.25, lift: .16, push: 0, start: -Math.PI / 2, pleats: 8, sideAt: .66, azPow: 1 },
-  { n: 3, span: 1.9, side: 1.1, lift: .27, push: .1, start: Math.PI / 2 - .85, pleats: 6, sideAt: .82, azPow: .75 },
-];
+/* The paper (the arrangement spike the user approved, docs/mockups/arrangement-trial/wrap-hug.js on spike/arrangement):
+   - the flowers' outline is the heads as drawn: their models' points (HEAD_SHAPES), a ball for a kind without one;
+   - at every angle round the bouquet and every height, how far out the flowers reach. From the tie the paper runs straight
+     to that outline (the hull seen from the side), stands up along the widest heads and never leans in over them;
+   - one sheet all round, no corners: its edge is a smooth wave at the heads' waist, a little lower at the front (+Z);
+     soft folds run up from the tie, only ever outwards. */
+const WRAP_GEOM_BINS = 96, WRAP_GEOM_LEVELS = 40;       // angles round the bouquet × heights the outline is sampled at
+const WRAP_GEOM_AIR = .05;                              // × R: room between paper and heads
+const WRAP_GEOM_WAIST = -.35;                           // the edge over the widest ring, × the mean head radius
+const WRAP_GEOM_FRONT_DROP = .3;                        // the front edge this much lower (× mean head radius): faces show
+const WRAP_GEOM_AIR_RISE = .35;                         // × R above the tie: the air grows to its full width
+const WRAP_GEOM_SKIRT_FLARE = .35;                      // the paper under the tie opens this share of the tie's radius
+const WRAP_GEOM_FOLDS = 14, WRAP_GEOM_FOLD_DEPTH = .018;   // soft folds round the bouquet, × R deep
+const WRAP_GEOM_RIM_TURN = .025;                        // × R: the rim turns out a little (up⁴)
+const WRAP_GEOM_NU = 192, WRAP_GEOM_NV = 48;            // the sheet's grid: round the bouquet × from under the tie to the edge
+const WRAP_GEOM_UV_U = 6, WRAP_GEOM_UV_V = 2.4;         // the paper texture's repeats round and up
+const WRAP_GEOM_MIN_EDGE = .2;                          // × R above the tie: the edge never falls lower
+const WRAP_GEOM_SPREAD_BINS = 2, WRAP_GEOM_SPREAD_LEVELS = 1;   // a point covers its neighbours (the samples are sparse)
+const WRAP_GEOM_RING_MAX = 4, WRAP_GEOM_RING_MEAN = 4;  // the radius round the bouquet: rolling max, then mean (± bins)
+const WRAP_GEOM_EDGE_MAX = 6, WRAP_GEOM_EDGE_MEAN = 10; // the edge's height round the bouquet: the same, calmer
+const WRAP_GEOM_BALL = { round: 12, up: 6 };            // a ball's samples for a head without a model shape
+const WRAP_GEOM_NO_FLOWER_R = .3;                       // × R: the mean head radius of a bouquet of greenery only
+/* the edge never shows a bare stem: over each flower on the rim (none further out in front of it) the edge stands this much
+   above the point where its stem leaves its head; smoothed like the radius (a rolling max as wide as the mean keeps it
+   above that point), joined to the waist line with a soft max this wide */
+const WRAP_GEOM_STEM_COVER = .03, WRAP_GEOM_EDGE_SOFT = .04;   // × R
+const WRAP_GEOM_RIM_OVERLAP = .25;                      // × the two heads' sizes: a head further out this close hides one
 
-/* the paper's radius at height y for a cone through the tie and (topY, topR) */
-function wrapGeomConeR(y, R, topY, topR) {
+/* the globals of the scripts loaded around this one, or their modules in Node */
+function wrapGeomDeps() {
+  if (typeof HEAD_SHAPES !== 'undefined') return { HEAD_SHAPES, headShapePoints, STAGE_SIZE_WIDEN, STAGE_SIZE_FILLER_WIDEN };
+  return { ...require('./head-shapes-data.js'), ...require('./head-shape.js'), ...require('./stage-size.js') };
+}
+
+/* a head drawn as a ball (size × the stage's widening) */
+function wrapGeomBallPoints(h, widen) {
+  const r = h.size / 2 * widen, out = [];
+  for (let i = 0; i < WRAP_GEOM_BALL.round; i++) for (let j = 0; j <= WRAP_GEOM_BALL.up; j++) {
+    const a = i / WRAP_GEOM_BALL.round * 2 * Math.PI, e = (j / WRAP_GEOM_BALL.up - .5) * Math.PI;
+    out.push({ x: h.head.x + Math.cos(e) * Math.cos(a) * r, y: h.head.y + Math.sin(e) * r, z: h.head.z + Math.cos(e) * Math.sin(a) * r });
+  }
+  return out;
+}
+
+/** @param {{kind: string, head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads
+ * @returns {{x: number, y: number, z: number}[]} the points of every head as drawn (flowers and greenery), scene units */
+function wrapGeomHeadPoints(heads) {
+  const d = wrapGeomDeps();
+  return heads.flatMap(h => (d.HEAD_SHAPES[h.kind] ? d.headShapePoints(h, d.HEAD_SHAPES[h.kind])
+    : wrapGeomBallPoints(h, h.filler ? d.STAGE_SIZE_FILLER_WIDEN : d.STAGE_SIZE_WIDEN)));
+}
+
+const wrapGeomBinOf = a => ((Math.floor(((a / (2 * Math.PI)) % 1 + 1) % 1 * WRAP_GEOM_BINS)) + WRAP_GEOM_BINS) % WRAP_GEOM_BINS;
+const wrapGeomRingIndex = (arr, b) => arr[(b + WRAP_GEOM_BINS) % WRAP_GEOM_BINS];
+
+/* rolling mean / max round the bouquet, ±n bins */
+function wrapGeomRingMean(arr, n) {
+  return arr.map((_, b) => {
+    let s = 0;
+    for (let k = -n; k <= n; k++) s += wrapGeomRingIndex(arr, b + k);
+    return s / (2 * n + 1);
+  });
+}
+function wrapGeomRingMax(arr, n) {
+  return arr.map((_, b) => {
+    let m = -Infinity;
+    for (let k = -n; k <= n; k++) m = Math.max(m, wrapGeomRingIndex(arr, b + k));
+    return m;
+  });
+}
+
+/* the heights the outline is sampled at: LEVELS rows from just above the tie to the top of the heads */
+function wrapGeomLevels(pts, R) {
   const yt = WRAP_GEOM_TIE_Y * R, rt = WRAP_GEOM_TIE_R * R;
-  if (y <= yt) return rt * (1 + .35 * (yt - y) / (yt - WRAP_GEOM_PAPER_BOTTOM * R + 1e-6));
-  return rt + (topR - rt) * Math.pow((y - yt) / (topY - yt), WRAP_GEOM_FLARE);
+  const top = pts.reduce((m, p) => Math.max(m, p.y), yt + WRAP_GEOM_MIN_EDGE * R);
+  const ys = Array.from({ length: WRAP_GEOM_LEVELS }, (_, j) => yt + (top - yt) * (j + 1) / WRAP_GEOM_LEVELS);
+  const levelOf = y => Math.max(0, Math.min(WRAP_GEOM_LEVELS - 1, Math.round((y - yt) / (top - yt) * WRAP_GEOM_LEVELS - 1)));
+  return { yt, rt, top, ys, levelOf };
 }
 
-/* the narrowest top radius at which every flower head stays inside the cone; greenery is left out, it peeks over the edge */
-function wrapGeomFitTopR(heads, R, topY) {
-  const yt = WRAP_GEOM_TIE_Y * R, rt = WRAP_GEOM_TIE_R * R;
-  return heads.reduce((need, s) => {
-    const y = s.head.y;
-    if (s.filler || y <= yt || y >= topY) return need;
-    const want = Math.hypot(s.head.x, s.head.z) + s.size / 2 * WRAP_GEOM_HEAD_CLEAR;
-    return Math.max(need, rt + (want - rt) / Math.pow((y - yt) / (topY - yt), WRAP_GEOM_FLARE));
-  }, WRAP_GEOM_MIN_TOP_R * R);
+/* how far out the points reach at each angle and level, each spread over its neighbours */
+function wrapGeomReach(pts, lv) {
+  const reach = Array.from({ length: WRAP_GEOM_BINS }, () => new Float64Array(WRAP_GEOM_LEVELS));
+  pts.forEach(p => {
+    if (p.y <= lv.yt) return;
+    const col = reach[wrapGeomBinOf(Math.atan2(p.z, p.x))], j = lv.levelOf(p.y), d = Math.hypot(p.x, p.z);
+    if (d > col[j]) col[j] = d;
+  });
+  return reach.map((col, b) => Array.from(col, (_, j) => {
+    let m = 0;
+    for (let db = -WRAP_GEOM_SPREAD_BINS; db <= WRAP_GEOM_SPREAD_BINS; db++)
+      for (let dj = -WRAP_GEOM_SPREAD_LEVELS; dj <= WRAP_GEOM_SPREAD_LEVELS; dj++) {
+        const jj = j + dj;
+        if (jj >= 0 && jj < WRAP_GEOM_LEVELS) m = Math.max(m, wrapGeomRingIndex(reach, b + db)[jj]);
+      }
+    return m;
+  }));
 }
 
-/* the back cone every sheet follows: its top height and the radius there. One source for the paper and for the tests */
-function wrapGeomCone(heads, R) {
-  const topY = WRAP_GEOM_BACK_TOP * R;
-  return { topY, topR: wrapGeomFitTopR(heads, R, topY) * 1.04 };
+/* one angle's hull: from the tie straight to the outline, then straight up past the widest ring. widestY is null where no
+   head reaches */
+function wrapGeomHullColumn(col, lv) {
+  const { yt, rt, ys } = lv;
+  const r = col.map((_, j) => {
+    let most = Math.max(rt, col[j]);
+    for (let k = j; k < WRAP_GEOM_LEVELS; k++) if (col[k] > 0) most = Math.max(most, rt + (col[k] - rt) * (ys[j] - yt) / (ys[k] - yt));
+    return most;
+  });
+  const w = r.indexOf(Math.max(...r));
+  return { r: r.map((x, j) => (j > w ? r[w] : x)), widestY: col.some(v => v > 0) ? ys[w] : null };
 }
 
-/** @param {{head: {x,y,z}, size: number, filler: boolean}[]} heads @param {number} R
- * @returns {(y: number) => number} the (back) paper cone's radius at height y; its `topY` property is where heads are no longer checked */
-function wrapGeomPaperRadius(heads, R) {
-  const { topY, topR } = wrapGeomCone(heads, R);
-  return Object.assign(y => wrapGeomConeR(y, R, topY, topR), { topY });
+/* the edge's base height round the bouquet: the widest ring, smoothed; an angle no head reaches takes the mean of the rest */
+function wrapGeomEdgeBase(hull, lv) {
+  const known = hull.map(h => h.widestY).filter(y => y !== null);
+  const fill = known.length ? known.reduce((s, y) => s + y, 0) / known.length : lv.yt;
+  const widest = hull.map(h => (h.widestY === null ? fill : h.widestY));
+  return wrapGeomRingMean(wrapGeomRingMax(widest, WRAP_GEOM_EDGE_MAX), WRAP_GEOM_EDGE_MEAN);
 }
 
-/* A3: square paper sheets. A florist sets a square sheet corner-up behind the bunch and pinches it at the tie: here each
-   sheet is that square standing on its diagonal, its middle gathered into the tie, its top corner pointing up, its side
-   corners out. The paper is wider than the cone it covers, so the extra width folds into pleats: deep at the tie, where
-   much paper meets a thin bunch, shallow higher up. Pleats and flop only push outwards, so the cone's fit holds. */
-const WRAP_GEOM_SQ_NU = 72, WRAP_GEOM_SQ_NV = 44;
-const WRAP_GEOM_SQ_TIE_S = .36;     // where along the sheet's vertical diagonal the tie pinches it (0 bottom corner, 1 top)
-const WRAP_GEOM_SQ_SKIRT = .06;     // a little paper below the tie
-const WRAP_GEOM_SQ_MAX_PLEAT = .11; // × R: the deepest a pleat goes out
-const WRAP_GEOM_SQ_SHARP = .55;
-const WRAP_GEOM_SQ_BACK_RISE = .1; // × R: the back sheets' corners stand above the cone's top, so the paper behind the heads is tall
-
-
-/* a pressed crease: 0 in the valleys, 1 on the ridges; the ridge is sharp */
-function wrapGeomCrease(x) {
-  const tri = 1 - Math.abs(((x % 2) + 2) % 2 - 1);   // 0..1 triangle wave, period 2
-  return Math.pow(tri, WRAP_GEOM_SQ_SHARP);
+/* a ring's value at angle a, between its two nearest bins */
+function wrapGeomRingAt(ring, a) {
+  const f = ((a / (2 * Math.PI)) % 1 + 1) % 1 * WRAP_GEOM_BINS - .5, b0 = (Math.floor(f) + WRAP_GEOM_BINS) % WRAP_GEOM_BINS, t = f - Math.floor(f);
+  return ring[b0] * (1 - t) + ring[(b0 + 1) % WRAP_GEOM_BINS] * t;
 }
 
-/** @param {{R, phi, span, side, topY, topR, cornerY, push, pleats, seed}} o @returns {{positions, uvs, indices}} a (NU+1)×(NV+1) grid, row 0 under the tie */
-function wrapGeomSquareSheet({ R, phi, span, side, topY, topR, cornerY, push, pleats, seed, sideAt = .66, azPow = 1 }) {
-  const pos = [], uv = [], indices = [];
-  const rand = k => Math.sin(seed * 12.9898 + k * 78.233) * .5 + .5;
-  const yt = WRAP_GEOM_TIE_Y * R, bottom = WRAP_GEOM_PAPER_BOTTOM * R;
-  const s0 = WRAP_GEOM_SQ_TIE_S;
-  const sideY = yt + (cornerY - yt) * (sideAt + rand(3) * .1);         // the side corners: well up the sheet
-  for (let j = 0; j <= WRAP_GEOM_SQ_NV; j++) {
-    const s = (s0 - WRAP_GEOM_SQ_SKIRT) + (1 - s0 + WRAP_GEOM_SQ_SKIRT) * (j / WRAP_GEOM_SQ_NV);
-    const hw = s < .5 ? s / .5 : (1 - s) / .5;                       // the diamond's half width, 1 at the side corners
-    const up = Math.max(0, (s - s0) / (1 - s0));                     // 0 at the tie, 1 at the top corner
-    for (let i = 0; i <= WRAP_GEOM_SQ_NU; i++) {
-      const t = i / WRAP_GEOM_SQ_NU * 2 - 1;                          // across the sheet, −1..1
-      const across = t * hw;                                         // the paper's own coordinate across (side corners at ±1)
-      /* height: the middle line rises from the tie to the top corner; the edges towards the side corners stay lower */
-      const midY = s < s0 ? bottom + (yt - bottom) * (s - (s0 - WRAP_GEOM_SQ_SKIRT)) / WRAP_GEOM_SQ_SKIRT : yt + (cornerY - yt) * up;
-      const edge = Math.abs(t);
-      const y = midY + (sideY - midY) * Math.pow(edge, 2.4) * (s >= .5 ? 1 : Math.min(1, up / ((.5 - s0) / (1 - s0))));
-      const a = phi + t * Math.pow(hw, azPow) * span / 2;
-      const coneR = wrapGeomConeR(Math.min(y, topY), R, topY, topR);
-      /* pleats: the paper's width here against the arc it covers. Lots of paper on a thin bunch → deep folds */
-      const paperW = 2 * hw * side * R, arc = Math.max(1e-6, span * hw * coneR);
-      const extra = Math.max(0, 1 - arc / paperW);
-      const depth = Math.min(WRAP_GEOM_SQ_MAX_PLEAT * R, Math.sqrt(extra) * paperW / pleats * .5);
-      const crease = wrapGeomCrease(across * pleats + rand(1) * 2);
-      /* the edges and corners flop outwards and a little down: paper is not stiff */
-      const flop = Math.pow(edge * hw, 3) * .05 * R * up + Math.pow(up, 3) * .05 * R;
-      const r = coneR + push * up + depth * crease + flop;
-      pos.push(Math.cos(a) * r, y - flop * .25, Math.sin(a) * r);
-      uv.push(across * side * 1.6, s * 2.4);
+/* the paper's radius at (y, a) from the smoothed hull rows */
+function wrapGeomRadiusFn(radius, lv, R) {
+  const { yt, rt, top } = lv, bottom = WRAP_GEOM_PAPER_BOTTOM * R;
+  return (y, a) => {
+    if (y <= yt) return rt * (1 + WRAP_GEOM_SKIRT_FLARE * (yt - y) / (yt - bottom + 1e-6));
+    const f = Math.max(0, Math.min(WRAP_GEOM_LEVELS - 1, (y - yt) / (top - yt) * WRAP_GEOM_LEVELS - 1)), j = Math.floor(f), t = f - j;
+    const r0 = wrapGeomRingAt(radius[j], a), r1 = wrapGeomRingAt(radius[Math.min(WRAP_GEOM_LEVELS - 1, j + 1)], a);
+    return r0 + (r1 - r0) * t + WRAP_GEOM_AIR * R * Math.min(1, (y - yt) / (WRAP_GEOM_AIR_RISE * R));
+  };
+}
+
+/* the hull of some points, one column per angle */
+const wrapGeomHull = (pts, lv) => wrapGeomReach(pts, lv).map(col => wrapGeomHullColumn(col, lv));
+
+/* the flowers on the rim: no other flower stands further out in front of them, so their stems could show over the paper */
+function wrapGeomRimFlowers(flowers) {
+  const d = h => Math.hypot(h.head.x, h.head.z), az = h => Math.atan2(h.head.z, h.head.x);
+  const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  return flowers.filter(h => !flowers.some(o => o !== h && d(o) > d(h)
+    && apart(az(o), az(h)) * d(h) < (h.size + o.size) * WRAP_GEOM_RIM_OVERLAP));
+}
+
+/* the lowest the edge may be at each angle: just above the rim flowers' stems where they leave their heads */
+function wrapGeomStemFloor(flowers, R) {
+  const floor = new Array(WRAP_GEOM_BINS).fill(-Infinity);
+  wrapGeomRimFlowers(flowers).forEach(h => {
+    const x = h.head.x - h.dir.x * h.size / 2, y = h.head.y - h.dir.y * h.size / 2, z = h.head.z - h.dir.z * h.size / 2;
+    const b = wrapGeomBinOf(Math.atan2(z, x));
+    floor[b] = Math.max(floor[b], y + WRAP_GEOM_STEM_COVER * R);
+  });
+  return wrapGeomRingMean(wrapGeomRingMax(floor, WRAP_GEOM_RING_MAX), WRAP_GEOM_RING_MAX);
+}
+
+/* the edge's height at each bin: the heads' waist, lower at the front (+Z), never under a rim flower's stem */
+function wrapGeomEdgeRing(flowers, flowerPts, lv, R) {
+  const rMean = flowers.length ? flowers.reduce((s, h) => s + h.size / 2, 0) / flowers.length : WRAP_GEOM_NO_FLOWER_R * R;
+  const base = wrapGeomEdgeBase(wrapGeomHull(flowerPts, lv), lv), floor = wrapGeomStemFloor(flowers, R);
+  const k = WRAP_GEOM_EDGE_SOFT * R;
+  const softMax = (a, b) => (b === -Infinity ? a : (a + b + Math.sqrt((a - b) * (a - b) + k * k)) / 2);
+  return base.map((y, b) => {
+    const a = (b + .5) / WRAP_GEOM_BINS * 2 * Math.PI;
+    const waist = y + WRAP_GEOM_WAIST * rMean - WRAP_GEOM_FRONT_DROP * rMean * Math.max(0, Math.sin(a));   // +Z is the front
+    return Math.max(lv.yt + WRAP_GEOM_MIN_EDGE * R, softMax(waist, floor[b]));
+  });
+}
+
+/** @param {{kind, head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads @param {number} R
+ * @returns {{radiusAt: (y: number, a: number) => number, edgeAt: (a: number) => number, tieY: number}} the paper: its
+ *   radius at height y and angle a (a = atan2(z, x), +Z the front), its edge's height at angle a, where it is tied. The edge
+ *   follows the flowers (greenery when there are none); greenery below that edge is wrapped too, the collar's sprigs above it
+ *   stand over the paper */
+function wrapGeomPaperShape(heads, R) {
+  const flowers = heads.filter(h => !h.filler), greens = heads.filter(h => h.filler);
+  const outline = flowers.length ? flowers : greens;
+  const flowerPts = wrapGeomHeadPoints(outline), greenPts = flowers.length ? wrapGeomHeadPoints(greens) : [];
+  const lv = wrapGeomLevels(flowerPts.concat(greenPts), R);
+  const edgeRing = wrapGeomEdgeRing(flowers, flowerPts, lv, R);
+  const edgeAt = a => wrapGeomRingAt(edgeRing, a);
+  const wrapped = flowerPts.concat(greenPts.filter(p => p.y < edgeAt(Math.atan2(p.z, p.x))));
+  const hull = wrapGeomHull(wrapped, lv);
+  const radius = lv.ys.map((_, j) => wrapGeomRingMean(wrapGeomRingMax(hull.map(h => h.r[j]), WRAP_GEOM_RING_MAX), WRAP_GEOM_RING_MEAN));
+  return { radiusAt: wrapGeomRadiusFn(radius, lv, R), edgeAt, tieY: lv.yt };
+}
+
+/** @param {{head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads @param {number} R the dome's radius
+ * @returns {{positions: Float32Array, uvs: Float32Array, indices: Uint32Array}[]} one sheet: a (NU+1)×(NV+1) grid, columns
+ *   round the bouquet, rows from under the tie to the edge */
+function wrapGeomPaper(heads, R) {
+  const shape = wrapGeomPaperShape(heads, R), bottom = WRAP_GEOM_PAPER_BOTTOM * R, yt = shape.tieY;
+  const NU = WRAP_GEOM_NU, NV = WRAP_GEOM_NV;
+  const pos = new Float32Array((NU + 1) * (NV + 1) * 3), uv = new Float32Array((NU + 1) * (NV + 1) * 2);
+  for (let i = 0; i <= NU; i++) {
+    const a = i / NU * 2 * Math.PI, edge = shape.edgeAt(a);
+    const fold = (1 - Math.cos(a * WRAP_GEOM_FOLDS + Math.sin(a * 3) * .8)) / 2;   // 0..1, uneven like real paper
+    for (let j = 0; j <= NV; j++) {
+      const s = j / NV, y = bottom + (edge - bottom) * s, up = Math.max(0, (y - yt) / (edge - yt));
+      const r = shape.radiusAt(y, a) + WRAP_GEOM_FOLD_DEPTH * R * fold * Math.sqrt(up) + Math.pow(up, 4) * WRAP_GEOM_RIM_TURN * R;
+      const k = j * (NU + 1) + i;
+      pos.set([Math.cos(a) * r, y, Math.sin(a) * r], 3 * k);
+      uv.set([i / NU * WRAP_GEOM_UV_U, s * WRAP_GEOM_UV_V], 2 * k);
     }
   }
-  for (let j = 0; j < WRAP_GEOM_SQ_NV; j++) for (let i = 0; i < WRAP_GEOM_SQ_NU; i++) {
-    const a = j * (WRAP_GEOM_SQ_NU + 1) + i, b = a + 1, c = a + WRAP_GEOM_SQ_NU + 1, d = c + 1;
-    indices.push(a, c, b, b, c, d);
+  const indices = new Uint32Array(NU * NV * 6);
+  for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
+    const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1;
+    indices.set([a, c, b, b, c, d], 6 * (j * NU + i));
   }
-  return { positions: new Float32Array(pos), uvs: new Float32Array(uv), indices: new Uint32Array(indices) };
-}
-
-/** @param {{head: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads @param {number} R the dome's radius
- * @returns {{positions: Float32Array, uvs: Float32Array, indices: Uint32Array}[]} sheets: the back ones first, then the front skirt */
-function wrapGeomPaper(heads, R) {
-  const { topY, topR } = wrapGeomCone(heads, R);
-  const frontEnd = WRAP_GEOM_FRONT_END * R;
-  /* a sheet's top corner slopes from high at the back (-Z) to low at the front (+Z, towards the side camera): flowers show */
-  const cornerAt = (a, lift) => frontEnd + lift + (topY - frontEnd - lift) * Math.pow((1 - Math.sin(a)) / 2, .7);
-  return WRAP_GEOM_LAYERS.flatMap((L, li) => Array.from({ length: L.n }, (_, k) => {
-    const phi = L.start + (li ? k * .75 : k * (2 * Math.PI / L.n));
-    return wrapGeomSquareSheet({
-      R, phi, span: L.span, side: L.side, topY, topR: topR + k * .012 * R, pleats: L.pleats, seed: li * 10 + k + 1, sideAt: L.sideAt, azPow: L.azPow,
-      cornerY: cornerAt(phi, L.lift * R) + (li ? 0 : WRAP_GEOM_SQ_BACK_RISE * R) + Math.sin(k * 2.3 + li) * .06 * R, push: (L.push + k * .008) * R,
-    });
-  }));
+  return [{ positions: pos, uvs: uv, indices }];
 }
 
 /** @param {number} [footY] where the stems end (js/stage-size.js: the bouquet's real height); default the old short tail
@@ -181,5 +283,5 @@ function wrapGeomBow(R) {
   return [band, ...sides, knotBand];
 }
 
-if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomStems, wrapGeomBow, wrapGeomPaperRadius, WRAP_GEOM,
-  wrapGeomSquareSheet, wrapGeomCone, wrapGeomConeR, WRAP_GEOM_SQ_NU, WRAP_GEOM_SQ_NV };
+if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomPaperShape, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow,
+  WRAP_GEOM, WRAP_GEOM_AIR, WRAP_GEOM_NU, WRAP_GEOM_NV };
