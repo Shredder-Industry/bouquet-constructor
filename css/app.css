@@ -337,3 +337,34 @@ body.ordering .shop,body.ordering .builder{display:none}
 @keyframes wrap-out{to{opacity:0}}
 .wrap-out{animation:wrap-out .2s ease forwards;pointer-events:none}
 @media (prefers-reduced-motion: reduce){.wrap-out{display:none}}
+
+/* ---------- phone builder: the bouquet fills the screen above a draggable catalogue panel (js/sheet.js) ---------- */
+.sheet-handle{display:none}
+@media (max-width:959px){
+  /* --sheet-h is set by js/sheet.js; the panel's rounded top overlaps the stage by --sheet-lap */
+  :root{--sheet-h:45dvh;--sheet-lap:var(--r-lg)}
+  body:not(.ordering){height:100dvh;overflow:hidden;overscroll-behavior:none}
+  body:not(.ordering) .shop{display:none}
+  body:not(.ordering) .stage-col{position:fixed;inset:0 0 auto 0;padding:0;
+    height:calc(100dvh - var(--sheet-h) - var(--bar-h) - env(safe-area-inset-bottom,0px) + var(--sheet-lap))}
+  body:not(.ordering) .stage{height:100%;flex:none;border-radius:0}
+  /* status banners float over the top of the bouquet, under the view switch, so they never squeeze the stage */
+  body:not(.ordering) .stage-col .banners{position:absolute;z-index:2;left:var(--s-2);right:var(--s-2);top:calc(58px + env(safe-area-inset-top,0px))}
+  body:not(.ordering) .stage-col .banner{min-height:40px;box-shadow:var(--sh-sm)}
+  /* the full panel leaves only a strip of the bouquet: no banners or pills over it */
+  body:not(.ordering):has(.panel[data-sheet="full"]) :is(.stage-col .banners,.stage .pill,.stage .sel-bar){display:none}
+  body:not(.ordering) .stage canvas#stage3dCanvas,body:not(.ordering) .stage svg#stage{
+    top:calc(44px + env(safe-area-inset-top,0px));height:calc(100% - 52px - env(safe-area-inset-top,0px) - var(--sheet-lap))}
+  body:not(.ordering) .stage .seg,body:not(.ordering) .stage-tools{top:calc(10px + env(safe-area-inset-top,0px))}
+  body:not(.ordering) .stage .pill,body:not(.ordering) .stage .sel-bar{bottom:calc(10px + var(--sheet-lap))}
+  body:not(.ordering) .panel{position:fixed;left:0;right:0;z-index:16;bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px));height:var(--sheet-h);
+    background:var(--bg);border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:0 -6px 24px rgba(20,16,14,.12);overflow:hidden;
+    transition:height .28s var(--ease)}
+  html.sheet-dragging body .panel{transition:none}
+  body:not(.ordering) .tabs{position:static;flex:none;touch-action:pan-x}
+  body:not(.ordering) .tabpanel{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:var(--s-4)}
+  body:not(.ordering) .sheet-handle{display:grid;place-items:center;flex:none;width:100%;height:20px;padding:0;border:0;background:transparent;touch-action:none;cursor:grab}
+  .sheet-handle span{width:36px;height:4px;border-radius:2px;background:var(--line-strong)}
+  .expand{display:none!important}
+}
+@media (max-width:959px) and (prefers-reduced-motion:reduce){body:not(.ordering) .panel{transition:none}}
