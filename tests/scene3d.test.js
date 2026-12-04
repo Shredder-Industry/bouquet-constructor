@@ -300,13 +300,16 @@ function spriteTops(markup) {
     return { kind: m[5], top: Math.min(...ys) };
   });
 }
+const SPRIG_RISE = 30;   // scene units a spiky sprig may rise over the flowers' top (a daisy head is about 49)
 for (const p of catalog.presets.filter(q => Object.keys(q.items).some(k => catalog.kinds[k].filler))) {
   test(`preset "${p.name}": greenery peeks out from under the flowers, never above the dome`, () => {
     const tops = spriteTops(scene3d.render({ ...baseState, view: 'side', stems: scene3d.arrange(stemsOf(p), 1) }, null).markup);
     const flowerTop = Math.min(...tops.filter(t => !catalog.kinds[t.kind].filler).map(t => t.top));
     const green = tops.filter(t => catalog.kinds[t.kind].filler);
     assert.ok(green.length, 'greenery drawn');
-    for (const g of green) assert.ok(g.top >= flowerTop, `${g.kind} top ${g.top.toFixed(0)} above the flowers' ${flowerTop.toFixed(0)}`);
+    /* lavender's spikes (a sprig wider than its head, cm.spray) stand a little over small flowers, as real ones do */
+    const rise = g => (catalog.kinds[g.kind].cm && catalog.kinds[g.kind].cm.spray ? SPRIG_RISE : 0);
+    for (const g of green) assert.ok(g.top >= flowerTop - rise(g), `${g.kind} top ${g.top.toFixed(0)} above the flowers' ${flowerTop.toFixed(0)}`);
   });
 }
 

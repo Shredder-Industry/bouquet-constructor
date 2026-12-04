@@ -1,4 +1,4 @@
-/* Check page for assets/flowers/mesh/<kind>-<level>.glb (tools/build-flower-meshes.mjs): every kind turns next to its 3/4 photo.
+/* Check page for assets/flowers/mesh/<kind>-<level>.glb (tools/build-flower-meshes.mjs): every kind turns next to the photo it was made from.
    Serve the repo root (node tools/dev-server.js) and open /docs/mockups/mesh-check.html. One shared renderer draws every card. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const KINDS = ['rose_red', 'rose_cream', 'rose_powder', 'rose_white', 'rose_spray', 'peony_pink', 'peony_white', 'hydrangea_blue',
   'tulip_yellow', 'tulip_lilac', 'sunflower', 'daisy', 'chrysanthemum', 'lavender', 'eucalyptus', 'gypsophila'];
 const BASE = '../../assets/flowers/', VIEW = 240, TURN_PER_S = .6;
+/* kinds made from another photo than the 3/4 one: a copy of PHOTO_OF in tools/build-flower-meshes.mjs */
+const PHOTO_OF = { lavender: 's55_1', eucalyptus: 's55_2' };
 const loader = new GLTFLoader();
 let level = 'mid';
 
@@ -31,7 +33,7 @@ function normalise(root) {
 const cards = KINDS.map(kind => {
   const el = document.createElement('div');
   el.className = 'card';
-  el.innerHTML = `<h3>${kind}</h3><div class="row"><img src="${BASE}fal/${kind}_q34.png" alt="${kind} photo"><canvas width="${VIEW}" height="${VIEW}"></canvas></div><div class="info">loading</div>`;
+  el.innerHTML = `<h3>${kind}</h3><div class="row"><img src="${BASE}fal/${kind}_${PHOTO_OF[kind] || 'q34'}.png" alt="${kind} photo"><canvas width="${VIEW}" height="${VIEW}"></canvas></div><div class="info">loading</div>`;
   document.getElementById('grid').append(el);
   return { kind, el, ctx: el.querySelector('canvas').getContext('2d'), info: el.querySelector('.info'), model: null };
 });
