@@ -20,9 +20,11 @@ async function triangles(file) {
   const buf = await readFile(file), json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
   return json.meshes.flatMap(m => m.primitives).reduce((n, p) => n + (p.indices === undefined ? 0 : json.accessors[p.indices].count / 3), 0);
 }
-/* kinds generated from another photo than the 3/4 one (tools/gen-flowers-3d.mjs --photo=): the colours match that photo.
-   Empty for now: R12 sets lavender and eucalyptus to 's55_1' when they are regenerated from it */
-const PHOTO_OF = {};
+/* kinds generated from another photo than the 3/4 one (tools/gen-flowers-3d.mjs --photo=): the colours match that photo,
+   and these are straight side photos, so the file is marked untipped (compress-glb.mjs --tip, read by the stage).
+   A sprig lying across the 3/4 photo came out as a lump: lavender and eucalyptus are made from their upright side shots */
+const PHOTO_OF = { lavender: 's55_1', eucalyptus: 's55_2' };
+const SIDE_TIP_DEG = 0;
 const exists = f => access(f).then(() => true, () => false);
 
 const all = Object.keys(LIBRARY.flowers), asked = process.argv.slice(2);
@@ -43,7 +45,8 @@ for (const kind of kinds) {
     const { tex, tris } = QUALITY[level], dst = `${OUT}/${kind}-${level}.glb`;
     // flowers are cut to their bloom (js/bloom-cut.js); greenery is drawn whole, as a sprig
     const bloom = LIBRARY.flowers[kind].filler ? [] : ['--bloom'];
-    await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`, '--tris', String(tris), ...bloom]);
+    const tip = PHOTO_OF[kind] ? ['--tip', String(SIDE_TIP_DEG)] : [];
+    await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`, '--tris', String(tris), ...bloom, ...tip]);
     row[level] = (await stat(dst)).size / MB;
     row[`${level}Tris`] = await triangles(dst);
   }
