@@ -260,3 +260,47 @@ test('scaleOf after an edit: dropSwap / insert / remove keep overlaps ≤ PEN wi
     assertScaledOverlap(`${name} dropSwap`, domePack(swapped, kinds, { ...opts, from: swapped, fixed: new Set([a.id]) }));
   }
 });
+
+/* «Листья (питтоспорум)»: the kind is not in the shop yet, so the test builds its own catalogue with it */
+const { wrapGeomPaperShape, wrapGeomHeadPoints, WRAP_GEOM_GREEN_SINK } = require('../js/wrap-geom.js');
+const { HEAD_SHAPES } = require('../js/head-shapes-data.js');
+
+const LEAF = 'leaf_pitt', LEAF_PRICE = 600, LEAF_POKE_TOLERANCE = .5;
+const leafLibrary = { ...LIBRARY, flowers: { ...LIBRARY.flowers, [LEAF]: LIBRARY.flowers[LEAF] ||
+  { name: 'Листья (питтоспорум)', type: 'eucalyptus', tier: 2, filler: true, cm: { head: 5, height: 45, tail: .85 } } } };
+const leafShop = { ...SHOP, flowers: { ...SHOP.flowers, [LEAF]: SHOP.flowers[LEAF] ?? LEAF_PRICE } };
+const leafCatalog = applyShop(leafLibrary, leafShop);
+const leafStage = createScene3d({ ...leafCatalog, library: leafLibrary }, { tiltMax: 68, headPow: 1 });
+const azimuth = (x, z) => Math.atan2(z, x);
+
+test('15 leaves on 5 roses: every sprig is in a gap or the collar, none poke through the paper after seating', () => {
+  assert.ok(HEAD_SHAPES[LEAF], 'the sprig has a head shape');
+  const items = { rose_red: 5, [LEAF]: 15 };
+  for (const seed of [1, 2, 3]) {
+    const { R, heads } = leafStage.layout3d(leafStage.arrange(stemsOf(items), seed));
+    const sprigs = heads.filter(h => h.kind === LEAF), roses = heads.filter(h => !h.filler);
+    assert.equal(sprigs.length, 15);
+    assert.equal(roses.length, 5);
+    const shape = wrapGeomPaperShape(heads, R);
+    sprigs.forEach(h => {
+      assert.ok(Object.values(h.head).every(Number.isFinite) && h.size > 0, `seed ${seed}: sprig #${h.id} is finite`);
+      const deep = Math.max(0, ...wrapGeomHeadPoints([h])
+        .filter(p => Math.hypot(p.x, p.z) > shape.radiusAt(p.y, azimuth(p.x, p.z)) + LEAF_POKE_TOLERANCE)
+        .map(p => (shape.edgeAt(azimuth(p.x, p.z)) - WRAP_GEOM_GREEN_SINK * R - p.y) / R));
+      assert.equal(deep, 0, `seed ${seed}: sprig #${h.id} pokes ${deep.toFixed(3)} R through the paper`);
+    });
+    /* each sprig is in a gap (inside the flowers' rim) or in the collar (past it) */
+    const rim = Math.max(...leafStage.arrange(stemsOf(items), seed).filter(s => s.kind !== LEAF).map(s => s.tilt));
+    const inGap = leafStage.arrange(stemsOf(items), seed).filter(s => s.kind === LEAF && s.tilt < rim + 5).length;
+    const collar = 15 - inGap;
+    assert.ok(inGap > 0 && collar > 0, `seed ${seed}: ${inGap} in gaps, ${collar} in the collar`);
+  }
+});
+
+test('no leaves ordered, none on the stage: layout3d heads contain leaf_pitt only when the stems do', () => {
+  const without = leafStage.layout3d(leafStage.arrange(stemsOf({ rose_red: 5, eucalyptus: 2 }), 1)).heads;
+  assert.equal(without.filter(h => h.kind === LEAF).length, 0);
+  const withLeaves = leafStage.layout3d(leafStage.arrange(stemsOf({ rose_red: 5, [LEAF]: 3 }), 1)).heads;
+  assert.equal(withLeaves.filter(h => h.kind === LEAF).length, 3);
+  assert.equal(withLeaves.length, 8);
+});

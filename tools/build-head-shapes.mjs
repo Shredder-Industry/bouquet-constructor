@@ -1,7 +1,8 @@
 /* Builds js/head-shapes-data.js: for every flower kind a sparse outline of its real model (assets/flowers/mesh/<kind>-mid.glb),
    in the frame the stage draws the head in. Later stages lay the dome out and shrink-wrap the paper on these points.
    headShapeFrame repeats what js/stage3d/heads.js measure + prepare do to a model.
-   Usage: node tools/build-head-shapes.mjs */
+   Usage: node tools/build-head-shapes.mjs [extraGreeneryKind ...]
+   Extra kinds are greenery whose model exists but whose library entry does not yet (leaf_pitt before it is in the catalogue). */
 import { writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -89,7 +90,8 @@ const flat = points => points.flatMap(p => p.map(v => Number(v.toFixed(DECIMALS)
 
 async function main() {
   const shapes = {};
-  for (const [kind, flower] of Object.entries(LIBRARY.flowers)) {
+  const extra = process.argv.slice(2).filter(kind => !LIBRARY.flowers[kind]).map(kind => [kind, { filler: true }]);
+  for (const [kind, flower] of [...Object.entries(LIBRARY.flowers), ...extra]) {
     const glb = await readGlb(fileURLToPath(new URL(`../assets/flowers/mesh/${kind}-${MODEL_LEVEL}.glb`, import.meta.url)));
     const frame = headShapeFrame(glb, Boolean(flower.filler));
     shapes[kind] = { width: Number(frame.width.toFixed(DECIMALS)), points: flat(headShapeOutline(frame.points)) };
