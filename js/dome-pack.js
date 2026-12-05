@@ -315,8 +315,9 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   /**
    * @param {Array<{id: number, kind: string, az?: number, tilt?: number}>} stems
    * @param {object} kinds the catalogue's kinds
-   * @param {{headSize?: (kind: object) => number, fixed?: Set<number>, from?: object[], shift?: number}} [opts] headSize: a
-   *   head's width (js/dome.js domeHeadSize with pow 1, the default); fixed: ids that stay where they are; from: the stems
+   * @param {{headSize?: (kind: object) => number, scaleOf?: (stem: object) => number, fixed?: Set<number>, from?: object[],
+   *   shift?: number}} [opts] headSize: a head's width (js/dome.js domeHeadSize with pow 1, the default); scaleOf: a stem's
+   *   own size factor (1, the default), every size the packing uses is headSize × scaleOf; fixed: ids that stay where they are; from: the stems
    *   as they were before a stem was added or removed (the packing goes on from there, no spiral); shift: a fresh dome
    *   only — the mixed order of the flowers is turned round by this many places before it is laid on the spiral, so
    *   another kind takes the centre and the rings (0, the default: as mixed)
@@ -325,7 +326,8 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   function domePack(stems, kinds, opts = {}) {
     const headSize = opts.headSize || (k => defaultHeadSize(k, 1));
     const fixed = opts.fixed || new Set();
-    const sizeOf = s => headSize(kinds[s.kind]);
+    const scaleOf = opts.scaleOf || (() => 1);
+    const sizeOf = s => headSize(kinds[s.kind]) * scaleOf(s);
     const isFiller = s => Boolean(kinds[s.kind].filler);
     const fresh = !opts.from;   // after an edit nobody trades places: the heads stay where the customer saw them
     const flowers = turnedBy(interleaveKinds(stems.filter(s => !isFiller(s))), fresh ? opts.shift : 0);
@@ -362,14 +364,15 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
    * outermost flower) stand at COLLAR_R × R; a flower faces along its stem's lean × LIFT.
    * @param {Array<{id: number, kind: string, az: number, tilt: number}>} stems @param {object} kinds
    * @param {number} R the dome's radius (domePack) @param {(kind: object) => number} headSize
+   * @param {(stem: object) => number} [scaleOf] a stem's own size factor, as given to domePack (1, the default)
    * @returns {Array<{id, kind, head: {x, y, z}, dir: {x, y, z}, size: number, filler: boolean}>}
    */
-  function domePackHeads(stems, kinds, R, headSize) {
+  function domePackHeads(stems, kinds, R, headSize, scaleOf = () => 1) {
     const flowers = stems.filter(s => !kinds[s.kind].filler);
     const rim = Math.max(0, ...flowers.map(s => s.tilt));
-    const biggest = Math.max(0, ...flowers.map(s => headSize(kinds[s.kind])));
+    const biggest = Math.max(0, ...flowers.map(s => headSize(kinds[s.kind]) * scaleOf(s)));
     return stems.map(s => {
-      const filler = Boolean(kinds[s.kind].filler), size = headSize(kinds[s.kind]);
+      const filler = Boolean(kinds[s.kind].filler), size = headSize(kinds[s.kind]) * scaleOf(s);
       const collar = filler && s.tilt >= rim + DOME_PACK_COLLAR_MIN;
       const dist = collar ? DOME_PACK_COLLAR_R * R : R + DOME_PACK_SINK * (biggest - size);
       const u = fromAngles(s.az, s.tilt);
@@ -379,8 +382,8 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   }
 
   /* the dome's radius domePack gives these stems, without packing them (what the stage draws a bouquet with) */
-  function domePackRadius(stems, kinds, headSize = k => defaultHeadSize(k, 1)) {
-    return radiusOf(stems.filter(s => !kinds[s.kind].filler).map(s => headSize(kinds[s.kind])));
+  function domePackRadius(stems, kinds, headSize = k => defaultHeadSize(k, 1), scaleOf = () => 1) {
+    return radiusOf(stems.filter(s => !kinds[s.kind].filler).map(s => headSize(kinds[s.kind]) * scaleOf(s)));
   }
 
   root.domePack = domePack;

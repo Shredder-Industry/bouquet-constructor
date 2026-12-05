@@ -5,6 +5,7 @@ const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
 const { domeHeadSize } = require('../js/dome.js');
 const { domePack, domePackHeads, DOME_PACK_PEN, DOME_PACK_CAP } = require('../js/dome-pack.js');
+const { headPoseScale } = require('../js/head-pose.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
 const kinds = catalog.kinds;
@@ -194,4 +195,66 @@ test('stems keep their order and fields; angles are rounded to 0.1°; heads have
   /* Y up, az from +X towards +Z, as js/dome.js domeDir */
   const s = packed.stems[0], up = Math.cos(s.tilt * RAD);
   assert.ok(Math.abs(unit(h.head).y - up) < 1e-9);
+});
+
+/* per-stem size (opts.scaleOf): every size the packing uses is the kind's × the stem's own factor; greenery keeps its size */
+const scaleOf = s => (kinds[s.kind].filler ? 1 : headPoseScale(s.id));
+const scaledOf = s => headSize(kinds[s.kind]) * scaleOf(s);
+const scaledPack = (items, opts = {}) => domePack(stemsOf(items), kinds, { headSize, scaleOf, ...opts });
+const scaledHeads = packed => domePackHeads(packed.stems, kinds, packed.R, headSize, scaleOf);
+/* the stage's heads with the size the test knows each stem has (not the one domePackHeads reports) */
+const ownSized = packed => scaledHeads(packed).filter(h => !h.filler)
+  .map(h => ({ ...h, size: scaledOf(packed.stems.find(s => s.id === h.id)) }));
+const SCALED_CASES = [['51 roses', { rose_red: 51 }], ['51 микс', BOUQUETS['51 микс']]]
+  .flatMap(([name, items]) => [1, 2, 3].map(seed => [`${name} seed ${seed}`, scaledPack(items, { shift: (seed - 1) * 7 })]));
+
+function assertScaledOverlap(name, packed) {
+  const flowers = ownSized(packed);
+  for (let i = 0; i < flowers.length; i++) for (let j = i + 1; j < flowers.length; j++) {
+    const a = flowers[i], b = flowers[j];
+    const min = (a.size / 2 / packed.R + b.size / 2 / packed.R) * (1 - DOME_PACK_PEN) - 1e-3;
+    const d = angle(a.head, b.head);
+    assert.ok(d >= min, `${name}: #${a.id} and #${b.id} are ${d.toFixed(4)} rad apart, under ${min.toFixed(4)}`);
+  }
+}
+
+test('scaleOf: heads overlap at most by PEN with their own sizes (51 roses, 51 микс, seeds 1–3)', () => {
+  for (const [name, packed] of SCALED_CASES) assertScaledOverlap(name, packed);
+});
+
+test('scaleOf: no flower further than its own width from its nearest neighbour (no holes)', () => {
+  for (const [name, packed] of SCALED_CASES) {
+    const flowers = ownSized(packed);
+    for (const h of flowers) {
+      const gap = Math.min(...flowers.filter(o => o !== h).map(o => dist(h.head, o.head) - h.size / 2 - o.size / 2));
+      assert.ok(gap <= h.size, `${name}: #${h.id} is ${gap.toFixed(1)} from its neighbour, wider than ${h.size.toFixed(1)}`);
+    }
+  }
+});
+
+test('scaleOf: domePackHeads gives each head its scaled size; domePackRadius grows with the scaled area', () => {
+  const { domePackRadius } = require('../js/dome-pack.js');
+  const [, packed] = SCALED_CASES[0];
+  for (const h of scaledHeads(packed)) {
+    const s = packed.stems.find(x => x.id === h.id);
+    assert.ok(Math.abs(h.size - scaledOf(s)) < 1e-9, `#${h.id}: ${h.size} vs ${scaledOf(s)}`);
+  }
+  const stems = stemsOf({ rose_red: 51 });
+  const big = domePackRadius(stems, kinds, headSize, () => 1.1), small = domePackRadius(stems, kinds, headSize, () => .9);
+  assert.ok(small < domePackRadius(stems, kinds, headSize) && domePackRadius(stems, kinds, headSize) < big);
+  assert.equal(domePackRadius(stems, kinds, headSize, () => 1), domePackRadius(stems, kinds, headSize));
+  assert.equal(packed.R, domePackRadius(packed.stems, kinds, headSize, scaleOf));
+});
+
+test('scaleOf after an edit: dropSwap / insert / remove keep overlaps ≤ PEN with scaled sizes', () => {
+  const opts = { headSize, scaleOf };
+  for (const [name, packed] of SCALED_CASES.filter(([n]) => n.endsWith('seed 1'))) {
+    const flowers = packed.stems.filter(isFlower);
+    const added = { id: 999, kind: 'rose_red', rot: 0, manual: false, az: 0, tilt: 0 };
+    assertScaledOverlap(`${name} insert`, domePack([...packed.stems, added], kinds, { ...opts, from: packed.stems }));
+    assertScaledOverlap(`${name} remove`, domePack(packed.stems.filter(s => s !== flowers[10]), kinds, { ...opts, from: packed.stems }));
+    const [a, b] = [flowers[3], flowers[20]];
+    const swapped = packed.stems.map(s => (s === a ? { ...s, az: b.az, tilt: b.tilt, manual: true } : s === b ? { ...s, az: a.az, tilt: a.tilt, manual: true } : s));
+    assertScaledOverlap(`${name} dropSwap`, domePack(swapped, kinds, { ...opts, from: swapped, fixed: new Set([a.id]) }));
+  }
 });
