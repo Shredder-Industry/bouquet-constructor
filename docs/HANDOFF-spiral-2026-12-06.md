@@ -12,6 +12,18 @@ git -C bouquet-constructor checkout main && git -C bouquet-constructor pull
 Then read this file, docs/research/2026-12-06-flower-kinds.md and docs/research/2026-12-06-rose-bouquets-by-count.md.
 Dev server: `PORT=8000 node tools/dev-server.js` in the repo. The push needs GitHub access to Shredder-Industry/bouquet-constructor.
 
+## Start here: where we stopped
+We stopped right after the research on other flower kinds. The research is written and pushed; the owner has seen only a
+short summary of it, not the profile table, and **has not approved it**. No code for the kind profiles exists yet.
+
+First actions of the new session:
+1. Read docs/research/2026-12-06-flower-kinds.md.
+2. Tell the owner, in Russian, the findings per kind and the `KIND_PROFILE` table in plain words.
+3. Ask for «да» (or corrections) and which kind to start with; suggested: tulips. Write no code before that.
+
+Limits of the research: photos were judged from search thumbnails, mostly front views; the multipliers in the table are
+estimates, not measurements, and have to be tuned on the stand.
+
 ## What is done
 - **Spike `?spiral=1`** (js/spiral-spike.js, throwaway, active only with the query flag): florist spiral layout, phyllotaxis
   seeding, contact by the visible bloom (`sepal .6`, `dens .87`), dome and paper by flower count.
