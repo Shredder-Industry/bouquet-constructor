@@ -9,7 +9,28 @@
 - Отклонённая работа с веером: ветка `wip/fan-layout` (6804d54).
 - Проверка в браузере: localhost:8000 (конфиг «static» в `.claude/launch.json` основного репо), URL `/.claude/worktrees/confident-rosalind-82a534/index.html?engine=webgl&splash=0`. Кеш обходить так: `fetch(f,{cache:'reload'})`.
 
-## Сделано (одобрено пользователем, не закоммичено)
+## Состояние на GitHub (2026-12-05, перед сменой аккаунта)
+- Всё запушено в `main` (Shredder-Industry/bouquet-constructor) и в ветку `feat/bouquet-arrangement`, они совпадают.
+  Коммиты: 3256100 (шаг 1), caaad93 (шаги 2–4 и укладка без пересечений), eab3625 (слияние свежего main).
+- В слиянии из main пришло: лаванда и эвкалипт сделаны с бокового фото (`asset.extras.photoTip`, `compress-glb --tip 0`),
+  `cm.spray 5` у лаванды и гипсофилы. Совмещено с нашими тюльпанами (`--upright`): compress-glb принимает оба флага,
+  build-flower-meshes передаёт `--tip` для `SIDE_TIP_KINDS`, heads.js и build-head-shapes берут наклон из файла (`photoTipOf`).
+  js/measure.js остался удалён (его заменил stage-size.js). head-shapes-data пересобран (`node tools/build-head-shapes.mjs leaf_pitt`).
+- Исходники тюльпанов `assets/flowers/fal-tulip-bud/` и `assets/flowers/mesh-src-bud/` НЕ в git (добавлены в .gitignore,
+  как и прочие сырые исходники). Они лежат только локально на этом Mac; на другой машине пересборка тюльпанов без них невозможна.
+
+## Что делать дальше (по порядку)
+1. Починить 3 теста обёртки, упавших после слияния (`tests/wrap-geom.test.js`): «nothing pokes through» (только зелень:
+   123 точки наружу), «no greenery out of the side» (эвкалипт в «Много зелени» до 0,32 R глубже GREEN_SINK), «seating never
+   lifts a sprig over the flowers' top» (эвкалипт 0,055 R выше). Причина: новые веточки из main (вертикальные модели с бокового
+   фото + `cm.spray`); со старыми head-shapes тесты тоже падают, значит дело и в размерах. Сначала скрины сбоку/сверху букетов
+   с зеленью, потом решать: подстроить посадку зелени в wrap-geom или допуски. Старое падение «kinds are mixed» известно.
+2. Показать пользователю итог шага 4 и укладки без пересечений («Весенний», «Мишка и пионы», «Классика», «Признание»,
+   «Сладкое утро») и получить «ок». Если «слишком редко» — `DOME_PACK_KISS` больше или головки меньше.
+3. Открытые вопросы ниже: проверить плашку размера, удалить стенд tulip-fix и `*-old.glb` в wip-ветке,
+   предложить копии в ~/Desktop/Dev Settings (только шаблоны).
+
+## Сделано (одобрено пользователем)
 - Шаг 1, откат на 0e0705d с переносом новых тюльпанов. Изменения застейджены: glb tulip_*, bloom-cut, head-shapes-data, stage3d/heads.js, tools/*, тесты.
 - Шаг 2, вертикальные стебли и купол. Изменения не застейджены: dome-pack.js (головка над точкой слота, `y = R − DOME·r²/R`), head-pose TILT=0, scene3d (LAYOUT_VERSION 4, headScale, layout3d возвращает `{R, sphere, heads}`), pick.js (flatR), stage.js, wrap-geom.js.
 - Шаг 3, головки 75 %: `WEBGL_HEAD_SCALE = .75` в js/app.js. Плашка размера считает по полному размеру через отдельную SIZE_SCENE. Стенд удалён.
@@ -49,4 +70,6 @@
 - Ответы на русском, коммиты и PR на английском (conventional).
 
 ## Первая фраза для новой сессии
-> Прочитай docs/handoff/2026-12-05-vertical-stems.md и продолжай с «Шаг 4: резкость тюльпанов».
+Кодовая фраза: **«Букет: продолжаем с вертикальных стеблей»**. Полностью:
+> Букет: продолжаем с вертикальных стеблей. Сделай `git pull` в main репозитория bouquet-constructor, прочитай
+> docs/handoff/2026-12-05-vertical-stems.md и продолжай с раздела «Что делать дальше», пункт 1.
