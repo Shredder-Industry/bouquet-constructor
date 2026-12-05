@@ -7,6 +7,8 @@
    With --bloom the model is cut to its bloom first (js/bloom-cut.js: the top share of its height, tipped back from the
    3/4 photo): the stem and leaves the stage never shows leave the file, and the triangles budget goes to the bloom alone.
    The file is marked asset.extras.bloomCut = {y: the cut's height}, so the stage does not cut it again. One mesh node (as fal's GLBs come).
+   With --tip DEG the model was made from a photo tipped DEG degrees (0: a side photo) instead of the 3/4 one: --bloom
+   tips it back by that much, and the file is marked asset.extras.photoTip (radians) so the stage tips it the same.
    (Cropping the texture to the bloom was tried: fal's atlas scatters the bloom's charts over the whole texture.)
    --bloom-share S cuts at that share instead (js/bloom-cut.js bloomCutShare); every --bloom cut drops the groups of
    triangles that do not reach the cut (loose bits).
@@ -17,7 +19,7 @@
    went soapy at the defaults).
    With --stub-paint (after --bloom) the stem stub's green at the bottom of the bloom is painted the bud's own dark colour
    (tools/stub-paint.mjs: from above it showed as a green dot between the tulips' petal tips).
-   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png [--lift L]] [--tris N] [--bloom [--bloom-share S]] [--upright]
+   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png [--lift L]] [--tris N] [--bloom [--bloom-share S]] [--upright] [--tip DEG]
      [--sharpen SIGMA] [--quality Q] [--stub-paint] */
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -27,7 +29,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomUprightRotation, BLOOM_CUT_SHARE, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
+const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomUprightRotation, photoTipOf, BLOOM_CUT_SHARE } = require('../js/bloom-cut.js');
 const SHARPEN_SIGMA = .6;   // compress-glb --sharpen overrides it
 
 const JSON_CHUNK = 0x4E4F534A, BIN_CHUNK = 0x004E4942, ALIGN = 4, QUALITY = 84;   // --quality overrides it
@@ -114,12 +116,12 @@ function rotate([x, y, z, w], [px, py, pz]) {
 }
 
 /* every primitive's bloom triangles: heights measured as the stage measures them (the node's turn, then tipped back) */
-function bloomTriangles(json, bin, share) {
+function bloomTriangles(json, bin, share, tip) {
   const meshNodes = json.nodes.filter(n => n.mesh !== undefined);
   if (meshNodes.length !== 1 || meshNodes[0].children || meshNodes[0].matrix || meshNodes[0].scale || meshNodes[0].translation) {
     throw new Error('--bloom: expected one mesh node with at most a rotation (as fal\'s GLBs come)');
   }
-  const q = meshNodes[0].rotation || [0, 0, 0, 1], c = Math.cos(-BLOOM_CUT_TIP), s = Math.sin(-BLOOM_CUT_TIP);
+  const q = meshNodes[0].rotation || [0, 0, 0, 1], c = Math.cos(-tip), s = Math.sin(-tip);
   const prims = json.meshes[meshNodes[0].mesh].primitives.filter(p => (p.mode ?? TRIANGLES) === TRIANGLES && p.indices !== undefined);
   const tippedOf = new Map(prims.map(p => {
     const pos = readAccessor(json, bin, p.attributes.POSITION), n = pos.length / 3;
@@ -173,19 +175,22 @@ function parse(buf) {
   return { json, bin: buf.subarray(binAt + 8, binAt + 8 + binLen) };
 }
 
-async function compress(size, src, dst, { matchPhoto, lift = 1, tris, bloom, share, upright, sigma = SHARPEN_SIGMA, quality = QUALITY, stubPaint }) {
+async function compress(size, src, dst, { matchPhoto, lift = 1, tris, bloom, share, upright, sigma = SHARPEN_SIGMA, quality = QUALITY, stubPaint, tipDeg = null }) {
   const photo = matchPhoto ? await colourStats(await readFile(matchPhoto)) : null;
   const { json, bin } = parse(await readFile(src));
   if (upright) {
     json.nodes = json.nodes.map(n => (n.mesh === undefined ? n : { ...n, rotation: bloomUprightRotation(n.rotation || [0, 0, 0, 1]) }));
   }
-  const cut = bloom ? bloomTriangles(json, bin, share) : { keep: new Map() };
+  const mark = tipDeg === null ? {} : { photoTip: tipDeg * Math.PI / 180 };   // tipDeg: --tip, null for a 3/4 photo (no mark)
+  const cut = bloom ? bloomTriangles(json, bin, share, photoTipOf(mark)) : { keep: new Map() };
   const stub = stubPaint ? await findStub(json, bin, cut, await matchedLook(json, bin, photo, lift)) : null;   // before simplifying: it reads the source's uv
   const replaced = tris || bloom ? await simplifyMeshes(json, bin, tris, cut.keep) : new Map();
   const imageViews = new Map((json.images || []).map((img, i) => [img.bufferView, i]));
   /* the cut's height goes with the mark: the stage measures the bloom's box above it, as for an uncut model (the kept
      triangles that cross the cut reach below it, and a box over every vertex would sit the head higher) */
   if (bloom) json.asset = { ...json.asset, extras: { ...(json.asset.extras || {}), bloomCut: { y: cut.cutY } } };
+  /* the stage tips the model by the same photo (js/bloom-cut.js photoTipOf) */
+  if (tipDeg !== null) json.asset = { ...json.asset, extras: { ...(json.asset.extras || {}), ...mark } };
   const parts = [];
   let offset = 0;
   for (const [i, view] of json.bufferViews.entries()) {
@@ -227,13 +232,13 @@ async function compress(size, src, dst, { matchPhoto, lift = 1, tris, bloom, sha
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { match: { type: 'string' }, lift: { type: 'string' }, tris: { type: 'string' }, bloom: { type: 'boolean' }, 'bloom-share': { type: 'string' },
   upright: { type: 'boolean' }, sharpen: { type: 'string' }, quality: { type: 'string' },
-  'stub-paint': { type: 'boolean' } } });
+  'stub-paint': { type: 'boolean' }, tip: { type: 'string' } } });
 const [sizeArg, src, dst] = positionals;
 const size = Number(sizeArg), tris = values.tris === undefined ? 0 : Number(values.tris);
 const share = values['bloom-share'] === undefined ? BLOOM_CUT_SHARE : Number(values['bloom-share']);
 if (!(size >= 64 && size <= 4096) || !src || !dst || positionals.length !== 3 || !(tris === 0 || (Number.isInteger(tris) && tris >= 100))
   || !(share > 0 && share < 1)) {
-  throw new Error('usage: compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom [--bloom-share S]] [--upright]');
+  throw new Error('usage: compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom [--bloom-share S]] [--upright] [--tip DEG]');
 }
 const lift = values.lift === undefined ? 1 : Number(values.lift);
 if (!(lift > 0 && lift <= 2)) throw new Error('--lift: a number in (0, 2]');
@@ -241,6 +246,8 @@ const sigma = values.sharpen === undefined ? SHARPEN_SIGMA : Number(values.sharp
 if (!(sigma >= .3 && sigma <= 3)) throw new Error('--sharpen: a sigma in [0.3, 3]');
 const quality = values.quality === undefined ? QUALITY : Number(values.quality);
 if (!(Number.isInteger(quality) && quality >= 50 && quality <= 100)) throw new Error('--quality: an integer in [50, 100]');
+const tipDeg = values.tip === undefined ? null : Number(values.tip);
+if (tipDeg !== null && (values.tip.trim() === '' || !Number.isFinite(tipDeg))) throw new Error('--tip is degrees, like 0 or 35');
 const bytes = await compress(size, src, dst, { matchPhoto: values.match, lift, tris, bloom: Boolean(values.bloom), share, upright: Boolean(values.upright),
-  sigma, quality, stubPaint: Boolean(values['stub-paint']) });
+  sigma, quality, stubPaint: Boolean(values['stub-paint']), tipDeg });
 process.stdout.write(`${dst} ${(bytes / 1048576).toFixed(2)} MB\n`);

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomCutShare, bloomUprightRotation, BLOOM_UPRIGHT_KINDS, BLOOM_CUT_SHARE,
-  BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
+const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomCutShare, bloomUprightRotation, photoTipOf, BLOOM_UPRIGHT_KINDS,
+  BLOOM_CUT_SHARE, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
 
 test('the cut is 42% down from the top', () => {
   assert.equal(BLOOM_CUT_SHARE, .42);
@@ -54,4 +54,19 @@ test('a triangle island wholly under the cut is dropped; one joined to the bloom
   const xs = [0, 1, 0, 0, 1, 0, 5, 6, 5], ys = [1, 1, 0.5, 0.5, -1, -1, -1, -1, -2], zs = [0, 0, 1, 1, 1, 0, 5, 5, 6];
   const kept = bloomDropIslands([0, 1, 2, 3, 4, 5, 6, 7, 8], xs, ys, zs, 0);
   assert.deepEqual([...kept], [0, 1, 2, 3, 4, 5]);
+});
+
+test('a model without a mark is tipped back the 3/4 photo\'s 35 degrees', () => {
+  assert.equal(photoTipOf(undefined), BLOOM_CUT_TIP);
+  assert.equal(photoTipOf({}), BLOOM_CUT_TIP);
+  assert.equal(photoTipOf({ bloomCut: { y: 1 } }), BLOOM_CUT_TIP);
+});
+
+test('a model made from a side photo is not tipped', () => {
+  assert.equal(photoTipOf({ photoTip: 0 }), 0);
+});
+
+test('a broken mark falls back to 35 degrees', () => {
+  assert.equal(photoTipOf({ photoTip: 'x' }), BLOOM_CUT_TIP);
+  assert.equal(photoTipOf({ photoTip: NaN }), BLOOM_CUT_TIP);
 });

@@ -15,6 +15,13 @@ const BLOOM_UPRIGHT_KINDS = ['tulip_yellow', 'tulip_lilac'];
    paints its green over so it does not show from above as a green dot between the petal tips */
 const BLOOM_CUT_SHARES = { tulip_yellow: .9, tulip_lilac: .9 };
 
+/* a model made from another photo carries that photo's tip in its file (asset.extras.photoTip, radians: 0 for a side
+   photo, written by tools/compress-glb.mjs --tip); a model without the mark came from a 3/4 photo */
+/** @param {{photoTip?: number}} [extras] the GLB's asset.extras @returns {number} radians to tip the model back */
+function photoTipOf(extras) {
+  return extras && Number.isFinite(extras.photoTip) ? extras.photoTip : BLOOM_CUT_TIP;
+}
+
 /** @param {string} kind @returns {number} the top share of the kind's model that is its bloom */
 const bloomCutShare = kind => BLOOM_CUT_SHARES[kind] ?? BLOOM_CUT_SHARE;
 
@@ -75,5 +82,5 @@ function bloomDropIslands(indices, xs, ys, zs, cutY) {
   return Uint32Array.from(keep);
 }
 
-if (typeof module !== 'undefined') module.exports = { bloomCutY, bloomCutKeep, bloomDropIslands, bloomCutShare, bloomUprightRotation, BLOOM_UPRIGHT_KINDS, BLOOM_CUT_SHARE,
+if (typeof module !== 'undefined') module.exports = { bloomCutY, bloomCutKeep, bloomDropIslands, bloomCutShare, bloomUprightRotation, photoTipOf, BLOOM_UPRIGHT_KINDS, BLOOM_CUT_SHARE,
   BLOOM_CUT_TIP };

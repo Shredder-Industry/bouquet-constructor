@@ -1,6 +1,6 @@
 /* Reads a GLB's geometry for tools: every mesh's positions with its node's matrix applied, and its triangles.
    Handles what tools/build-flower-meshes.mjs writes: uncompressed, one bufferView per accessor, float positions.
-   Usage: const {positions, triangles, bloomCutY} = await readGlb('assets/flowers/mesh/rose_red-mid.glb') */
+   Usage: const {positions, triangles, bloomCutY, photoTip} = await readGlb('assets/flowers/mesh/rose_red-mid.glb') */
 import { readFile } from 'node:fs/promises';
 
 const JSON_CHUNK = 0x4E4F534A, BIN_CHUNK = 0x004E4942, GLB_MAGIC = 0x46546C67, HEADER = 12, CHUNK_HEADER = 8;
@@ -58,7 +58,7 @@ function* meshNodes(json, indices, parent) {
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
-/** @param {string} file @returns {Promise<{positions: Float32Array, triangles: Uint32Array, bloomCutY: number|null}>} */
+/** @param {string} file @returns {Promise<{positions: Float32Array, triangles: Uint32Array, bloomCutY: number|null, photoTip: number|null}>} photoTip: asset.extras.photoTip (compress-glb --tip) */
 export async function readGlb(file) {
   const { json, bin } = splitChunks(await readFile(file));
   const roots = json.scenes[json.scene ?? 0].nodes;
@@ -77,5 +77,6 @@ export async function readGlb(file) {
     }
   }
   const cut = json.asset?.extras?.bloomCut?.y;
-  return { positions: Float32Array.from(positions), triangles: Uint32Array.from(triangles), bloomCutY: Number.isFinite(cut) ? cut : null };
+  return { positions: Float32Array.from(positions), triangles: Uint32Array.from(triangles), bloomCutY: Number.isFinite(cut) ? cut : null,
+    photoTip: Number.isFinite(json.asset?.extras?.photoTip) ? json.asset.extras.photoTip : null };
 }

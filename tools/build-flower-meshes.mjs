@@ -22,8 +22,12 @@ async function triangles(file) {
   return json.meshes.flatMap(m => m.primitives).reduce((n, p) => n + (p.indices === undefined ? 0 : json.accessors[p.indices].count / 3), 0);
 }
 /* kinds generated from another photo than the 3/4 one (tools/gen-flowers-3d.mjs --photo=): the colours match that photo.
-   The tulips are closed buds from an upright side photo (js/bloom-cut.js BLOOM_UPRIGHT_KINDS) */
-const PHOTO_OF = { tulip_yellow: 'detail', tulip_lilac: 'detail' };
+   The tulips are closed buds from an upright side photo (js/bloom-cut.js BLOOM_UPRIGHT_KINDS, turned by --upright).
+   Lavender and eucalyptus are made from their upright side shots (a sprig lying across the 3/4 photo came out as a lump):
+   their file is marked untipped (compress-glb.mjs --tip, read by the stage) */
+const PHOTO_OF = { tulip_yellow: 'detail', tulip_lilac: 'detail', lavender: 's55_1', eucalyptus: 's55_2' };
+const SIDE_TIP_KINDS = ['lavender', 'eucalyptus'];
+const SIDE_TIP_DEG = 0;
 /* textures brightened after the match (compress-glb --lift): the yellow tulip came out mustard on the stage */
 const LIFT_OF = { tulip_yellow: 1.18 };
 /* the tulips' fine veins went soapy at a level's own texture size: they get the next size up (capped at the 4096 source),
@@ -55,7 +59,8 @@ for (const kind of kinds) {
       ...(BLOOM_UPRIGHT_KINDS.includes(kind) ? ['--upright'] : [])];
     await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`,
       ...(LIFT_OF[kind] ? ['--lift', String(LIFT_OF[kind])] : []), '--tris', String(tris), ...bloom,
-      ...(sharp ? ['--sharpen', String(sharp.sharpen), '--quality', String(sharp.quality), '--stub-paint'] : [])]);
+      ...(sharp ? ['--sharpen', String(sharp.sharpen), '--quality', String(sharp.quality), '--stub-paint'] : []),
+      ...(SIDE_TIP_KINDS.includes(kind) ? ['--tip', String(SIDE_TIP_DEG)] : [])]);
     row[level] = (await stat(dst)).size / MB;
     row[`${level}Tris`] = await triangles(dst);
   }

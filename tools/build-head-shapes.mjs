@@ -11,7 +11,7 @@ import { readGlb } from './glb-read.mjs';
 import { bloomAxis } from './bloom-axis.mjs';
 
 const require = createRequire(import.meta.url);
-const { BLOOM_CUT_SHARE, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
+const { BLOOM_CUT_SHARE, photoTipOf } = require('../js/bloom-cut.js');
 const { LIBRARY } = require('../js/library.js');
 
 const OUT = fileURLToPath(new URL('../js/head-shapes-data.js', import.meta.url));
@@ -26,9 +26,9 @@ export const AXIS_BY_EYE = { rose_cream: tiltBack(40),
   sunflower: [-.018, .966, -.258], chrysanthemum: [0, .875, -.485] };
 const NO_CUT_SLACK = .03;   // × the height: without a bloom cut, vertices below the cut minus this are dropped
 
-/* the model's vertices turned back by the photo's tip about X (heads.js measure's `tip`) */
-function tipped(positions) {
-  const c = Math.cos(-BLOOM_CUT_TIP), s = Math.sin(-BLOOM_CUT_TIP), out = [];
+/* the model's vertices turned back by the photo's tip about X (heads.js measure's `tip`; photoTipOf: 3/4 unless the file says) */
+function tipped(positions, tip) {
+  const c = Math.cos(-tip), s = Math.sin(-tip), out = [];
   for (let i = 0; i < positions.length; i += 3) {
     const x = positions[i], y = positions[i + 1], z = positions[i + 2];
     out.push([x, c * y - s * z, s * y + c * z]);
@@ -43,14 +43,14 @@ function boxOf(points) {
 }
 
 /**
- * @param {{positions: Float32Array, triangles: Uint32Array, bloomCutY: number|null}} glb readGlb's
+ * @param {{positions: Float32Array, triangles: Uint32Array, bloomCutY: number|null, photoTip?: number|null}} glb readGlb's
  * @param {boolean} filler greenery: kept whole, its middle (not the bloom's) on the head's place
  * @param {number[]|null} byEye the bloom's unit axis set by eye (AXIS_BY_EYE), else found by tools/bloom-axis.mjs
  * @returns {{points: number[][], width: number, triangles: number[][]}} the model's vertices with the bloom's (greenery's
  *   sprig's) pivot at 0, triangles as index triples into points, width = the bloom box's wider side
  */
 export function headShapeFrame(glb, filler, byEye = null) {
-  const tippedAll = tipped(glb.positions), whole = boxOf(tippedAll);
+  const tippedAll = tipped(glb.positions, photoTipOf({ photoTip: glb.photoTip ?? undefined })), whole = boxOf(tippedAll);
   const height = whole.max[1] - whole.min[1];
   const cut = glb.bloomCutY ?? whole.max[1] - height * BLOOM_CUT_SHARE;
   const inBloom = tippedAll.map(p => p[1] >= cut);
