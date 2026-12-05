@@ -103,10 +103,13 @@ test('a small bouquet is small: 3 roses fit R ≤ 1.2 × rose size; 5 is denser 
   assert.ok(R3 <= R5 && R5 < R15, `R grows with the number: ${R3.toFixed(1)}, ${R5.toFixed(1)}, ${R15.toFixed(1)}`);
 });
 
-/* a bouquet that is mostly one kind (≥ 75 % of its flowers) cannot spread that kind's few others evenly: it is skipped */
+/* a bouquet that is mostly one kind (≥ 75 % of its flowers) cannot spread that kind's few others evenly: it is skipped.
+   A head whose petals cover the axis (its tilt on the packing sphere under its own half width) stands in the middle, on
+   no side: its azimuth is not counted */
+const onAxis = (s, packed) => s.tilt * RAD * packed.R < headSize(kinds[s.kind]) * (packed.scaled ? ownScale(s) : 1) / 2;
 test('kinds are mixed: no kind has more than half its stems in one 90° sector', () => {
   for (const [name, packed] of withFlowers) {
-    const flowers = packed.stems.filter(isFlower);
+    const flowers = packed.stems.filter(s => isFlower(s) && !onAxis(s, packed));
     const byKind = new Map();
     flowers.forEach(s => byKind.set(s.kind, [...(byKind.get(s.kind) || []), s]));
     if (Math.max(...[...byKind.values()].map(g => g.length)) >= .75 * flowers.length) continue;
