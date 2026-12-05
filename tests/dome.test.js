@@ -60,6 +60,9 @@ test('the dome radius grows with the flowers it must hold, within its limits', (
   const r13 = domeRadius(Array(13).fill(86)), r25 = domeRadius(Array(25).fill(86));
   assert.ok(r13 > DOME_R_MIN && r25 > r13, `${r13} ${r25}`);
   assert.ok(domeRadius(Array(51).fill(86)) <= DOME_R_MAX);
+  // the largest bouquet, 201 of the biggest heads (hydrangea), still gets the dome it needs, not a clamped one
+  const hydrangea = require('../js/dome.js').domeHeadSize({ cm: { head: 18 } });
+  assert.ok(domeRadius(Array(201).fill(hydrangea)) < DOME_R_MAX, String(domeRadius(Array(201).fill(hydrangea))));
 });
 
 test('the dome is a dense, tall cap: heads fill a cap down to 80° with 0.78 of their area (they overlap)', () => {

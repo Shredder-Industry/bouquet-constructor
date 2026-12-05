@@ -46,8 +46,10 @@ function segmentMatrix({ from, to, width }) {
 /** @param {{wraps: object, ribbons: object}} catalog the catalogue's wraps and ribbons (js/library.js) */
 export function createWrap({ wraps, ribbons }) {
   const group = new THREE.Group();
-  const paper = new THREE.Group(), stems = new THREE.Group(), bow = new THREE.Group();
-  group.add(paper, stems, bow);
+  const paper = new THREE.Group(), stems = new THREE.Group(), bow = new THREE.Group(), bed = new THREE.Group();
+  group.add(paper, stems, bow, bed);
+  /* SPIKE (?spiral=1): the dark bed under the blooms (js/spiral-spike.js spiralSpikeBed) */
+  const bedMat = new THREE.MeshStandardMaterial({ color: '#1e2b18', roughness: 1, side: THREE.DoubleSide });
   const { paperMaterial, ribbonMaterial, dispose: disposeLooks } = createLooks();
   const stemMat = new THREE.MeshStandardMaterial({ color: STEM_COLOR, roughness: .7 });
   const stemGeo = new THREE.CylinderGeometry(1, 1, 1, STEM_SIDES, 1);
@@ -64,6 +66,8 @@ export function createWrap({ wraps, ribbons }) {
     addMeshes(paper, wrapGeomPaper(heads, R), paperMat());
     paper.visible = Boolean(paperLook);
     setStems(heads, R, footY);
+    clearGroup(bed);
+    if (typeof spiralSpikeBed === 'function') addMeshes(bed, spiralSpikeBed(heads, R), bedMat);
 
     if (R !== bowR) {
       clearGroup(bow);

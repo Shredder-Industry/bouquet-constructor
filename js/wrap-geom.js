@@ -4,7 +4,7 @@
    sizes are fractions of the dome radius R. Classic script, see js/dome.js; it reads HEAD_SHAPES (js/head-shapes-data.js),
    headShapePoints (js/head-shape.js) and STAGE_SIZE_WIDEN (js/stage-size.js) when called, not when loaded. */
 
-const WRAP_GEOM_TIE_Y = -.85, WRAP_GEOM_TIE_R = .085;   // where the ribbon binds the bunch, how thick the bunch is there
+const WRAP_GEOM_TIE_Y = (typeof SPIRAL_SPIKE_TIE !== "undefined" ? SPIRAL_SPIKE_TIE : -.85), WRAP_GEOM_TIE_R = .085;   // SPIKE: ?spiral=1 moves the tie   // where the ribbon binds the bunch, how thick the bunch is there
 const WRAP_GEOM_PAPER_BOTTOM = -.93;                    // the paper gathers just under the tie
 const WRAP_GEOM_STEM_BOTTOM = -1.6;                     // bare stems below
 const WRAP_GEOM_BUNCH = .07;                            // × R: how far a stem sits from the axis at the tie (inside TIE_R)
@@ -23,7 +23,7 @@ const WRAP_GEOM = { TIE_Y: WRAP_GEOM_TIE_Y, STEM_BOTTOM: WRAP_GEOM_STEM_BOTTOM }
    - one sheet all round, no corners: its edge is a smooth wave at the heads' waist, a little lower at the front (+Z);
      soft folds run up from the tie, only ever outwards. */
 const WRAP_GEOM_BINS = 96, WRAP_GEOM_LEVELS = 40;       // angles round the bouquet × heights the outline is sampled at
-const WRAP_GEOM_AIR = .05;                              // × R: room between paper and heads
+const WRAP_GEOM_AIR = (typeof SPIRAL_SPIKE_AIR !== 'undefined' ? SPIRAL_SPIKE_AIR : .05);   // SPIKE: ?spiral=1                              // × R: room between paper and heads
 const WRAP_GEOM_WAIST = -.35;                           // the edge over the widest ring, × the mean head radius
 const WRAP_GEOM_FRONT_DROP = .3;                        // the front edge this much lower (× mean head radius): faces show
 const WRAP_GEOM_AIR_RISE = .35;                         // × R above the tie: the air grows to its full width
@@ -154,13 +154,13 @@ function wrapGeomRingAt(ring, a) {
 }
 
 /* the paper's radius at (y, a) from the smoothed hull rows */
-function wrapGeomRadiusFn(radius, lv, R) {
+function wrapGeomRadiusFn(radius, lv, R, air = WRAP_GEOM_AIR * R) {
   const { yt, rt } = lv, bottom = WRAP_GEOM_PAPER_BOTTOM * R;
   return (y, a) => {
     if (y <= yt) return rt * (1 + WRAP_GEOM_SKIRT_FLARE * (yt - y) / (yt - bottom + 1e-6));
     const f = lv.levelPos(y), j = Math.floor(f), t = f - j;
     const r0 = wrapGeomRingAt(radius[j], a), r1 = wrapGeomRingAt(radius[Math.min(WRAP_GEOM_LEVELS - 1, j + 1)], a);
-    return r0 + (r1 - r0) * t + WRAP_GEOM_AIR * R * Math.min(1, (y - yt) / (WRAP_GEOM_AIR_RISE * R));
+    return r0 + (r1 - r0) * t + air * Math.min(1, (y - yt) / (WRAP_GEOM_AIR_RISE * R));
   };
 }
 
@@ -172,9 +172,11 @@ function wrapGeomRimFlowers(flowers) {
   const d = h => Math.hypot(h.head.x, h.head.z), az = h => Math.atan2(h.head.z, h.head.x);
   const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   /* a head hides another only if it is close in height too: posed heads (sunk inward, leaning) stand at their own heights */
+  /* SPIKE (?spiral=1): the stems run in to the tie, so only the outermost heads' stems can show; heights don't matter */
+  const spiral = typeof SPIRAL_SPIKE_ROUND !== 'undefined';
   return flowers.filter(h => !flowers.some(o => o !== h && d(o) > d(h)
     && apart(az(o), az(h)) * d(h) < (h.size + o.size) * WRAP_GEOM_RIM_OVERLAP
-    && Math.abs(o.head.y - h.head.y) < (h.size + o.size) * WRAP_GEOM_RIM_OVERLAP));
+    && (spiral || Math.abs(o.head.y - h.head.y) < (h.size + o.size) * WRAP_GEOM_RIM_OVERLAP)));
 }
 
 /* the lowest the edge may be at each angle: just above the rim flowers' stems where they leave their heads */
@@ -194,11 +196,18 @@ function wrapGeomEdgeRing(flowers, flowerPts, lv, R) {
   const base = wrapGeomEdgeBase(wrapGeomHull(flowerPts, lv), lv), floor = wrapGeomStemFloor(flowers, R);
   const k = WRAP_GEOM_EDGE_SOFT * R;
   const softMax = (a, b) => (b === -Infinity ? a : (a + b + Math.sqrt((a - b) * (a - b) + k * k)) / 2);
-  return base.map((y, b) => {
+  const ring = base.map((y, b) => {
     const a = (b + .5) / WRAP_GEOM_BINS * 2 * Math.PI;
     const waist = y + WRAP_GEOM_WAIST * rMean - WRAP_GEOM_FRONT_DROP * rMean * Math.max(0, Math.sin(a));   // +Z is the front
     return Math.max(lv.yt + WRAP_GEOM_MIN_EDGE * R, softMax(waist, floor[b]));
   });
+  /* SPIKE (?spiral=1): the edge's ups and downs flattened toward its mean (the front drop kept), an even rim */
+  const roundK = typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? SPIRAL_SPIKE_ROUND : 0;
+  if (!(roundK > 0)) return ring;
+  const mean = ring.reduce((t, y) => t + y, 0) / ring.length;
+  /* and lifted by the bouquet's size: a few flowers stand deep in a tall cone, a big dome over a low collar */
+  const lift = typeof spiralSpikePaper === 'function' ? spiralSpikePaper(flowers).lift : 0;
+  return ring.map(y => y + (mean - y) * roundK + lift);
 }
 
 /** @param {{kind, head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads @param {number} R
@@ -227,7 +236,9 @@ function wrapGeomShapeOf(heads, R) {
   const edgeRing = wrapGeomEdgeRing(flowers, pts, lv, R);
   const edgeAt = a => wrapGeomRingAt(edgeRing, a);
   const held = flowers.length ? pts : pts.filter(p => p.y < edgeAt(Math.atan2(p.z, p.x)));
-  const shape = { radiusAt: wrapGeomRadiusOf(held, lv, R), edgeAt, tieY: lv.yt };
+  /* SPIKE (?spiral=1): the paper's room round the heads by the bouquet's size (spiralSpikePaper) */
+  const air = typeof spiralSpikePaper === 'function' && flowers.length ? spiralSpikePaper(flowers).air : undefined;
+  const shape = { radiusAt: wrapGeomRadiusOf(held, lv, R, air), edgeAt, tieY: lv.yt };
   wrapGeomShapeMemo = { R, outline, shape, top: pts.reduce((t, p) => Math.max(t, p.y), -Infinity) };
   return wrapGeomShapeMemo;
 }
@@ -264,10 +275,13 @@ function wrapGeomSeatGreens(heads, R) {
 }
 
 /* the paper's radius at (y, a) round some points: their hull, each row smoothed round the bouquet */
-function wrapGeomRadiusOf(pts, lv, R) {
+function wrapGeomRadiusOf(pts, lv, R, air) {
   const hull = wrapGeomHull(pts, lv);
   const radius = lv.ys.map((_, j) => wrapGeomRingMean(wrapGeomRingMax(hull.map(h => h.r[j]), WRAP_GEOM_RING_MAX), WRAP_GEOM_RING_MEAN));
-  return wrapGeomRadiusFn(radius, lv, R);
+  /* SPIKE (?spiral=1): each row pulled toward its widest, so the paper reads round, not a blob */
+  const roundK = typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? SPIRAL_SPIKE_ROUND : 0;
+  if (roundK > 0) radius.forEach((row, j) => { const top = Math.max(...row); radius[j] = row.map(r => r + (top - r) * roundK); });
+  return wrapGeomRadiusFn(radius, lv, R, air);
 }
 
 /** @param {{head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads @param {number} R the dome's radius

@@ -2,7 +2,7 @@
    Classic script: globals in the browser, module.exports in Node (tests and api/realistic.js). */
 
 const MAX_PNG_BYTES = 2_000_000;
-const MAX_STEMS = 200;
+const MAX_STEMS = 201;
 const NO_WRAP = 'none';
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 

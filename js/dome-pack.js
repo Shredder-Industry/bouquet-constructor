@@ -135,16 +135,34 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   function mixSwaps(P, sameSize) {
     const az = P.map(p => azOf(p.u)), byKind = new Map();
     P.forEach((p, i) => byKind.set(p.s.kind, [...(byKind.get(p.s.kind) || []), i]));
+    /* crowdOf.get(kind)[x]: the crowding of that kind's heads at head x's azimuth, every member counted (crowdAt without
+       the skip). Kept up to date across trades, so a pair is weighed in O(1), not by summing a kind each time (201 stems:
+       2.4 s → tens of ms) */
+    const crowdOf = new Map([...byKind].map(([kind, members]) => [kind, az.map(at => crowdAt(members, az, at, -1))]));
     let swaps = 0;
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
       const a = P[i], b = P[j];
       if (a.s.kind === b.s.kind || a.fixed || b.fixed || (sameSize && a.k !== b.k)) continue;
-      const ka = byKind.get(a.s.kind), kb = byKind.get(b.s.kind);
-      const now = crowdAt(ka, az, az[i], i) + crowdAt(kb, az, az[j], j);
-      const then = crowdAt(ka, az, az[j], i) + crowdAt(kb, az, az[i], j);
+      const ca = crowdOf.get(a.s.kind), cb = crowdOf.get(b.s.kind);
+      /* crowdAt(members, az, at, skip) = crowdOf[at's head] − crowd(at, az[skip]); crowd(x, x) = 1 */
+      const now = (ca[i] - 1) + (cb[j] - 1);
+      const then = (ca[j] - crowd(az[j], az[i])) + (cb[i] - crowd(az[i], az[j]));
       if (then >= now - SWAP_GAIN) continue;
       [a.u, b.u] = [b.u, a.u];
-      [az[i], az[j]] = [az[j], az[i]];
+      const ai = az[i], aj = az[j];
+      [az[i], az[j]] = [aj, ai];
+      /* kind a lost a head at ai and gained one at aj, kind b the other way round; i and j themselves now stand elsewhere */
+      for (let x = 0; x < az.length; x++) {
+        if (x === i || x === j) continue;
+        const d = crowd(az[x], aj) - crowd(az[x], ai);
+        ca[x] += d;
+        cb[x] -= d;
+      }
+      byKind.forEach((members, kind) => {
+        const c = crowdOf.get(kind);
+        c[i] = crowdAt(members, az, az[i], -1);
+        c[j] = crowdAt(members, az, az[j], -1);
+      });
       swaps++;
     }
     return swaps;

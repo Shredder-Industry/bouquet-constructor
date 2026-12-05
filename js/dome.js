@@ -26,7 +26,7 @@ function domeHeadSize(kind, pow = DOME_HEAD_POW) {
    seen from the side they stood in rows like a wall, not a dome */
 const DOME_FILL = .78;          // cap area per head area: heads overlap (physics PHYS_PEN), the bouquet reads as a mass of flowers
 const DOME_CAP = 80;            // degrees: the outermost flowers lean about this far (a round, tall cap as in a real big bouquet)
-const DOME_R_MIN = 70, DOME_R_MAX = 400;   // a single flower still has a stem; 51 of the biggest heads (hydrangea) fit
+const DOME_R_MIN = 70, DOME_R_MAX = 760;   // a single flower still has a stem; 201 of the biggest heads (hydrangea) fit
 /** @param {number[]} sizes the flower heads' widths (greenery not counted)
  * @param {number} [cap] degrees the outermost flowers lean: a steeper layout (js/scene3d.js tiltMax) has a lower cap, so a bigger dome
  * @returns {number} dome radius */

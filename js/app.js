@@ -24,7 +24,7 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const {rng, ATTACH} = ART;
   /* ---------- state ---------- */
-  const MAX_STEMS = 51;
+  const MAX_STEMS = 201;
   const CARD = {price: SHOP.cardPrice, maxLength:200};
   let state = {stems:[], gifts:{}, card:{on:false, text:''}, wrap: Object.keys(WRAPS)[0], ribbon: Object.keys(RIBBONS)[0], seed:1, nextId:1, view:'side', layout: SCENE.LAYOUT_VERSION};
   let selected = null;
