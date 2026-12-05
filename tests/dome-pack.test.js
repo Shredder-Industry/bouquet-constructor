@@ -16,7 +16,9 @@ const { BOUQUETS, stemsOf } = require('./bouquets.js');
 
 const isFlower = s => !kinds[s.kind].filler;
 const packOf = (items, opts = {}) => domePack(stemsOf(items), kinds, { headSize, ...opts });
-const headsOf = packed => domePackHeads(packed.stems, kinds, packed.R, headSize);
+const ownScale = s => (kinds[s.kind].filler ? 1 : headPoseScale(s.id));
+/* a dome the stage arranged was packed with each head's own size (scaled: true) */
+const headsOf = packed => domePackHeads(packed.stems, kinds, packed.R, headSize, packed.scaled ? ownScale : undefined);
 const unit = p => { const l = Math.hypot(p.x, p.y, p.z); return { x: p.x / l, y: p.y / l, z: p.z / l }; };
 const angle = (a, b) => { const u = unit(a), v = unit(b); return Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y + u.z * v.z))); };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -29,7 +31,7 @@ const stage = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: DOME_PA
 const SEEDS = [2, 3, 4, 5];
 const arranged = Object.fromEntries(SHOP.presets.flatMap(p => SEEDS.map(seed => {
   const stems = stage.arrange(stemsOf(p.items), seed);
-  return [`preset ${p.name} seed ${seed}`, { R: domePackRadius(stems, kinds, headSize), stems }];
+  return [`preset ${p.name} seed ${seed}`, { R: domePackRadius(stems, kinds, headSize, ownScale), stems, scaled: true }];
 })));
 const packedAll = { ...Object.fromEntries(Object.entries(BOUQUETS).map(([name, items]) => [name, packOf(items)])), ...arranged };
 const withFlowers = Object.entries(packedAll).filter(([, p]) => p.stems.some(isFlower));

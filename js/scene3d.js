@@ -7,14 +7,14 @@
 (function (root, globals) {
   const inNode = !globals;
   const { DOME_TILT_MAX, DOME_CAP, domeHeadSize, domeRadius, domeStemLength, domeHead, camProject, camScreenToDome, camFacing, CAM_BIND,
-    domePack, domePackHeads, domePackRadius, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow } = globals
-    || { ...require('./dome.js'), ...require('./camera.js'), ...require('./dome-pack.js'), ...require('./shot.js'), ...require('./wrap3d.js'),
+    domePack, domePackHeads, domePackRadius, headPoseApply, headPoseScale, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow } = globals
+    || { ...require('./dome.js'), ...require('./camera.js'), ...require('./dome-pack.js'), ...require('./head-pose.js'), ...require('./shot.js'), ...require('./wrap3d.js'),
       createScene: require('./scene.js').createScene };
 
   const DEG = 180 / Math.PI;
   const START_TILT = 80;       // the outermost flower's lean in the old flat layout's plan (legacyAngles)
   /* the packing a saved bouquet or a link was laid with: one with another (or none) is re-laid when it opens (js/app.js) */
-  const LAYOUT_VERSION = 2;
+  const LAYOUT_VERSION = 3;
   /* a drop (dropSwap): closer to where the bud came from than this share of its width is no move; a bud of its class
      further than this many of that bud's widths is too far to swap with */
   const DROP_STILL = .25, SWAP_REACH = 2;
@@ -84,7 +84,9 @@
 
     /* the dome packing (js/dome-pack.js): fixed buds stay where they are; from: the bouquet as it stood, so the others
        go on from there (a stem not in it is new and starts in the widest gap of the rim); shift: a fresh dome's mix turned */
-    const pack = (list, fixed, from, shift = 0) => domePack(list, kinds, { headSize: packSize, fixed, shift, ...(from ? { from } : {}) }).stems;
+    /* a flower's own size factor (js/head-pose.js); greenery keeps its size */
+    const scaleOf = s => (kinds[s.kind].filler ? 1 : headPoseScale(s.id));
+    const pack = (list, fixed, from, shift = 0) => domePack(list, kinds, { headSize: packSize, scaleOf, fixed, shift, ...(from ? { from } : {}) }).stems;
     const manualIds = list => new Set(list.filter(s => s.manual).map(s => s.id));
 
     /* a fresh dome: the packing's spiral and gather, mixed kinds, greenery in the gaps and the collar. The seed turns the
@@ -135,7 +137,7 @@
     }
 
     /* a bud's width on the dome, degrees */
-    const widthOf = (s, R) => packSize(kinds[s.kind]) / R * DEG;
+    const widthOf = (s, R) => packSize(kinds[s.kind]) * scaleOf(s) / R * DEG;
     /* the bud of the same class (flower or greenery) nearest to the dropped one, itself aside */
     function nearestLike(list, dropped) {
       const filler = Boolean(kinds[dropped.kind].filler);
@@ -148,7 +150,7 @@
     function dropSwap(stems, id, from) {
       const list = stems.map(clean), dropped = list.find(s => s.id === id);
       if (!dropped || !from) return stems;
-      const R = domePackRadius(list, kinds, packSize), other = nearestLike(list, dropped);
+      const R = domePackRadius(list, kinds, packSize, scaleOf), other = nearestLike(list, dropped);
       const still = apart(dropped, from) < DROP_STILL * widthOf(dropped, R);
       if (still || !other || apart(other, dropped) > SWAP_REACH * widthOf(other, R)) {
         const back = { az: from.az, tilt: from.tilt, manual: from.manual == null ? dropped.manual : from.manual };
@@ -160,10 +162,12 @@
     }
 
     /* what a renderer needs to build the bouquet: the dome's radius and, for every stem, where its head is and which way
-       it faces (js/dome-pack.js domePackHeads) */
-    function layout3d(stems) {
-      const list = stems.map(clean), R = domePackRadius(list, kinds, packSize);
-      return { R, heads: domePackHeads(list, kinds, R, packSize) };
+       it faces (js/dome-pack.js domePackHeads), then posed (js/head-pose.js: twist, lean, sink; seed turns the leans).
+       opts.wrapped is only threaded through for now: the greenery is seated against the paper later, and ignored here */
+    function layout3d(stems, opts = {}) {
+      const seed = Number.isFinite(opts.seed) ? opts.seed : 1;
+      const list = stems.map(clean), R = domePackRadius(list, kinds, packSize, scaleOf);
+      return { R, heads: headPoseApply(domePackHeads(list, kinds, R, packSize, scaleOf), seed) };
     }
 
     /* the wrap photo (js/wrap3d.js) for a bouquet in a wrap that has photos: its size follows the dome, kept while a bud is
@@ -205,4 +209,4 @@
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null
     : { DOME_TILT_MAX, DOME_CAP, domeHeadSize, domeRadius, domeStemLength, domeHead, camProject, camScreenToDome, camFacing, CAM_BIND,
-      domePack, domePackHeads, domePackRadius, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow });
+      domePack, domePackHeads, domePackRadius, headPoseApply, headPoseScale, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow });

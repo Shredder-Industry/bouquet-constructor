@@ -10,7 +10,14 @@ const { HEAD_POSE_TILT, HEAD_POSE_SIZE, HEAD_POSE_SINK, headPoseTwist, headPoseS
 
 const catalog = applyShop(LIBRARY, SHOP);
 const scene = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68 });
-const heads0 = (items, seed) => scene.layout3d(scene.arrange(stemsOf(items), seed)).heads;
+/* the unposed heads: the packing's own, which layout3d now poses itself */
+const { domePackHeads, domePackRadius } = require('../js/dome-pack.js');
+const { domeHeadSize } = require('../js/dome.js');
+const sizeOfKind = k => domeHeadSize(k, 1), scaleOf = s => (catalog.kinds[s.kind].filler ? 1 : headPoseScale(s.id));
+const heads0 = (items, seed) => {
+  const list = scene.arrange(stemsOf(items), seed), R = domePackRadius(list, catalog.kinds, sizeOfKind, scaleOf);
+  return domePackHeads(list, catalog.kinds, R, sizeOfKind, scaleOf);
+};
 
 const len = v => Math.hypot(v.x, v.y, v.z);
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;

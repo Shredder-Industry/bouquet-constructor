@@ -7,6 +7,7 @@ const { camFacing } = require('../js/camera.js');
 const { createScene3d } = require('../js/scene3d.js');
 const { domeHeadSize } = require('../js/dome.js');
 const { DOME_PACK_CAP } = require('../js/dome-pack.js');
+const { headPoseApply, headPoseScale } = require('../js/head-pose.js');
 const { STAGE_SIZE_WIDEN } = require('../js/stage-size.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
@@ -345,13 +346,13 @@ for (const p of catalog.presets) {
 test('headPow reaches the layout: a hydrangea is drawn by its centimetres', () => {
   const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68, headPow: 1 });
   const { heads } = s.layout3d(s.arrange([{ id: 1, kind: 'hydrangea_blue', rot: 0, manual: false }], 1));
-  assert.ok(Math.abs(heads[0].size - 86 * 18 / 7) < 1e-9);
+  assert.ok(Math.abs(heads[0].size - 86 * 18 / 7 * headPoseScale(1)) < 1e-9);
 });
 
 test('without headPow the 3D layout keeps the softened sizes', () => {
   const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68 });
   const { heads } = s.layout3d(s.arrange(stemsOf(catalog.presets[0]), 1));
-  heads.forEach(h => assert.equal(h.size, domeHeadSize(catalog.kinds[h.kind])));
+  heads.forEach(h => assert.ok(Math.abs(h.size - domeHeadSize(catalog.kinds[h.kind]) * (h.filler ? 1 : headPoseScale(h.id))) < 1e-9));
 });
 
 /* ---------- the WebGL stage on the dome packing (js/dome-pack.js): a dropped bud swaps places ---------- */
@@ -440,15 +441,15 @@ test('remove takes the stem out and keeps manual buds where they are', () => {
 
 test('layout3d heads come from domePackHeads', () => {
   const s = classic(), lay = stage.layout3d(s);
-  assert.equal(lay.R, domePack(s, catalog.kinds, { headSize: packSize }).R);
-  assert.deepEqual(lay.heads, domePackHeads(s, catalog.kinds, lay.R, packSize));
+  assert.equal(lay.R, domePack(s, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind }).R);
+  assert.deepEqual(lay.heads, headPoseApply(domePackHeads(s, catalog.kinds, lay.R, packSize, scaleOfKind), 1));
 });
 
 test('arrange is the dome packing, hand-placed stems included', () => {
   const s = stemsOf(catalog.presets[0]).map((x, i) => (i === 0 ? { ...x, manual: true, az: 100, tilt: 30 } : x));
   const out = stage.arrange(s, 5);
   assert.deepEqual(out, stage.arrange(s, 5), 'repeatable');
-  assert.deepEqual(out.map(x => [x.id, x.az, x.tilt]), domePack(s, catalog.kinds, { headSize: packSize, shift: 4 }).stems.map(x => [x.id, x.az, x.tilt]));
+  assert.deepEqual(out.map(x => [x.id, x.az, x.tilt]), domePack(s, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind, shift: 4 }).stems.map(x => [x.id, x.az, x.tilt]));
   assert.ok(out.every(x => x.manual === false), 'the packing placed every bud: none is hand-placed any more');
   assert.ok(out.every(x => x.screen === undefined && x.x === undefined), 'screen places are not stored in the state');
 });
@@ -461,12 +462,31 @@ test('an old link is re-laid by the new packing, same kinds and counts', () => {
   const laid = stage.arrange(back.stems, back.seed);
   const count = l => l.reduce((m, s) => ({ ...m, [s.kind]: (m[s.kind] || 0) + 1 }), {});
   assert.deepEqual(count(laid), count(old));
-  assert.deepEqual(laid.map(s => [s.az, s.tilt]), domePack(back.stems, catalog.kinds, { headSize: packSize, shift: back.seed - 1 }).stems.map(s => [s.az, s.tilt]));
+  assert.deepEqual(laid.map(s => [s.az, s.tilt]), domePack(back.stems, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind, shift: back.seed - 1 }).stems.map(s => [s.az, s.tilt]));
   assert.ok(laid.filter(s => !isFiller(s)).every(s => s.tilt <= 68));
 });
 
-test('the layout version is 2', () => {
-  assert.equal(stage.LAYOUT_VERSION, 2);
+test('LAYOUT_VERSION is 3', () => {
+  assert.equal(stage.LAYOUT_VERSION, 3);
+});
+
+/* ---------- poses on the stage (js/head-pose.js) ---------- */
+const scaleOfKind = s => (catalog.kinds[s.kind].filler ? 1 : headPoseScale(s.id));
+const angleBetween = (a, b) => Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y + a.z * b.z) / (Math.hypot(a.x, a.y, a.z) * Math.hypot(b.x, b.y, b.z))))) * 180 / Math.PI;
+
+test('layout3d poses the heads: every head has a twist; the same stems and seed give the same heads', () => {
+  const s = classic(), a = stage.layout3d(s, { seed: 2 }), b = stage.layout3d(s, { seed: 2 });
+  assert.ok(a.heads.length > 0 && a.heads.every(h => Number.isFinite(h.twist)));
+  assert.deepEqual(a, b);
+  const R = domePack(s, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind }).R;
+  assert.equal(a.R, R);
+  assert.deepEqual(a.heads, headPoseApply(domePackHeads(s, catalog.kinds, R, packSize, scaleOfKind), 2));
+});
+
+test('layout3d: «Перемешать» (seed+1) changes leans but not twists or sizes', () => {
+  const s = classic(), a = stage.layout3d(s, { seed: 1 }).heads, b = stage.layout3d(s, { seed: 2 }).heads;
+  assert.deepEqual(a.map(h => [h.id, h.twist, h.size]), b.map(h => [h.id, h.twist, h.size]));
+  assert.ok(a.some((h, i) => !h.filler && angleBetween(h.dir, b[i].dir) > .5), 'some lean differs');
 });
 
 test('an old link with manual buds opens with none manual', () => {
@@ -482,8 +502,8 @@ test('shuffle: another seed lays another dome, the same seed the same one', () =
   const sunny = stemsOf(catalog.presets.find(p => p.name === 'Солнечный'));
   const one = stage.arrange(sunny, 1), two = stage.arrange(sunny, 2);
   assert.deepEqual(stage.arrange(sunny, 2), two, 'the same seed, the same dome');
-  assert.deepEqual(one.map(s => [s.az, s.tilt]), domePack(sunny, catalog.kinds, { headSize: packSize }).stems.map(s => [s.az, s.tilt]), 'seed 1 as mixed');
-  const R = domePack(sunny, catalog.kinds, { headSize: packSize }).R;
+  assert.deepEqual(one.map(s => [s.az, s.tilt]), domePack(sunny, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind }).stems.map(s => [s.az, s.tilt]), 'seed 1 as mixed');
+  const R = domePack(sunny, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind }).R;
   const flowers = one.filter(s => !isFiller(s));
   const moved = flowers.filter(s => apart(s, byId(two, s.id)) * RAD * R > packSize(catalog.kinds[s.kind]) / 2);
   assert.ok(moved.length >= flowers.length / 3, `${moved.length} of ${flowers.length} flowers changed place`);

@@ -155,11 +155,13 @@
     document.getElementById('stageError').hidden = false;
     render();   // «Показать вживую» needs the stage's picture: render() keeps it off while webgl is null
   }
+  /* the layout's options, read from the state as it is when called (state is reassigned) */
+  const stageOpts = () => ({seed: state.seed, wrapped: state.wrap !== 'none'});
   function startStage() {
     const canvas = document.getElementById('stage3dCanvas');
     document.getElementById('stageError').hidden = true;
     whenStage3d().then(({createStage3d}) => {
-      webgl = createStage3d({canvas, kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_TILT_MAX, layoutOf: SCENE.layout3d,
+      webgl = createStage3d({canvas, kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_TILT_MAX, layoutOf: stems => SCENE.layout3d(stems, stageOpts()),
         onPick: id => { selected = id; render(); },
         onDrag: (id, az, tilt) => { holdFrom(id); state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
         onDrop: id => putDown(id),
@@ -371,7 +373,7 @@
   const WRAP_PAD_CM = WRAP_PAD * REF_ROSE.cm.head / (REF_ROSE.photo.size * SCENE.PHOTO_HEAD_SCALE);
   function renderSizePill() {
     const pad = state.wrap === 'none' ? 0 : WRAP_PAD_CM;
-    const staged = stageSizeOf(SCENE.layout3d(state.stems), KINDS, pad);
+    const staged = stageSizeOf(SCENE.layout3d(state.stems, stageOpts()), KINDS, pad);
     const size = staged && {height: staged.heightCm, diameter: staged.diameterCm};
     $('sizePill').hidden = !size;
     if (size) $('sizePill').textContent = `≈ ${size.height} см · Ø ${size.diameter} см`;
