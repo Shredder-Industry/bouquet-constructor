@@ -27,7 +27,7 @@ function encodeBouquet(state) {
     : state.stems.map(s => [s.kind, Math.round(s.x), Math.round(s.y), Math.round(s.rot), Math.round(s.lift || 0), s.manual ? 1 : 0]);
   const card = state.card && state.card.on ? state.card.text : null;
   return toBase64Url(JSON.stringify({ v: is3d ? BOUQUET_CODE_VERSION_3D : BOUQUET_CODE_VERSION,
-    w: state.wrap, r: state.ribbon, e: state.seed, s: stems, g: state.gifts || {}, c: card }));
+    w: state.wrap, r: state.ribbon, e: state.seed, l: state.layout, s: stems, g: state.gifts || {}, c: card }));
 }
 
 const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -50,6 +50,7 @@ function decodeBouquet(code) {
     wrap: String(data.w),
     ribbon: String(data.r),
     seed: toInt(data.e) || 1,
+    layout: toInt(data.l),   // the packing it was laid with (js/scene3d.js LAYOUT_VERSION); 0 for a link from before
     nextId: stems.length + 1,
     stems,
     gifts: isPlainObject(data.g) ? data.g : {},

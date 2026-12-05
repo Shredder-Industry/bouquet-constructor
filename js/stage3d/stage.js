@@ -9,7 +9,8 @@ import { createWorld } from './world.js';
 import { createHeads } from './heads.js';
 import { createWrap } from './wrap.js';
 import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
-import { TWEEN, tweenPlan, tweenShown, tweenSeen, tweenEase, tweenSway } from './tween.js';
+import { TWEEN, tweenPlan, tweenShown, tweenSeen, tweenEase, tweenSway, tweenPoseOf, tweenDrawn } from './tween.js';
+import { relayoutNeeded, relayoutWrapped } from './relayout.js';
 
 const QUALITY_KEY = 'bouquet-quality';
 const QUALITY_WINDOW_MS = 2000;   // qualityStep's window
@@ -17,8 +18,11 @@ const TAP_PX = 6;                 // a pointer that moved less than this is a ta
 const FLY_MS = 600;               // setView's camera flight
 const FOV = 30;
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
-/* the trial's side view: a little above the bouquet, its target a third of R below the binding (the wrap hangs below) */
-const SIDE_DIR = new THREE.Vector3(0, .6, 8).normalize();
+/* the side view: a little above the bouquet, looking down at it by SIDE_ELEV_DEG. The trial's ≈ 4.3° put the camera at the
+   paper's edge (≈ .5 R up, ≈ 12 R away): the rim was seen edge-on and hid the front heads' faces; at 10° it is ≈ 1.6 R up,
+   above the heads, and looks down over the rim at them */
+const SIDE_ELEV_DEG = 10;
+const SIDE_DIR = new THREE.Vector3(0, Math.sin(SIDE_ELEV_DEG * Math.PI / 180), Math.cos(SIDE_ELEV_DEG * Math.PI / 180));
 const TOP_DIR = new THREE.Vector3(0, 1, .001).normalize();   // a hair off the pole: OrbitControls cannot look straight down
 const TARGET_Y = -.35;            // × R, until the bouquet's size is known
 const FRAME_MARGIN = 1.12;        // the framed height plus a little air above and below
@@ -35,10 +39,10 @@ const BUSY_SHARE = .9;
 
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
-  const found = { pickDomeAngles: typeof pickDomeAngles, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
+  const found = { pickDomeAngles: typeof pickDomeAngles, pickGrab: typeof pickGrab, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
     qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, stageSizeKeepZoom: typeof stageSizeKeepZoom, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
     stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN,
-    STAGE_SIZE_FILLER_WIDEN: typeof STAGE_SIZE_FILLER_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE, BLOOM_CUT_TIP: typeof BLOOM_CUT_TIP };
+    STAGE_SIZE_FILLER_WIDEN: typeof STAGE_SIZE_FILLER_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE, BLOOM_CUT_TIP: typeof BLOOM_CUT_TIP, photoTipOf: typeof photoTipOf };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
   if (missing.length) throw new Error(`stage3d: classic scripts not loaded first (${missing.join(', ')})`);
 }
@@ -214,7 +218,14 @@ export function createStage3d(opts) {
     /* a head facing away from the camera is on the back of the dome: the finger moves it over the back, not through
        the bouquet to the front (pickDomeAngles' far crossing) */
     const far = new THREE.Vector3(h.dir.x, h.dir.y, h.dir.z).dot(camera.position.clone().sub(head)) < 0;
-    drag = { id: h.id, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, far, radius: head.length() };
+    drag = { id: h.id, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, far, radius: head.length(), grab: null };
+    /* a seated sprig is drawn lifted off its stem's angles: the offset between the stem's own angles and what the finger
+       points at is kept, so the first move does not jump (js/pick.js pickGrab) */
+    const stem = shown && shown.stems.find(s => s.id === h.id);
+    if (stem) {
+      const ray = rayAt(e);
+      drag.grab = pickGrab(ray.origin, ray.direction, drag.radius, far, stem, layout.sphere);
+    }
     onPick(h.id);
   }
 
@@ -224,7 +235,7 @@ export function createStage3d(opts) {
     if (!drag.moved && !moved(drag, e)) return;
     drag.moved = true;
     const ray = rayAt(e);
-    const a = pickDomeAngles(ray.origin, ray.direction, drag.radius, drag.far, tiltMax);
+    const a = pickDomeAngles(ray.origin, ray.direction, drag.radius, drag.far, tiltMax, drag.grab, layout.sphere);
     if (a) onDrag(drag.id, a.az, a.tilt);   // null: the sphere is behind the ray, the bud stays where it was
   }
 
@@ -320,7 +331,7 @@ export function createStage3d(opts) {
   }
 
   /* ---------- drawing ---------- */
-  let pending = null, shown = null;   // {stems, selectedId}
+  let pending = null, shown = null;   // {stems, selectedId, wrapped}
   let lastTriangles = 0;              // the renderer's own count for the last drawn frame (the ?fps=1 readout)
   const overlay = fpsOverlayWanted()
     ? createFpsOverlay({ canvas, read: () => ({ level: heads.level(), stems: shown ? shown.stems.length : 0, triangles: lastTriangles }) })
@@ -348,17 +359,19 @@ export function createStage3d(opts) {
     if (!pending) return;
     const { stems, selectedId, look } = pending;
     pending = null;
+    const wrapped = relayoutWrapped(shown && shown.wrapped, look);
     markDirty();
     // a new wrap or ribbon only swaps materials (and the paper's shadow): heads and stems stay as they are
     if (wrap.setLook(look)) renderer.shadowMap.needsUpdate = true;
     // the same stems with another selection: only the instance colours change, no geometry and no shadow pass
-    if (shown && shown.stems === stems) {
+    if (!relayoutNeeded(shown, stems, wrapped)) {
       if (shown.selectedId !== selectedId) heads.select(selectedId);
-      shown = { stems, selectedId };
+      shown = { stems, selectedId, wrapped };
       return;
     }
+    // other stems, or paper put on / taken off (the greenery is seated over the paper): laid out again
     const first = !shown;
-    shown = { stems, selectedId };
+    shown = { stems, selectedId, wrapped };
     const before = layout;
     layout = layoutOf(stems);
     rots = new Map(stems.map(s => [s.id, s.rot]));
@@ -384,7 +397,7 @@ export function createStage3d(opts) {
   const swayTailsNow = () => { if (!reducedMotion()) tailSway = { start: performance.now() }; };
   let metaOf = new Map();   // id → {id, kind, filler} of every head drawn, leaving ones included
   const footY = () => (size ? size.footY : WRAP_GEOM.STEM_BOTTOM * (layout.R || R || 1));
-  const poseOf = h => ({ head: h.head, dir: h.dir, size: h.size, scale: 1 });
+  const poseOf = tweenPoseOf;
 
   /* tracks from where heads are seen now to the new layout; the first bouquet, a saved one or a link appear at once, as
      does everything with reduced motion. The head under the finger has no track: it follows the finger */
@@ -409,7 +422,7 @@ export function createStage3d(opts) {
       const pose = seen.get(id) || (tracks.has(id) ? null : layout.heads.find(h => h.id === id));
       if (!pose) continue;
       const dir = nod && budSway.id === id ? nodded(pose.dir, nod) : pose.dir;
-      list.push({ ...meta, head: pose.head, dir, size: pose.size, scale: pose.scale ?? 1 });
+      list.push(tweenDrawn(meta, pose, dir));
     }
     if (tailSway) wrap.swayTails(tweenSway((now - tailSway.start) / TAIL_SWAY.ms, TAIL_SWAY.amp));
     heads.set(list, id => rots.get(id), shown ? shown.selectedId : null);

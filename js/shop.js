@@ -15,7 +15,7 @@ const SHOP = {
     hydrangea_blue: 2900, chrysanthemum: 900, // placeholder price
     tulip_yellow: 600, tulip_lilac: 650,
     sunflower: 1250, daisy: 450,
-    lavender: 350, eucalyptus: 750, gypsophila: 550,
+    lavender: 350, eucalyptus: 750, gypsophila: 550, leaf_pitt: 600,
   },
   wraps: { kraft: 1250, white: 1500, powder: 1500, graphite: 1750, none: 0 },
   ribbons: ['satin', 'wine', 'sage', 'jute'],

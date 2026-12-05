@@ -1,15 +1,15 @@
 /* Flower heads of the WebGL stage: every head is a 3D model (assets/flowers/mesh/<kind>-<level>.glb, tools/build-flower-meshes.mjs)
    drawn as one InstancedMesh per kind and per GLB part. Ported from the realism trial (docs/mockups/realism-trial/heads-mesh.js):
-   each model is cut to its bloom, tipped back from its 3/4 photo, scaled to the head's width and turned along its stem. */
+   each model is cut to its bloom, tipped back from the photo it was made from (3/4 unless its file says otherwise), scaled to the head's width and turned along its stem. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-/* the bloom's share of a model's height and the 3/4 photo's tip: js/bloom-cut.js (classic-script globals), shared with
+/* the bloom's share of a model's height and the tip of the photo a model was made from: js/bloom-cut.js (classic-script globals), shared with
    tools/compress-glb.mjs --bloom, which cuts models when they are built */
 /* read when used, not when this module is imported: a page without the classic scripts gets the stage's own readable
    message (stage.js requireGlobals), not a bare ReferenceError at import */
 const BLOOM_SHARE = () => BLOOM_CUT_SHARE;
-const PHOTO_TIP = () => BLOOM_CUT_TIP;
+const PHOTO_TIP_OF = extras => photoTipOf(extras);
 /* the measured bloom box takes in the sepals and leaves at the cut: the petals alone are narrower. One value with the
    bouquet's size (js/stage-size.js, a classic-script global), so the size pill measures the heads as drawn */
 const FLOWER_WIDEN = () => STAGE_SIZE_WIDEN;
@@ -23,12 +23,15 @@ const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = new THREE.Color(1, 1, 1);
 const GLOW = new THREE.Color(SELECTED_GLOW, SELECTED_GLOW, SELECTED_GLOW);
 
-/* the model's parts in one frame (Y up), tipped back, with its bloom box and the height it is cut at.
-   precutY: the file is already the bloom (asset.extras.bloomCut.y, the height it was cut at when built): its box is
-   measured above that height as for an uncut model, and nothing more is cut */
-function measure(root, precutY) {
+/* a flower's own axis in the tipped-back model (HEAD_SHAPES[kind].axis, tools/bloom-axis.mjs): turned onto +Y, so the head
+   looks along its stem whatever its twist. Read when used (a classic-script global); a kind without one stays as tipped */
+const AXIS_OF = kind => (typeof HEAD_SHAPES !== 'undefined' && HEAD_SHAPES[kind] && HEAD_SHAPES[kind].axis) || null;
+
+/* the model's parts in one frame (Y up), tipped back, cut to the bloom (unless precut: asset.extras.bloomCut.y, the height
+   it was cut at when built, or greenery, kept whole), its bloom axis turned onto +Y; with the bloom's box. tipRad: the tip of the photo it was made from (photoTipOf) */
+function measure(root, precutY, filler, axis, tipRad) {
   root.updateMatrixWorld(true);
-  const tip = new THREE.Matrix4().makeRotationX(-PHOTO_TIP());
+  const tip = new THREE.Matrix4().makeRotationX(-tipRad);
   const parts = [];
   root.traverse(o => {
     if (o.isMesh) parts.push({ geo: o.geometry.clone().applyMatrix4(o.matrixWorld).applyMatrix4(tip), mat: o.material });
@@ -36,12 +39,20 @@ function measure(root, precutY) {
   const box = new THREE.Box3();
   parts.forEach(p => { p.geo.computeBoundingBox(); box.union(p.geo.boundingBox); });
   const cut = precutY ?? box.max.y - (box.max.y - box.min.y) * BLOOM_SHARE();
+  if (!filler && !Number.isFinite(precutY)) parts.forEach(p => keepAbove(p.geo, cut));
+  if (!filler && axis) {
+    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...axis).normalize(), UP);
+    parts.forEach(p => p.geo.applyQuaternion(turn));
+  }
+  /* the bloom: the vertices the kept triangles use (greenery: those at or above the cut, as before) */
   const bloom = new THREE.Box3(), v = new THREE.Vector3();
   parts.forEach(p => {
     const a = p.geo.attributes.position;
-    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); if (v.y >= cut) bloom.expandByPoint(v); }
+    const used = filler || !p.geo.index ? null : p.geo.index.array;
+    if (used) for (let i = 0; i < used.length; i++) bloom.expandByPoint(v.fromBufferAttribute(a, used[i]));
+    else for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); if (filler ? v.y >= cut : true) bloom.expandByPoint(v); }
   });
-  return { parts, bloom, cut };
+  return { parts, bloom };
 }
 
 /* the triangles with a corner above y: the bloom without the photo's stem and leaves */
@@ -58,11 +69,9 @@ function keepAbove(geo, y) {
 }
 
 /* a loaded model ready to instance: its parts, the point of it set on the head's place, and its width */
-function prepare(gltf, filler) {
+function prepare(gltf, filler, kind) {
   const precutY = gltf.asset?.extras?.bloomCut?.y;
-  const precut = Number.isFinite(precutY);
-  const { parts, bloom, cut } = measure(gltf.scene, precut ? precutY : null);
-  if (!filler && !precut) parts.forEach(p => keepAbove(p.geo, cut));
+  const { parts, bloom } = measure(gltf.scene, Number.isFinite(precutY) ? precutY : null, filler, AXIS_OF(kind), PHOTO_TIP_OF(gltf.asset?.extras));
   parts.forEach(p => {
     (Array.isArray(p.mat) ? p.mat : [p.mat]).forEach(m => {
       m.side = THREE.DoubleSide;          // cut blooms and thin petals show their back faces
@@ -85,7 +94,7 @@ function disposeModel(model) {
 /* one head's matrix: on its place, turned along its stem, scaled to its size */
 function headMatrix(h, rot, model) {
   const turn = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(h.dir.x, h.dir.y, h.dir.z).normalize())
-    .multiply(new THREE.Quaternion().setFromAxisAngle(UP, (rot || 0) * TWIST_PER_ROT));
+    .multiply(new THREE.Quaternion().setFromAxisAngle(UP, Number.isFinite(h.twist) ? h.twist : (rot || 0) * TWIST_PER_ROT));
   /* h.scale: a head growing in or leaving (js/stage3d/tween.js); never quite 0, a singular matrix breaks the picking */
   const k = h.size / model.width * (h.filler ? FILLER_WIDEN() : FLOWER_WIDEN()) * Math.max(MIN_SCALE, h.scale ?? 1);
   const p = model.pivot;
@@ -124,7 +133,7 @@ export function createHeads({ base, kinds, onChange }) {
     const entry = { model: null, failed: false, promise: null };
     entry.promise = loadWithTries(kind, level)
       .then(gltf => {
-        const model = prepare(gltf, Boolean(kinds[kind] && kinds[kind].filler));
+        const model = prepare(gltf, Boolean(kinds[kind] && kinds[kind].filler), kind);
         if (disposed) disposeModel(model);   // the stage is gone: nothing will ever draw or free it
         else entry.model = model;
       })

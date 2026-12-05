@@ -81,3 +81,10 @@ test('sanitize keeps az/tilt in range and survives garbage', () => {
   assert.equal(out[1].tilt, undefined);
   assert.deepEqual([out[2].az, out[2].tilt], [270, 75]);
 });
+
+test('sanitize keeps layout, drops a negative or non-integer one', () => {
+  const layoutOf = layout => sanitizeBouquet({ stems: [], layout }, catalog, limits).layout;
+  assert.equal(layoutOf(2), 2);
+  assert.equal(layoutOf(0), 0);
+  for (const bad of [-1, 1.5, '2', null, undefined, NaN]) assert.equal(layoutOf(bad), 0, String(bad));
+});

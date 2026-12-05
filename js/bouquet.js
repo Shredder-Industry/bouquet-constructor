@@ -27,7 +27,9 @@ function sanitizeBouquet(saved, catalog, limits) {
   /* a wrap or ribbon the shop stopped selling falls back to its first one; the flowers stay */
   const wrap = bouquetHasKey(wraps, saved.wrap) ? saved.wrap : Object.keys(wraps)[0];
   const ribbon = bouquetHasKey(ribbons, saved.ribbon) ? saved.ribbon : Object.keys(ribbons)[0];
-  return { stems, gifts, card, nextId, wrap, ribbon,
+  /* the packing the stems were laid with (js/scene3d.js LAYOUT_VERSION); 0: unknown, the stage lays them again */
+  const layout = Number.isInteger(saved.layout) && saved.layout >= 0 ? saved.layout : 0;
+  return { stems, gifts, card, nextId, wrap, ribbon, layout,
     seed: Number.isInteger(saved.seed) ? saved.seed : 1, view: saved.view === 'top' ? 'top' : 'side' };
 }
 
