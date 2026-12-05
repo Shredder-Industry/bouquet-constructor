@@ -82,10 +82,11 @@
   }
 
   /* the dome's depth: a small bouquet a gentle cap, a big one nearly half a ball (the florists' 51-rose domes) */
-  /* the dome's depth (rim drop ÷ rim radius) by the number of flowers, from photos of 9…201-rose bouquets
-     (docs/research/2026-12-06-rose-bouquets-by-count.md): nearly flat at 9, a smooth cap at 51, a half ball at 101, nearly
-     a ball at 201; read between on log n */
-  const DOME_BY_COUNT = [[1, .05], [9, .12], [19, .2], [35, .3], [51, .4], [101, .75], [201, 1]];
+  /* the dome's depth (rim drop ÷ rim radius) by the number of flowers, from side photos of 9…201-rose bouquets
+     (docs/research/2026-12-06-rose-bouquets-by-count.md): nearly flat at 9, a low cap growing slowly with the count; even
+     201 roses are a wide shallow lens, its height about a quarter of its width (height ÷ width = depth ÷ 2); read between
+     on log n */
+  const DOME_BY_COUNT = [[1, .05], [9, .1], [19, .16], [35, .24], [51, .3], [101, .42], [201, .5]];
   const byCount = (table, n) => {
     if (n <= table[0][0]) return table[0][1];
     for (let i = 1; i < table.length; i++) if (n <= table[i][0]) {
@@ -227,7 +228,9 @@
   }
   /* the hand's last squeeze undone where it went too far: a pair whose drawn points still cut into each other is pushed
      apart in plan by the depth, re-stood on the dome, until no pair cuts deeper than CUT_TOL of a head (or ROUNDS run out) */
-  const CUT_TOL = P.tol, CUT_ROUNDS = 90, CUT_SQUEEZE = .006, CUT_SETTLE = 50;
+  /* squeeze: a share of each head's plan place per round toward the axis. On a flat dome the plan distance is the 3D one,
+     so a harder squeeze (.006) pressed 201 heads into each other faster than the settle rounds part them */
+  const CUT_TOL = P.tol, CUT_ROUNDS = 90, CUT_SQUEEZE = .004, CUT_SETTLE = 50;
   function unCut(heads, poseAt) {
     if (typeof HEAD_SHAPES === 'undefined') return heads;
     let list = heads.filter(h => HEAD_SHAPES[h.kind]);
