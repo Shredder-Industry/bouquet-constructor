@@ -5,18 +5,25 @@
    Y up, az degrees round the vertical from +X towards +Z, tilt degrees from the vertical.
    Pure. Classic script in an IIFE (tests/scripts.test.js); module.exports in Node. */
 
-const DOME_PACK_CAP = 68;           // degrees: the outermost flower's lean (the WebGL dome, WEBGL_TILT_MAX)
-const DOME_PACK_FILL = .9;          // cap area per head area: denser than js/dome.js DOME_FILL, the gather closes the rest
-const DOME_PACK_PEN = .2;           // heads may overlap by this share of the pair's angular reach
+/* the heads are packed on a flat cap of a big sphere (its edge CAP from the top): from above they lie in an even round,
+   petal to petal; domePackHeads stands them upright over it (all stems vertical, the user 2026-12-05). The stems' length
+   is set apart from that sphere: STAGE_CAP's sphere, the old dome's, so the bouquet keeps its height */
+const DOME_PACK_CAP = 30;           // degrees: the packing sphere's cap (small: the cap is near flat)
+const DOME_PACK_STAGE_CAP = 68;     // degrees: the sphere whose radius is the stage's R (the stems' length, the paper's scale)
+const DOME_PACK_DOME = .25;         // a gentle dome: a head stands this × (r / R)² × R lower, r its distance off the axis
+const DOME_PACK_FILL = .9;          // the stage's sphere (STAGE_CAP): cap area per head area, sets the stems' length
+/* the packing sphere: cap area per head area. The heads stand vertical, so from above each one is a disc of its petals
+   (domePackPetals) and the pairs only touch (KISS); PEN .2 let them cut 30 % through each other once the heads stopped
+   leaning outward (the user 2026-12-05). Picked with the tests: tighter and a big bouquet cannot part on its cap */
+const DOME_PACK_CAP_FILL = 1.4;
+const DOME_PACK_KISS = .05;         // seen from above two heads' petals may overlap by this share of their reach: the tips meet
 const DOME_PACK_SINK = .15;         // a head's centre sits this share of its width under the outer sphere: tops flush
-const DOME_PACK_LIFT = .85;         // a head faces along its stem's lean × this: rim heads look outward and a little up
 const DOME_PACK_GRAVITY = .006;     // radians per round towards the top (the florist's hand closing the bunch)
 const DOME_PACK_ROUNDS = 420;       // rounds with the gather
 const DOME_PACK_RELAX = 80;         // rounds after it, pushing apart only
 const DOME_PACK_COLLAR_EXTRA = 9;   // degrees greenery of the collar leans past the outermost flower
 const DOME_PACK_IN_GAPS = .5;       // share of the greenery that goes into the gaps between flowers
 const DOME_PACK_COLLAR_MIN = 5;     // degrees past the outermost flower from which a sprig is in the collar (domePackHeads)
-const DOME_PACK_COLLAR_R = 1.2;     // the collar's sprigs stand on stems this many dome radii long
 const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
 
 (function (root) {
@@ -38,7 +45,7 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   const APART_TURN = 47, APART_TILT = 30;   // two heads on one spot: the second one is pushed this way (deterministic)
   const PACK_EPS = 1e-6;
   const CAP_TOUCH = 1e-6;       // degrees: a head this near the cap's edge is pressed to it
-  const PACK_MARGIN = .004;     // radians the heads are pushed past (a + b)(1 − PEN): the rounding to 0.1° stays clear of it
+  const PACK_MARGIN = .004;     // radians the heads are pushed past their reach (reachOf): the rounding to 0.1° stays clear of it
   const CENTRE_SLACK = .05;     // radians the flowers' mass may stay off the axis after an edit: turning the whole bunch
                                 // back onto it would move every head
   const SWAP_EVERY = 20;        // rounds of the gather between two passes of trading places (mixSwaps)
@@ -46,6 +53,19 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   const SWAP_GAIN = 1e-3;       // the least easing of the crowding worth a trade
   const SWAP_FINAL = 8;         // passes at most of trading places between heads of one size, after the gather
   const CROWD_DEG = 90;         // degrees apart in azimuth from which two heads of one kind no longer crowd each other
+
+  /* read when used: index.html loads stage-size.js and bloom-cut.js after this file (bloom-cut's names are script consts) */
+  const uprightKinds = () => (typeof BLOOM_UPRIGHT_KINDS !== 'undefined' ? BLOOM_UPRIGHT_KINDS : require('./bloom-cut.js').BLOOM_UPRIGHT_KINDS);
+  const drawnWiden = () => (typeof STAGE_SIZE_WIDEN !== 'undefined' ? STAGE_SIZE_WIDEN : require('./stage-size.js').STAGE_SIZE_WIDEN);
+  /**
+   * How far a head's petals reach seen from above, × its size / 2. A bloom's drawn box is STAGE_SIZE_WIDEN its size (it takes
+   * in the sepals and leaves at the cut), its petals reach its size; a closed bud cut at its neck (BLOOM_UPRIGHT_KINDS, the
+   * tulips) is petals to its box's edge.
+   * @param {string} kind @returns {number}
+   */
+  function domePackPetals(kind) {
+    return uprightKinds().includes(kind) ? drawnWiden() : 1;
+  }
 
   const v = (x, y, z) => ({ x, y, z });
   const UP = v(0, 1, 0);
@@ -77,15 +97,22 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   /* how firmly a head holds its place: a fixed bud does not move, one pressed to the cap's edge only if the other cannot */
   const hold = p => (p.fixed ? 2 : tiltOf(p.u) >= p.cap - CAP_TOUCH ? 1 : 0);
 
-  /* how near two heads may come: (a + b)(1 − PEN), and its cosine for a quick test */
-  const reachOf = (a, b) => { const min = (a.a + b.a) * (1 - DOME_PACK_PEN) + PACK_MARGIN; return { min, cos: Math.cos(min) }; };
+  /* how near two heads may come, from above (on the unit sphere's x, z: the stage stands each head over its place):
+     their petals' reach (a × p) less KISS. cos: a quick test on the angle, never under the distance from above / PLAN_SLACK */
+  const PLAN_SLACK = .8;   // the distance from above shrinks by at most cos(tilt) towards the rim: cos 37° for a cap of 30° plus slack
+  const reachOf = (a, b) => {
+    const min = (a.a * a.p + b.a * b.p) * (1 - DOME_PACK_KISS) + PACK_MARGIN;
+    return { min, cos: Math.cos(Math.min(Math.PI, min / PLAN_SLACK)) };
+  };
+  const planDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
   /* one pair pushed apart to its reach: the one that holds less gives way, of two alike the small one more */
   function pushApart(a, b, j, reach) {
     if (dot(a.u, b.u) <= reach.cos || (a.fixed && b.fixed)) return;
-    const min = reach.min, d = angle(a.u, b.u);
-    if (d >= min) return;
-    const push = min - d, ha = hold(a), hb = hold(b);
+    const min = reach.min, d = angle(a.u, b.u), dp = planDist(a.u, b.u);
+    if (dp >= min) return;
+    /* the shortfall from above, as an angle: along the pair's own great circle the distance from above grows dp / d per radian */
+    const push = dp > PACK_EPS ? (min - dp) * d / dp : min - d, ha = hold(a), hb = hold(b);
     if (d < PACK_EPS) {
       const away = fromAngles(j * APART_TURN, APART_TILT);
       if (b.fixed) a.u = slide(a.u, away, push); else b.u = slide(b.u, away, push);
@@ -139,7 +166,7 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
       apart();
     }
     /* heads of one kind-size trade places without moving anyone: the last of the mixing. Their own sizes may differ
-       (scaleOf), so after a trade the relax rounds part any that now overlap more than PEN */
+       (scaleOf), so after a trade the relax rounds part any that now come nearer than their reach */
     let traded = 0;
     for (let pass = 0, n = 1; mix && pass < SWAP_FINAL && n; pass++) { n = mixSwaps(P, true); traded += n; }
     if (traded) for (let round = 0; round < DOME_PACK_RELAX; round++) apart();
@@ -179,9 +206,9 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   }
 
   /* the dome's radius: the flower heads (× FILL) cover a cap down to CAP */
-  function radiusOf(sizes) {
-    const area = sizes.reduce((a, d) => a + Math.PI * (d / 2) ** 2, 0) * DOME_PACK_FILL;
-    return Math.max(DOME_PACK_R_MIN, Math.sqrt(area / (2 * Math.PI * (1 - Math.cos(DOME_PACK_CAP * RAD)))));
+  function radiusOf(sizes, cap = DOME_PACK_CAP, fill = DOME_PACK_CAP_FILL) {
+    const area = sizes.reduce((a, d) => a + Math.PI * (d / 2) ** 2, 0) * fill;
+    return Math.max(DOME_PACK_R_MIN, Math.sqrt(area / (2 * Math.PI * (1 - Math.cos(cap * RAD)))));
   }
 
   /* fresh bouquet: the flowers on a golden spiral by area, so the gather closes them evenly */
@@ -340,7 +367,8 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     const R = radiusOf(flowers.map(sizeOf));
     const prev = previousGreenery(opts.from, kinds), radius = s => sizeOf(s) / 2 / R;
     const cap = fresh ? DOME_PACK_CAP : capUnderCollar(prev);
-    const body = s => ({ s, a: sizeOf(s) / 2 / R, k: headSize(kinds[s.kind]) / 2 / R, m: sizeOf(s) ** 2, fixed: fixed.has(s.id), cap });
+    const body = s => ({ s, a: sizeOf(s) / 2 / R, p: domePackPetals(s.kind), k: headSize(kinds[s.kind]) / 2 / R, m: sizeOf(s) ** 2,
+      fixed: fixed.has(s.id), cap });
     const sprigs = stems.filter(s => prev.has(s.id) && prev.get(s.id).inGap).map(s => ({ u: prev.get(s.id).u, a: radius(s) }));
     const packedRaw = packFlowers(startBodies(flowers, body, opts, sprigs), fresh ? DOME_PACK_ROUNDS : 0, fresh);
     /* centring may tip a rim head past the cap, where it is held back onto others: the relax rounds part them again */
@@ -365,39 +393,46 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
   }
 
   /**
-   * What the stage draws: where each head is and which way it faces. Flowers (and sprigs in the gaps) sit
-   * R + SINK × (biggest − size) out, so their tops are flush; the collar's sprigs (a tilt ≥ COLLAR_MIN past the
-   * outermost flower) stand at COLLAR_R × R; a flower faces along its stem's lean × LIFT.
+   * What the stage draws: where each head is and which way it faces. Every stem stands vertical and every head looks
+   * straight up: a head stands over its place on the packing sphere (its x, z there, in scene units: the heads lie petal
+   * to petal seen from above) at the height of a gentle dome, R − DOME × r² / R, sunk SINK × (biggest − size) so the
+   * tops are flush. Greenery the same, the collar's sprigs (a tilt ≥ COLLAR_MIN past the outermost flower) further out
+   * and so a little lower.
    * @param {Array<{id: number, kind: string, az: number, tilt: number}>} stems @param {object} kinds
-   * @param {number} R the dome's radius (domePack) @param {(kind: object) => number} headSize
+   * @param {number} R the stage's radius (domePackRadius) @param {(kind: object) => number} headSize
    * @param {(stem: object) => number} [scaleOf] a stem's own size factor, as given to domePack (1, the default)
    * @returns {Array<{id, kind, head: {x, y, z}, dir: {x, y, z}, size: number, filler: boolean}>}
    */
   function domePackHeads(stems, kinds, R, headSize, scaleOf = () => 1) {
     const flowers = stems.filter(s => !kinds[s.kind].filler);
-    const rim = Math.max(0, ...flowers.map(s => s.tilt));
-    const biggest = Math.max(0, ...flowers.map(s => headSize(kinds[s.kind]) * scaleOf(s)));
+    const sizes = flowers.map(s => headSize(kinds[s.kind]) * scaleOf(s));
+    const biggest = Math.max(0, ...sizes), Rp = radiusOf(sizes);
     return stems.map(s => {
       const filler = Boolean(kinds[s.kind].filler), size = headSize(kinds[s.kind]) * scaleOf(s);
-      const collar = filler && s.tilt >= rim + DOME_PACK_COLLAR_MIN;
-      const dist = collar ? DOME_PACK_COLLAR_R * R : R + DOME_PACK_SINK * (biggest - size);
-      const u = fromAngles(s.az, s.tilt);
-      return { id: s.id, kind: s.kind, head: v(u.x * dist, u.y * dist, u.z * dist),
-        dir: fromAngles(s.az, s.tilt * (filler ? 1 : DOME_PACK_LIFT)), size, filler };
+      const u = fromAngles(s.az, s.tilt), x = u.x * Rp, z = u.z * Rp, r = Math.hypot(x, z);
+      const y = R - DOME_PACK_DOME * r * r / R - DOME_PACK_SINK * Math.max(0, biggest - size);
+      return { id: s.id, kind: s.kind, head: v(x, y, z), dir: UP, size, filler };
     });
   }
 
-  /* the dome's radius domePack gives these stems, without packing them (what the stage draws a bouquet with) */
+  /* the stage's radius for these stems: STAGE_CAP's sphere for their heads' area (the stems' length, the paper's scale) */
   function domePackRadius(stems, kinds, headSize = k => defaultHeadSize(k, 1), scaleOf = () => 1) {
+    return radiusOf(stems.filter(s => !kinds[s.kind].filler).map(s => headSize(kinds[s.kind]) * scaleOf(s)), DOME_PACK_STAGE_CAP, DOME_PACK_FILL);
+  }
+
+  /* the packing sphere's radius for these stems (domePack's R): a bud's width on it in radians is its size / 2 / this */
+  function domePackSphere(stems, kinds, headSize = k => defaultHeadSize(k, 1), scaleOf = () => 1) {
     return radiusOf(stems.filter(s => !kinds[s.kind].filler).map(s => headSize(kinds[s.kind]) * scaleOf(s)));
   }
 
   root.domePack = domePack;
+  root.domePackPetals = domePackPetals;
+  root.domePackSphere = domePackSphere;
   root.domePackHeads = domePackHeads;
   root.domePackRadius = domePackRadius;
   if (inNode) {
-    module.exports = { domePack, domePackHeads, domePackRadius, DOME_PACK_CAP, DOME_PACK_FILL, DOME_PACK_PEN, DOME_PACK_SINK, DOME_PACK_LIFT,
-      DOME_PACK_GRAVITY, DOME_PACK_ROUNDS, DOME_PACK_RELAX, DOME_PACK_COLLAR_EXTRA, DOME_PACK_IN_GAPS, DOME_PACK_COLLAR_MIN,
-      DOME_PACK_COLLAR_R, DOME_PACK_R_MIN };
+    module.exports = { domePack, domePackHeads, domePackPetals, domePackRadius, domePackSphere, DOME_PACK_CAP, DOME_PACK_STAGE_CAP, DOME_PACK_DOME, DOME_PACK_FILL,
+      DOME_PACK_CAP_FILL, DOME_PACK_KISS, DOME_PACK_SINK, DOME_PACK_GRAVITY, DOME_PACK_ROUNDS, DOME_PACK_RELAX, DOME_PACK_COLLAR_EXTRA,
+      DOME_PACK_IN_GAPS, DOME_PACK_COLLAR_MIN, DOME_PACK_R_MIN };
   }
 })(typeof window !== 'undefined' ? window : globalThis);

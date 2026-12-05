@@ -11,6 +11,8 @@ const BLOOM_CUT_TIP = 35 * Math.PI / 180;
    leaves came out as loose petal shells with gaps between them). Their stem stub is the lowest tenth. compress-glb --upright turns them forward by the photo's tip, so
    the stage tipping every model back sets them upright, and cuts them at their neck: the bud is most of their height */
 const BLOOM_UPRIGHT_KINDS = ['tulip_yellow', 'tulip_lilac'];
+/* the stub stays in (cut lower, the bud's bottom opens and the stage's stem shows through it); compress-glb --stub-paint
+   paints its green over so it does not show from above as a green dot between the petal tips */
 const BLOOM_CUT_SHARES = { tulip_yellow: .9, tulip_lilac: .9 };
 
 /** @param {string} kind @returns {number} the top share of the kind's model that is its bloom */

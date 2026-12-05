@@ -80,7 +80,7 @@ export function createWrap({ wraps, ribbons }) {
     if (!inst || inst.instanceMatrix.count < segs.length) {
       clearGroup(stems, stemGeo);
       if (!segs.length) return;
-      inst = new THREE.InstancedMesh(stemGeo, stemMat, segs.length);   // a bouquet of 51 stems is 102 segments
+      inst = new THREE.InstancedMesh(stemGeo, stemMat, segs.length);   // a bouquet of 51 stems is 306 segments (WRAP_GEOM_STEM_SEGS)
       inst.castShadow = true;
       stems.add(inst);
     }

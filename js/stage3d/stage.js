@@ -224,7 +224,7 @@ export function createStage3d(opts) {
     const stem = shown && shown.stems.find(s => s.id === h.id);
     if (stem) {
       const ray = rayAt(e);
-      drag.grab = pickGrab(ray.origin, ray.direction, drag.radius, far, stem);
+      drag.grab = pickGrab(ray.origin, ray.direction, drag.radius, far, stem, layout.sphere);
     }
     onPick(h.id);
   }
@@ -235,7 +235,7 @@ export function createStage3d(opts) {
     if (!drag.moved && !moved(drag, e)) return;
     drag.moved = true;
     const ray = rayAt(e);
-    const a = pickDomeAngles(ray.origin, ray.direction, drag.radius, drag.far, tiltMax, drag.grab);
+    const a = pickDomeAngles(ray.origin, ray.direction, drag.radius, drag.far, tiltMax, drag.grab, layout.sphere);
     if (a) onDrag(drag.id, a.az, a.tilt);   // null: the sphere is behind the ray, the bud stays where it was
   }
 

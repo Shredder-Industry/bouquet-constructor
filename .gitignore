@@ -26,3 +26,7 @@ assets/flowers/mesh-trial/*.glb
 
 # raw 3D flower models (tools/gen-flowers-3d.mjs), 10-16 MB each; the site uses assets/flowers/mesh/
 assets/flowers/mesh-src/
+
+# tulip bud sources (raw fal photos and their 4096 3D models); the site uses assets/flowers/mesh/
+assets/flowers/fal-tulip-bud/
+assets/flowers/mesh-src-bud/

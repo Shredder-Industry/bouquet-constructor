@@ -26,6 +26,11 @@ async function triangles(file) {
 const PHOTO_OF = { tulip_yellow: 'detail', tulip_lilac: 'detail' };
 /* textures brightened after the match (compress-glb --lift): the yellow tulip came out mustard on the stage */
 const LIFT_OF = { tulip_yellow: 1.18 };
+/* the tulips' fine veins went soapy at a level's own texture size: they get the next size up (capped at the 4096 source),
+   a stronger unsharp mask and a lighter JPEG (compress-glb --sharpen, --quality); their stem stub's green is painted over
+   (--stub-paint: a green dot between the petal tips from above) */
+const SHARP_OF = { tulip_yellow: { texUp: 2, sharpen: 1, quality: 90 }, tulip_lilac: { texUp: 2, sharpen: 1, quality: 90 } };
+const TEX_MAX = 4096;
 const exists = f => access(f).then(() => true, () => false);
 
 const all = Object.keys(LIBRARY.flowers), asked = process.argv.slice(2);
@@ -43,12 +48,14 @@ const rows = [];
 for (const kind of kinds) {
   const row = { kind };
   for (const level of LEVELS) {
-    const { tex, tris } = QUALITY[level], dst = `${OUT}/${kind}-${level}.glb`;
+    const sharp = SHARP_OF[kind], dst = `${OUT}/${kind}-${level}.glb`;
+    const { tris } = QUALITY[level], tex = Math.min(TEX_MAX, QUALITY[level].tex * (sharp?.texUp || 1));
     // flowers are cut to their bloom (js/bloom-cut.js); greenery is drawn whole, as a sprig
     const bloom = LIBRARY.flowers[kind].filler ? [] : ['--bloom', '--bloom-share', String(bloomCutShare(kind)),
       ...(BLOOM_UPRIGHT_KINDS.includes(kind) ? ['--upright'] : [])];
     await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`,
-      ...(LIFT_OF[kind] ? ['--lift', String(LIFT_OF[kind])] : []), '--tris', String(tris), ...bloom]);
+      ...(LIFT_OF[kind] ? ['--lift', String(LIFT_OF[kind])] : []), '--tris', String(tris), ...bloom,
+      ...(sharp ? ['--sharpen', String(sharp.sharpen), '--quality', String(sharp.quality), '--stub-paint'] : [])]);
     row[level] = (await stat(dst)).size / MB;
     row[`${level}Tris`] = await triangles(dst);
   }

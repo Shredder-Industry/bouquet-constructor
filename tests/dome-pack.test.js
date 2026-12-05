@@ -4,7 +4,9 @@ const { LIBRARY } = require('../js/library.js');
 const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
 const { domeHeadSize } = require('../js/dome.js');
-const { domePack, domePackHeads, DOME_PACK_PEN, DOME_PACK_CAP } = require('../js/dome-pack.js');
+const { domePack, domePackHeads, domePackPetals, DOME_PACK_KISS, DOME_PACK_CAP } = require('../js/dome-pack.js');
+const { STAGE_SIZE_WIDEN } = require('../js/stage-size.js');
+const { BLOOM_UPRIGHT_KINDS } = require('../js/bloom-cut.js');
 const { headPoseScale } = require('../js/head-pose.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
@@ -22,16 +24,20 @@ const headsOf = packed => domePackHeads(packed.stems, kinds, packed.R, headSize,
 const unit = p => { const l = Math.hypot(p.x, p.y, p.z); return { x: p.x / l, y: p.y / l, z: p.z / l }; };
 const angle = (a, b) => { const u = unit(a), v = unit(b); return Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y + u.z * v.z))); };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+/* a stem's place on the packing sphere (domePack's R): the unit vector of its az, tilt. The stage stands each head
+   vertical over it (domePackHeads), so the packing is checked on these and the stage's heads in the plane */
+const slotOf = s => ({ x: Math.sin(s.tilt * RAD) * Math.cos(s.az * RAD), y: Math.cos(s.tilt * RAD), z: Math.sin(s.tilt * RAD) * Math.sin(s.az * RAD) });
+const slotAngle = (packed, a, b) => angle(slotOf(packed.stems.find(s => s.id === a.id)), slotOf(packed.stems.find(s => s.id === b.id)));
 
 /* the stage's arrange (js/scene3d.js) turns the mix by its seed: every preset laid with seeds 2–5 meets the same checks
    (seed 1 is the preset itself above) */
 const { createScene3d } = require('../js/scene3d.js');
-const { domePackRadius } = require('../js/dome-pack.js');
+const { domePackRadius, domePackSphere, DOME_PACK_STAGE_CAP, DOME_PACK_DOME, DOME_PACK_SINK } = require('../js/dome-pack.js');
 const stage = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: DOME_PACK_CAP, headPow: 1 });
 const SEEDS = [2, 3, 4, 5];
 const arranged = Object.fromEntries(SHOP.presets.flatMap(p => SEEDS.map(seed => {
   const stems = stage.arrange(stemsOf(p.items), seed);
-  return [`preset ${p.name} seed ${seed}`, { R: domePackRadius(stems, kinds, headSize, ownScale), stems, scaled: true }];
+  return [`preset ${p.name} seed ${seed}`, { R: domePackSphere(stems, kinds, headSize, ownScale), stems, scaled: true }];
 })));
 const packedAll = { ...Object.fromEntries(Object.entries(BOUQUETS).map(([name, items]) => [name, packOf(items)])), ...arranged };
 const withFlowers = Object.entries(packedAll).filter(([, p]) => p.stems.some(isFlower));
@@ -47,29 +53,52 @@ test('heads touch: no flower is further than its own width from its nearest neig
   }
 });
 
-test('heads overlap at most by PEN', () => {
+/* the heads stand vertical, so seen from above they are discs of their petals (size × domePackPetals): two of them may
+   only touch, their petal tips meeting by KISS of the pair's reach (the tulips cut through each other at 30 %) */
+function assertNoCutThrough(name, flowers) {
+  for (let i = 0; i < flowers.length; i++) for (let j = i + 1; j < flowers.length; j++) {
+    const a = flowers[i], b = flowers[j];
+    const min = (a.size * domePackPetals(a.kind) + b.size * domePackPetals(b.kind)) / 2 * (1 - DOME_PACK_KISS) * (1 - 1e-3);
+    const d = Math.hypot(a.head.x - b.head.x, a.head.z - b.head.z);
+    assert.ok(d >= min, `${name}: #${a.id} and #${b.id} are ${d.toFixed(2)} apart from above, under ${min.toFixed(2)}`);
+  }
+}
+
+test('petals: a tulip bud is petals to its drawn edge, another bloom reaches its size (sepals make its box wider)', () => {
+  for (const kind of BLOOM_UPRIGHT_KINDS) assert.equal(domePackPetals(kind), STAGE_SIZE_WIDEN);
+  assert.equal(domePackPetals('rose_red'), 1);
+});
+
+test('heads do not cut through each other seen from above (their petals touch by KISS at most)', () => {
+  for (const [name, packed] of withFlowers) assertNoCutThrough(name, headsOf(packed).filter(h => !h.filler));
+});
+
+test('the packing cap is near flat: no flower past 30° on the packing sphere; the stage\'s R is the 68° sphere\'s', () => {
+  assert.equal(DOME_PACK_CAP, 30);
+  assert.equal(DOME_PACK_STAGE_CAP, 68);
   for (const [name, packed] of withFlowers) {
-    const flowers = headsOf(packed).filter(h => !h.filler);
-    for (let i = 0; i < flowers.length; i++) for (let j = i + 1; j < flowers.length; j++) {
-      const a = flowers[i], b = flowers[j];
-      const min = (a.size / 2 / packed.R + b.size / 2 / packed.R) * (1 - DOME_PACK_PEN) - 1e-3;
-      const d = angle(a.head, b.head);
-      assert.ok(d >= min, `${name}: #${a.id} and #${b.id} are ${d.toFixed(4)} rad apart, under ${min.toFixed(4)}`);
-    }
+    const most = Math.max(...packed.stems.filter(isFlower).map(s => s.tilt));
+    assert.ok(most <= 30, `${name}: ${most}°`);
   }
 });
 
-test('the outermost flower leans at most 68°', () => {
-  assert.equal(DOME_PACK_CAP, 68);
+test('every stem stands vertical: every head looks straight up, the centre a little higher than the rim (a gentle dome)', () => {
   for (const [name, packed] of withFlowers) {
-    const most = Math.max(...packed.stems.filter(isFlower).map(s => s.tilt));
-    assert.ok(most <= 68, `${name}: ${most}°`);
+    const hs = headsOf(packed).filter(h => !h.filler);
+    hs.forEach(h => assert.deepEqual(h.dir, { x: 0, y: 1, z: 0 }, `${name} #${h.id}`));
+    /* unsunk (SINK × (biggest − size) back), every head stands on the dome R − DOME × r² / R */
+    const biggest = Math.max(...hs.map(h => h.size));
+    hs.forEach(h => {
+      const r = Math.hypot(h.head.x, h.head.z), dome = packed.R - DOME_PACK_DOME * r * r / packed.R;
+      assert.ok(Math.abs(h.head.y + DOME_PACK_SINK * (biggest - h.size) - dome) < 1e-6, `${name} #${h.id}: on the dome`);
+    });
   }
 });
 
 test('a small bouquet is small: 3 roses fit R ≤ 1.2 × rose size; 5 is denser than 15', () => {
   const rose = headSize(kinds.rose_red);
-  const R3 = packOf({ rose_red: 3 }).R, R5 = packOf({ rose_red: 5 }).R, R15 = packOf({ rose_red: 15 }).R;
+  const stageR = items => domePackRadius(stemsOf(items), kinds, headSize);
+  const R3 = stageR({ rose_red: 3 }), R5 = stageR({ rose_red: 5 }), R15 = stageR({ rose_red: 15 });
   assert.ok(R3 <= 1.2 * rose, `3 roses: R ${R3.toFixed(1)} > ${(1.2 * rose).toFixed(1)}`);
   assert.ok(R3 <= R5 && R5 < R15, `R grows with the number: ${R3.toFixed(1)}, ${R5.toFixed(1)}, ${R15.toFixed(1)}`);
 });
@@ -94,7 +123,8 @@ test("the flowers' mass sits on the axis: |Σ area·dir.xz| / Σ area ≤ .1", (
     const flowers = headsOf(packed).filter(h => !h.filler);
     const area = h => Math.PI * (h.size / 2) ** 2;
     const total = flowers.reduce((s, h) => s + area(h), 0);
-    const x = flowers.reduce((s, h) => s + area(h) * h.dir.x, 0), z = flowers.reduce((s, h) => s + area(h) * h.dir.z, 0);
+    const slot = h => slotOf(packed.stems.find(s => s.id === h.id));
+    const x = flowers.reduce((s, h) => s + area(h) * slot(h).x, 0), z = flowers.reduce((s, h) => s + area(h) * slot(h).z, 0);
     const off = Math.hypot(x, z) / total;
     assert.ok(off <= .1, `${name}: ${off.toFixed(3)}`);
   }
@@ -118,19 +148,21 @@ test('fixed buds do not move', () => {
   const again = domePack(moved, kinds, { headSize, fixed, from: moved });
   for (const id of fixed) {
     const was = moved.find(s => s.id === id), now = again.stems.find(s => s.id === id);
-    assert.equal(now.az, was.az, `#${id} az`);
-    assert.equal(now.tilt, was.tilt, `#${id} tilt`);
+    const r1 = x => Math.round(x * 10) / 10;   // the packing rounds angles to 0.1°; s.az + 40 above can leave a float tail
+    assert.equal(now.az, r1(was.az), `#${id} az`);
+    assert.equal(now.tilt, r1(was.tilt), `#${id} tilt`);
   }
 });
 
-/* a move is a head's change of place on the dome (angle × R): the dome grows by the added rose's area (R × 1.01 for the
+/* a move is a head's change of place on the packing sphere (angle × R): the dome grows by the added rose's area (R × 1.01 for the
    51), which alone takes a gypsophila sprig 3 units further out — more than a quarter of its 9.
    Every head stays within its own width (the neighbours shift a little, nobody jumps across the bouquet); in a bouquet of
    15 flowers or more at most 3 others move by more than a quarter of a head */
 const QUARTER_FROM = 15;
+const slotAngle2 = (before, after, id) => angle(slotOf(before.stems.find(s => s.id === id)), slotOf(after.stems.find(s => s.id === id)));
 function movesOf(before, after) {
   const was = new Map(headsOf(before).map(h => [h.id, h]));
-  return headsOf(after).filter(h => was.has(h.id)).map(h => ({ h, by: angle(h.head, was.get(h.id).head) * after.R / h.size }));
+  return headsOf(after).filter(h => was.has(h.id)).map(h => ({ h, by: slotAngle2(before, after, h.id) * after.R / h.size }));
 }
 function assertSmallMoves(name, before, after) {
   const moves = movesOf(before, after), flowers = before.stems.filter(isFlower).length;
@@ -194,9 +226,9 @@ test('stems keep their order and fields; angles are rounded to 0.1°; heads have
   });
   const h = headsOf(packed)[0];
   assert.deepEqual(Object.keys(h).sort(), ['dir', 'filler', 'head', 'id', 'kind', 'size']);
-  /* Y up, az from +X towards +Z, as js/dome.js domeDir */
-  const s = packed.stems[0], up = Math.cos(s.tilt * RAD);
-  assert.ok(Math.abs(unit(h.head).y - up) < 1e-9);
+  /* Y up, az from +X towards +Z, as js/dome.js domeDir: the head stands over its place on the packing sphere */
+  const s = packed.stems[0], u = slotOf(s);
+  assert.ok(Math.abs(h.head.x - u.x * packed.R) < 1e-9 && Math.abs(h.head.z - u.z * packed.R) < 1e-9);
 });
 
 /* per-stem size (opts.scaleOf): every size the packing uses is the kind's × the stem's own factor; greenery keeps its size */
@@ -211,16 +243,10 @@ const SCALED_CASES = [['51 roses', { rose_red: 51 }], ['51 микс', BOUQUETS['
   .flatMap(([name, items]) => [1, 2, 3].map(seed => [`${name} seed ${seed}`, scaledPack(items, { shift: (seed - 1) * 7 })]));
 
 function assertScaledOverlap(name, packed) {
-  const flowers = ownSized(packed);
-  for (let i = 0; i < flowers.length; i++) for (let j = i + 1; j < flowers.length; j++) {
-    const a = flowers[i], b = flowers[j];
-    const min = (a.size / 2 / packed.R + b.size / 2 / packed.R) * (1 - DOME_PACK_PEN) - 1e-3;
-    const d = angle(a.head, b.head);
-    assert.ok(d >= min, `${name}: #${a.id} and #${b.id} are ${d.toFixed(4)} rad apart, under ${min.toFixed(4)}`);
-  }
+  assertNoCutThrough(name, ownSized(packed));
 }
 
-test('scaleOf: heads overlap at most by PEN with their own sizes (51 roses, 51 микс, seeds 1–3)', () => {
+test('scaleOf: heads do not cut through each other with their own sizes (51 roses, 51 микс, seeds 1–3)', () => {
   for (const [name, packed] of SCALED_CASES) assertScaledOverlap(name, packed);
 });
 
@@ -235,7 +261,7 @@ test('scaleOf: no flower further than its own width from its nearest neighbour (
 });
 
 test('scaleOf: domePackHeads gives each head its scaled size; domePackRadius grows with the scaled area', () => {
-  const { domePackRadius } = require('../js/dome-pack.js');
+  const { domePackRadius, domePackSphere, DOME_PACK_STAGE_CAP, DOME_PACK_DOME, DOME_PACK_SINK } = require('../js/dome-pack.js');
   const [, packed] = SCALED_CASES[0];
   for (const h of scaledHeads(packed)) {
     const s = packed.stems.find(x => x.id === h.id);
@@ -245,10 +271,10 @@ test('scaleOf: domePackHeads gives each head its scaled size; domePackRadius gro
   const big = domePackRadius(stems, kinds, headSize, () => 1.1), small = domePackRadius(stems, kinds, headSize, () => .9);
   assert.ok(small < domePackRadius(stems, kinds, headSize) && domePackRadius(stems, kinds, headSize) < big);
   assert.equal(domePackRadius(stems, kinds, headSize, () => 1), domePackRadius(stems, kinds, headSize));
-  assert.equal(packed.R, domePackRadius(packed.stems, kinds, headSize, scaleOf));
+  assert.equal(packed.R, domePackSphere(packed.stems, kinds, headSize, scaleOf));
 });
 
-test('scaleOf after an edit: dropSwap / insert / remove keep overlaps ≤ PEN with scaled sizes', () => {
+test('scaleOf after an edit: dropSwap / insert / remove keep heads from cutting through each other with scaled sizes', () => {
   const opts = { headSize, scaleOf };
   for (const [name, packed] of SCALED_CASES.filter(([n]) => n.endsWith('seed 1'))) {
     const flowers = packed.stems.filter(isFlower);

@@ -8,6 +8,11 @@ const WRAP_GEOM_TIE_Y = -.85, WRAP_GEOM_TIE_R = .085;   // where the ribbon bind
 const WRAP_GEOM_PAPER_BOTTOM = -.93;                    // the paper gathers just under the tie
 const WRAP_GEOM_STEM_BOTTOM = -1.6;                     // bare stems below
 const WRAP_GEOM_BUNCH = .07;                            // × R: how far a stem sits from the axis at the tie (inside TIE_R)
+const WRAP_GEOM_STEM_IN = .3;                           // × a head's size: a stem starts this far under its head's centre
+const WRAP_GEOM_KNEE = .7;                              // × a head's size: the vertical stem turns in to the tie this far under it
+const WRAP_GEOM_STEM_PAD = .06;                            // × R: a stem below a flower's base keeps this far inside the paper (it shows through otherwise)
+const WRAP_GEOM_STEM_RUN = 4;                           // segments from a stem's knee to the tie
+const WRAP_GEOM_STEM_SEGS = WRAP_GEOM_STEM_RUN + 2;     // a stem's segments: head to knee, the run, the tail
 const WRAP_GEOM_FOOT_FAN = .12, WRAP_GEOM_TAIL_FAN = .14;  // the feet's spread: × R, or × the tail's length if longer
 const WRAP_GEOM = { TIE_Y: WRAP_GEOM_TIE_Y, STEM_BOTTOM: WRAP_GEOM_STEM_BOTTOM };
 
@@ -292,19 +297,40 @@ function wrapGeomPaper(heads, R) {
 }
 
 /** @param {number} [footY] where the stems end (js/stage-size.js: the bouquet's real height); default the old short tail
- * @returns {{from: {x,y,z}, to: {x,y,z}, width: number}[]} two segments per stem: the visible part runs from the head
- * through the binding, then fans a little below it */
+ * @returns {{from: {x,y,z}, to: {x,y,z}, width: number}[]} WRAP_GEOM_STEM_SEGS segments per stem: straight down from the head
+ *   to its knee (WRAP_GEOM_KNEE head sizes under its centre), STEM_RUN in to the binding inside the paper, then the tail
+ *   fanning a little below it */
 function wrapGeomStems(heads, R, footY = WRAP_GEOM_STEM_BOTTOM * R) {
+  const tieY = WRAP_GEOM_TIE_Y * R, fan = Math.max(WRAP_GEOM_FOOT_FAN * R, WRAP_GEOM_TAIL_FAN * (tieY - footY));
+  const flowers = heads.filter(h => !h.filler), shape = wrapGeomShapeOf(heads, R).shape, pad = WRAP_GEOM_STEM_PAD * R;
+  /* the lowest flower's base: a sprig's stem turns in to the bunch no higher than it, under the flowers */
+  const inY = flowers.length ? Math.min(...flowers.map(h => h.head.y - h.size / 2)) : Infinity;
+  /* a point r out at height y and angle az, no nearer the paper's skin than PAD (the paper curves in to the tie: a
+     straight run from the knee would lie along it and show through) */
+  const inside = (r, y, az) => Math.max(0, Math.min(r, shape.radiusAt(y, az) - pad));
   return heads.flatMap((s, i) => {
     const width = s.filler ? 2.2 : 3.4;
-    /* the stem ends a little inside its head (.82), so the cut end does not poke out of the petals */
-    const head = { x: s.head.x * .82, y: s.head.y * .82, z: s.head.z * .82 };
-    /* the bunch fills the tie (a dozen stems is a hand-thick bundle, not one strand) and its tail fans with its length:
-       stage 2's honest tails are several R long, and a fixed spread read as a lollipop stick */
-    const tieY = WRAP_GEOM_TIE_Y * R, fan = Math.max(WRAP_GEOM_FOOT_FAN * R, WRAP_GEOM_TAIL_FAN * (tieY - footY));
-    const tie = { x: s.dir.x * WRAP_GEOM_BUNCH * R, y: tieY, z: s.dir.z * WRAP_GEOM_BUNCH * R };
-    const foot = { x: -s.dir.x * fan, y: footY - (i % 3) * .03 * R, z: -s.dir.z * fan };
-    return [{ from: head, to: tie, width }, { from: tie, to: foot, width }];
+    /* the stem starts a little inside its head, so the cut end does not poke out of the petals; it stands vertical (every
+       head looks up, js/dome-pack.js domePackHeads) down to its knee, where the paper already hides it */
+    const head = { x: s.head.x, y: s.head.y - WRAP_GEOM_STEM_IN * s.size, z: s.head.z };
+    /* the bunch fills the tie (a dozen stems is a hand-thick bundle, not one strand) and its tail fans with its length,
+       each stem on its head's side (a head on the axis takes a golden-angle side) */
+    const off = Math.hypot(s.head.x, s.head.z), az = off > 1e-6 ? Math.atan2(s.head.z, s.head.x) : i * 2.39996;
+    const c = Math.cos(az), n = Math.sin(az), at = (r, y) => ({ x: c * r, y, z: n * r });
+    const kneeY = Math.max(tieY + .1 * R, Math.min(s.head.y - WRAP_GEOM_KNEE * s.size, s.filler ? inY : Infinity));
+    /* a flower's knee stays under its head (its stem vertical); greenery stands over the paper's edge, often out past
+       the flowers, so a sprig's knee is pulled inside */
+    const kneeR = s.filler ? inside(off, kneeY, az) : off;
+    const knee = s.filler ? at(kneeR, kneeY) : { x: s.head.x, y: kneeY, z: s.head.z };
+    const tie = at(WRAP_GEOM_BUNCH * R, tieY);
+    /* knee to tie in STEM_RUN steps, each point kept inside the paper */
+    const run = Array.from({ length: WRAP_GEOM_STEM_RUN - 1 }, (_, k) => {
+      const t = (k + 1) / WRAP_GEOM_STEM_RUN, y = kneeY + (tieY - kneeY) * t;
+      return at(inside(kneeR + (WRAP_GEOM_BUNCH * R - kneeR) * t, y, az), y);
+    });
+    const foot = { x: -c * fan, y: footY - (i % 3) * .03 * R, z: -n * fan };
+    const path = [head, knee, ...run, tie, foot];
+    return path.slice(1).map((to, k) => ({ from: path[k], to, width }));
   });
 }
 
@@ -348,5 +374,5 @@ function wrapGeomBow(R) {
 }
 
 if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomPaperShape, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow,
-  wrapGeomSeatGreens, WRAP_GEOM, WRAP_GEOM_AIR, WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_BINS, WRAP_GEOM_RING_MAX, WRAP_GEOM_GREEN_SINK,
+  wrapGeomSeatGreens, WRAP_GEOM, WRAP_GEOM_STEM_SEGS, WRAP_GEOM_AIR, WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_BINS, WRAP_GEOM_RING_MAX, WRAP_GEOM_GREEN_SINK,
   WRAP_GEOM_SEAT_MIN };

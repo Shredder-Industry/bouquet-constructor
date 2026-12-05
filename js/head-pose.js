@@ -4,7 +4,7 @@
 
 (function (root) {
   const inNode = typeof module !== 'undefined' && module.exports;
-  const HEAD_POSE_TILT = 5;      // deg: the strongest lean
+  const HEAD_POSE_TILT = 0;      // deg: the strongest lean; 0: every head looks straight up (the user, 2026-12-05)
   const HEAD_POSE_WAVES = 3;     // plane waves of the lean field
   const HEAD_POSE_FREQ = 1.5;    // wave frequency (× π over the unit sphere)
   const HEAD_POSE_FADE = 35;     // deg from the top where the lean reaches full

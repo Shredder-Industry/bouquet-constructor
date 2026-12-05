@@ -13,18 +13,24 @@
    With --upright (a model made from an upright side photo, BLOOM_UPRIGHT_KINDS) the mesh node is first turned forward by
    the 3/4 photo's tip, so the stage and the cut tipping it back set it upright.
    --lift L brightens the matched texture by L (the photo's own shading plus the stage's light darkened a yellow to mustard).
-   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png [--lift L]] [--tris N] [--bloom [--bloom-share S]] [--upright] */
+   --sharpen SIGMA and --quality Q override the unsharp mask after shrinking and the JPEG quality (the tulips' fine veins
+   went soapy at the defaults).
+   With --stub-paint (after --bloom) the stem stub's green at the bottom of the bloom is painted the bud's own dark colour
+   (tools/stub-paint.mjs: from above it showed as a green dot between the tulips' petal tips).
+   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png [--lift L]] [--tris N] [--bloom [--bloom-share S]] [--upright]
+     [--sharpen SIGMA] [--quality Q] [--stub-paint] */
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
+import { stubTriangles, paintTriangles } from './stub-paint.mjs';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomUprightRotation, BLOOM_CUT_SHARE, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
-const SHARPEN_SIGMA = .6;
+const SHARPEN_SIGMA = .6;   // compress-glb --sharpen overrides it
 
-const JSON_CHUNK = 0x4E4F534A, BIN_CHUNK = 0x004E4942, ALIGN = 4, QUALITY = 84;
+const JSON_CHUNK = 0x4E4F534A, BIN_CHUNK = 0x004E4942, ALIGN = 4, QUALITY = 84;   // --quality overrides it
 const pad = (n, to = ALIGN) => Math.ceil(n / to) * to;
 const GAIN_MIN = .6, GAIN_MAX = 1.6;   // a texture's flat atlas would turn to noise if stretched further
 const STATS_SIZE = 256;
@@ -126,11 +132,35 @@ function bloomTriangles(json, bin, share) {
   }));
   const join = axis => Float32Array.from([...tippedOf.values()].flatMap(t => [...t[axis]]));
   const cutY = bloomCutY(join('ys'), share);
-  return { cutY, keep: new Map(prims.map(p => {
+  return { cutY, ysOf: new Map(prims.map(p => [p, tippedOf.get(p).ys])), keep: new Map(prims.map(p => {
     const { xs, ys, zs } = tippedOf.get(p);
     const kept = bloomCutKeep(readAccessor(json, bin, p.indices), ys, cutY);
     return [p, bloomDropIslands(kept, xs, ys, zs, cutY)];   // loose bits go
   })) };
+}
+
+/* rgb → the colour the stage shows: the texture's match to the photo and its lift (identity without --match) */
+async function matchedLook(json, bin, photo, lift) {
+  if (!photo) return rgb => rgb;
+  const view = json.bufferViews[json.images[0].bufferView], at = view.byteOffset || 0;
+  const { a, b } = matchLinear(await colourStats(bin.subarray(at, at + view.byteLength)), photo);
+  return rgb => rgb.map((v, c) => Math.max(0, Math.min(255, (a[c] * v + b[c]) * lift)));
+}
+
+/* the stub's triangles and colour (tools/stub-paint.mjs), sampled on the source texture; one image, as fal's GLBs come */
+async function findStub(json, bin, cut, look) {
+  if (!cut.ysOf || json.images?.length !== 1) throw new Error('--stub-paint: needs --bloom and one texture');
+  const view = json.bufferViews[json.images[0].bufferView], at = view.byteOffset || 0;
+  const { data, info } = await sharp(bin.subarray(at, at + view.byteLength)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const sample = (u, v) => {
+    const x = Math.min(info.width - 1, Math.max(0, Math.floor(u * info.width))), y = Math.min(info.height - 1, Math.max(0, Math.floor(v * info.height)));
+    const o = (y * info.width + x) * 3;
+    return [data[o], data[o + 1], data[o + 2]];
+  };
+  const found = [...cut.keep].map(([p, kept]) => stubTriangles(kept, cut.ysOf.get(p), readAccessor(json, bin, p.attributes.TEXCOORD_0), sample, { look }));
+  const fill = found.find(f => f.fill)?.fill;
+  if (!fill) throw new Error('--stub-paint: no bud colour at the bottom of the bloom');
+  return { tris: found.flatMap(f => f.tris), fill };
 }
 
 function parse(buf) {
@@ -143,13 +173,14 @@ function parse(buf) {
   return { json, bin: buf.subarray(binAt + 8, binAt + 8 + binLen) };
 }
 
-async function compress(size, src, dst, { matchPhoto, lift = 1, tris, bloom, share, upright }) {
+async function compress(size, src, dst, { matchPhoto, lift = 1, tris, bloom, share, upright, sigma = SHARPEN_SIGMA, quality = QUALITY, stubPaint }) {
   const photo = matchPhoto ? await colourStats(await readFile(matchPhoto)) : null;
   const { json, bin } = parse(await readFile(src));
   if (upright) {
     json.nodes = json.nodes.map(n => (n.mesh === undefined ? n : { ...n, rotation: bloomUprightRotation(n.rotation || [0, 0, 0, 1]) }));
   }
   const cut = bloom ? bloomTriangles(json, bin, share) : { keep: new Map() };
+  const stub = stubPaint ? await findStub(json, bin, cut, await matchedLook(json, bin, photo, lift)) : null;   // before simplifying: it reads the source's uv
   const replaced = tris || bloom ? await simplifyMeshes(json, bin, tris, cut.keep) : new Map();
   const imageViews = new Map((json.images || []).map((img, i) => [img.bufferView, i]));
   /* the cut's height goes with the mark: the stage measures the bloom's box above it, as for an uncut model (the kept
@@ -161,13 +192,18 @@ async function compress(size, src, dst, { matchPhoto, lift = 1, tris, bloom, sha
     let data = replaced.get(i) || bin.subarray(view.byteOffset || 0, (view.byteOffset || 0) + view.byteLength);
     if (imageViews.has(i)) {
       /* a light unsharp mask after shrinking 4096 → SIZE: the petals' veins and edges survive the averaging */
-      let img = sharp(data).resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true }).sharpen({ sigma: SHARPEN_SIGMA })
+      let img = sharp(data).resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true }).sharpen({ sigma })
         .flatten({ background: '#ffffff' });
       if (photo) {
         const { a, b } = matchLinear(await colourStats(data), photo);
         img = img.linear(a.map(v => v * lift), b.map(v => v * lift));
       }
-      data = await img.jpeg({ quality: QUALITY, mozjpeg: true }).toBuffer();
+      if (stub) {   // painted in the matched colours (its fill is one)
+        const { data: raw, info } = await img.raw().toBuffer({ resolveWithObject: true });
+        img = sharp(paintTriangles(raw, info.width, info.height, info.channels, stub.tris, stub.fill),
+          { raw: { width: info.width, height: info.height, channels: info.channels } });
+      }
+      data = await img.jpeg({ quality, mozjpeg: true }).toBuffer();
       json.images[imageViews.get(i)].mimeType = 'image/jpeg';
     }
     const start = pad(offset);
@@ -190,7 +226,8 @@ async function compress(size, src, dst, { matchPhoto, lift = 1, tris, bloom, sha
 }
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { match: { type: 'string' }, lift: { type: 'string' }, tris: { type: 'string' }, bloom: { type: 'boolean' }, 'bloom-share': { type: 'string' },
-  upright: { type: 'boolean' } } });
+  upright: { type: 'boolean' }, sharpen: { type: 'string' }, quality: { type: 'string' },
+  'stub-paint': { type: 'boolean' } } });
 const [sizeArg, src, dst] = positionals;
 const size = Number(sizeArg), tris = values.tris === undefined ? 0 : Number(values.tris);
 const share = values['bloom-share'] === undefined ? BLOOM_CUT_SHARE : Number(values['bloom-share']);
@@ -200,5 +237,10 @@ if (!(size >= 64 && size <= 4096) || !src || !dst || positionals.length !== 3 ||
 }
 const lift = values.lift === undefined ? 1 : Number(values.lift);
 if (!(lift > 0 && lift <= 2)) throw new Error('--lift: a number in (0, 2]');
-const bytes = await compress(size, src, dst, { matchPhoto: values.match, lift, tris, bloom: Boolean(values.bloom), share, upright: Boolean(values.upright) });
+const sigma = values.sharpen === undefined ? SHARPEN_SIGMA : Number(values.sharpen);
+if (!(sigma >= .3 && sigma <= 3)) throw new Error('--sharpen: a sigma in [0.3, 3]');
+const quality = values.quality === undefined ? QUALITY : Number(values.quality);
+if (!(Number.isInteger(quality) && quality >= 50 && quality <= 100)) throw new Error('--quality: an integer in [50, 100]');
+const bytes = await compress(size, src, dst, { matchPhoto: values.match, lift, tris, bloom: Boolean(values.bloom), share, upright: Boolean(values.upright),
+  sigma, quality, stubPaint: Boolean(values['stub-paint']) });
 process.stdout.write(`${dst} ${(bytes / 1048576).toFixed(2)} MB\n`);

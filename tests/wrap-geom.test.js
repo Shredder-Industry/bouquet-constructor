@@ -6,7 +6,7 @@ const { applyShop } = require('../js/catalog.js');
 const { createScene3d } = require('../js/scene3d.js');
 const { wrapGeomPaper, wrapGeomPaperShape, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow, WRAP_GEOM, WRAP_GEOM_AIR,
   WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_GREEN_SINK, WRAP_GEOM_SEAT_MIN, WRAP_GEOM_BINS, WRAP_GEOM_RING_MAX,
-  wrapGeomSeatGreens } = require('../js/wrap-geom.js');
+  wrapGeomSeatGreens, WRAP_GEOM_STEM_SEGS } = require('../js/wrap-geom.js');
 const { domeHeadSize } = require('../js/dome.js');
 const { headPoseApply, headPoseScale } = require('../js/head-pose.js');
 const { BOUQUETS, stemsOf } = require('./bouquets.js');
@@ -22,7 +22,7 @@ const paper = wrapGeomPaper(heads, R);
 test('paper, stems and bow have no NaN and valid indices', () => {
   const stemParts = wrapGeomStems(heads, R);
   const bow = wrapGeomBow(R);
-  assert.equal(stemParts.length, heads.length * 2);
+  assert.equal(stemParts.length, heads.length * WRAP_GEOM_STEM_SEGS);
   assert.equal(bow.length, 6);
   for (const part of [...paper, ...bow]) {
     assert.ok(part.positions.every(Number.isFinite));
@@ -35,14 +35,21 @@ test('paper, stems and bow have no NaN and valid indices', () => {
   }
 });
 
-test('stems meet at the tie', () => {
-  const parts = wrapGeomStems(heads, R);
-  for (let i = 0; i < parts.length; i += 2)
-    assert.ok(Math.abs(parts[i].to.y - WRAP_GEOM.TIE_Y * R) <= 1, `stem ${i / 2}`);
+/* a flower's stem straight down from inside its head to its knee (vertical, the user 2026-12-05), in to the tie, then the
+   tail; from the knee to the tie every stem keeps clear of the paper's skin (a stem along it shows through) */
+test('stems stand vertical under their heads, then run inside the paper to the tie', () => {
+  const parts = wrapGeomStems(heads, R), shape = wrapGeomPaperShape(heads, R), N = WRAP_GEOM_STEM_SEGS;
   heads.forEach((h, i) => {
-    const [up, down] = parts.slice(i * 2, i * 2 + 2);
-    assert.deepEqual(up.from, { x: h.head.x * .82, y: h.head.y * .82, z: h.head.z * .82 }, `stem ${i} starts at its head`);
-    assert.ok(down.to.y <= WRAP_GEOM.STEM_BOTTOM * R, `stem ${i} ends below the paper`);
+    const stem = parts.slice(i * N, i * N + N), [up] = stem, tail = stem[N - 1];
+    stem.slice(1).forEach((seg, k) => assert.deepEqual(seg.from, stem[k].to, `stem ${i} is one line`));
+    assert.ok(Math.abs(tail.from.y - WRAP_GEOM.TIE_Y * R) <= 1, `stem ${i} meets the tie`);
+    assert.ok(up.from.y < h.head.y, `stem ${i} starts inside its head`);
+    if (!h.filler) assert.ok(up.from.x === h.head.x && up.from.z === h.head.z && up.to.x === h.head.x && up.to.z === h.head.z, `stem ${i} vertical`);
+    assert.ok(tail.to.y <= WRAP_GEOM.STEM_BOTTOM * R, `stem ${i} ends below the paper`);
+    stem.slice(2, N - 1).forEach(seg => {
+      const p = seg.from, a = Math.atan2(p.z, p.x);
+      assert.ok(Math.hypot(p.x, p.z) <= shape.radiusAt(p.y, a) - .05 * R, `stem ${i} inside the paper at y ${p.y.toFixed(0)}`);
+    });
   });
 });
 
@@ -60,7 +67,7 @@ test('every bow part carries uvs: u runs along the ribbon 0→1, v is 0/1 across
 
 test('the stems end at the foot asked for', () => {
   const segs = wrapGeomStems(heads, R, -300);
-  segs.filter((_, i) => i % 2).forEach(s => assert.ok(Math.abs(s.to.y + 300) <= .1 * R, `${s.to.y}`));
+  segs.filter((_, i) => i % WRAP_GEOM_STEM_SEGS === WRAP_GEOM_STEM_SEGS - 1).forEach(s => assert.ok(Math.abs(s.to.y + 300) <= .1 * R, `${s.to.y}`));
 });
 
 test('a long tail fans out with its length, and the stems fill the tie', () => {
@@ -172,23 +179,30 @@ const HUG_ALLOWANCE = {
   'Подсолнух + 20 мелких': .16,        // the sunflower's wide head spills into the small heads' sectors
   '51 микс': .15,                      // rim heads of mixed sizes: a big head's reach spills into its small neighbour's sector
   'Много зелени': .18,                 // eucalyptus and lavender below the edge: sparse sprigs, few points per sector
-  'Пионы + тюльпаны + ромашки': .13,   // mixed sizes on the rim
-  'preset Нежный': .20,                // its gypsophila collar unwrapped: a small head at 136° beside a big one's wall at 120–135°
+  'Пионы + тюльпаны + ромашки': .16,   // mixed sizes on the rim
+  'preset Нежный': .22,                // its gypsophila collar unwrapped: a small head at 136° beside a big one's wall at 120–135°
   'preset Солнечный': .15,             // mixed sizes on the rim
-  'preset Классика': .15,              // mixed sizes on the rim (two eucalyptus collar, two wrapped)
-  'preset Весенний': .13,              // mixed sizes on the rim
-  'preset Мишка и пионы': .13,         // big peonies beside small heads
-  'Мишка и пионы + листья': .13,       // the preset's flowers (big peonies beside small heads) plus three sprigs; the paper holds the flowers only, so the gap is the preset's
-  'preset Сладкое утро': .16,          // mixed sizes on the rim
-  'preset Для мамы': .16,              // greenery sprigs below the edge between the heads
+  'preset Классика': .25,              // mixed sizes on the rim (two eucalyptus collar, two wrapped); heads only touch since 2026-12-05
+  'preset Весенний': .23,              // mixed sizes on the rim
+  'preset Мишка и пионы': .41,         // five big peonies that only touch (2026-12-05): wide dips between them on the rim
+  'Мишка и пионы + листья': .41,       // the preset's flowers (big peonies beside small heads) plus three sprigs; the paper holds the flowers only, so the gap is the preset's
+  'preset Сладкое утро': .21,          // mixed sizes on the rim
+  'preset Для мамы': .21,              // greenery sprigs below the edge between the heads
   'preset Детский праздник': .20,      // few heads of very different sizes: wide dips at the rim
-  'preset Признание': .16,             // gypsophila sprigs between the roses
+  'preset Признание': .17,             // gypsophila sprigs between the roses
+  /* 2026-12-05, vertical stems: the heads stand upright side by side, so the dips between rim heads are a little deeper:
+     Пионы + тюльпаны + ромашки .153, Нежный .213, 3 розы .259 (three heads in a triangle) */
+  /* 2026-12-05: every bloom is turned onto its stem by its own axis (HEAD_SHAPES axis, tools/bloom-axis.mjs) and the
+     tulips are closed upright buds (js/bloom-cut.js), so some rims stand further off: Весенний .219, Мишка и пионы .181
+     (with leaves too), Сладкое утро .200, Для мамы .193 */
+  /* 2026-12-05, heads touch: the dome packs the heads petal to petal instead of 30 % through each other (js/dome-pack.js
+     KISS), so the dips between rim heads are wider: Классика .244, Мишка и пионы .401, Признание .165 */
   '51 гортензия': .13,                 // round heads: the dips between them on the rim
   /* one head: the smoothing rounds its outline off; twisted, its asymmetric petals reach furthest in one sector only and
      no neighbour's points spill in (task 5, the reach measured with the paper's rolling max: .198 R) */
   '1 роза': .22,
   'только зелень': .29,                // greenery only: a few long sprigs, sectors with two or three points
-  '3 розы': .20,                       // 3 flowers: wide dips between three heads
+  '3 розы': .27,                       // 3 flowers: wide dips between three heads
   '25 роз': .15,                       // the dips between rim roses
 };
 

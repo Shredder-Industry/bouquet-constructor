@@ -6,8 +6,13 @@
   const GIFT_MAX = 3;
   /* the dome layout (js/scene3d.js), steep enough for the paper to hug it, drawn by the WebGL stage (js/stage3d/) */
   const WEBGL_TILT_MAX = 68;
+  /* a bud dragged on the WebGL stage: the heads are packed on a flat cap (js/dome-pack.js DOME_PACK_CAP 30°) and stand
+     vertical over it, so a drag reaches a little past its rim, not to the old dome's 68° */
+  const WEBGL_DRAG_TILT_MAX = 40;
   const WEBGL_HEAD_POW = 1;   // heads by their centimetres on the WebGL stage (js/dome.js domeHeadSize)
-  const SCENE = createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW});
+  /* the heads drawn this much smaller against the paper and stems (picked by eye on a 100/75/50 % stand, the user 2026-12-05) */
+  const WEBGL_HEAD_SCALE = .75;
+  const SCENE = createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW, headScale: WEBGL_HEAD_SCALE});
   const {BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;   // drawHead, drawGift: the catalogue thumbnails
   /* the same key the flat stage saved under: a customer's old bouquet opens on the new stage */
   const STORE_KEY = `bouquet-workshop-v2-${SHOP.id}`;
@@ -161,7 +166,7 @@
     const canvas = document.getElementById('stage3dCanvas');
     document.getElementById('stageError').hidden = true;
     whenStage3d().then(({createStage3d}) => {
-      webgl = createStage3d({canvas, kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_TILT_MAX, layoutOf: stems => SCENE.layout3d(stems, stageOpts()),
+      webgl = createStage3d({canvas, kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_DRAG_TILT_MAX, layoutOf: stems => SCENE.layout3d(stems, stageOpts()),
         onPick: id => { selected = id; render(); },
         onDrag: (id, az, tilt) => { holdFrom(id); state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
         onDrop: id => putDown(id),
@@ -371,9 +376,13 @@
      the shortest kind allows). Only the wrap margin is converted from the drawing, at the library rose's scale. */
   const REF_ROSE = LIBRARY.flowers.rose_red;
   const WRAP_PAD_CM = WRAP_PAD * REF_ROSE.cm.head / (REF_ROSE.photo.size * SCENE.PHOTO_HEAD_SCALE);
+  /* the pill measures the bouquet with the heads at their real centimetres: a smaller drawn head (WEBGL_HEAD_SCALE) only
+     changes how it looks against the paper, not the flowers the florist cuts */
+  const SIZE_SCENE = WEBGL_HEAD_SCALE === 1 ? SCENE
+    : createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW});
   function renderSizePill() {
     const pad = state.wrap === 'none' ? 0 : WRAP_PAD_CM;
-    const staged = stageSizeOf(SCENE.layout3d(state.stems, stageOpts()), KINDS, pad);
+    const staged = stageSizeOf(SIZE_SCENE.layout3d(state.stems, stageOpts()), KINDS, pad);
     const size = staged && {height: staged.heightCm, diameter: staged.diameterCm};
     $('sizePill').hidden = !size;
     if (size) $('sizePill').textContent = `≈ ${size.height} см · Ø ${size.diameter} см`;

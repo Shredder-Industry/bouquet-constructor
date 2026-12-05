@@ -74,3 +74,14 @@ test('a grabbed stem does not jump on the first move: the offset from its own an
   const wrap = pickGrab(ray.origin, ray.dir, R, false, { az: 350, tilt: TILT_MAX });
   near(pickDomeAngles({ x: 0, y: 0, z: ORIGIN_FAR }, { x: 0, y: 0, z: -1 }, R, false, TILT_MAX, wrap).az, 350);
 });
+
+/* vertical stems (js/dome-pack.js domePackHeads): the point under the finger is where a head stands; its distance off the
+   axis r gives the stem's tilt asin(r / flatR) on the packing sphere */
+test('flatR: a finger over a point off the axis gives the stem standing over it', () => {
+  const flatR = 2 * R, r = .5 * R;   // asin(.25)
+  const a = pickDomeAngles({ x: r, y: ORIGIN_FAR, z: 0 }, { x: 0, y: -1, z: 0 }, R, false, TILT_MAX, null, flatR);
+  near(a.az, 0);
+  near(a.tilt, Math.asin(r / flatR) * 180 / Math.PI);
+  const grab = pickGrab({ x: r, y: ORIGIN_FAR, z: 0 }, { x: 0, y: -1, z: 0 }, R, false, { az: 0, tilt: 20 }, flatR);
+  near(pickDomeAngles({ x: r, y: ORIGIN_FAR, z: 0 }, { x: 0, y: -1, z: 0 }, R, false, TILT_MAX, grab, flatR).tilt, 20);
+});

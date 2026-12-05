@@ -8,7 +8,7 @@ const { createScene3d } = require('../js/scene3d.js');
 const { domeHeadSize } = require('../js/dome.js');
 const { DOME_PACK_CAP } = require('../js/dome-pack.js');
 const { headPoseApply, headPoseScale } = require('../js/head-pose.js');
-const { STAGE_SIZE_WIDEN } = require('../js/stage-size.js');
+const { domePackPetals } = require('../js/dome-pack.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
 const scene3d = createScene3d({ ...catalog, library: LIBRARY });
@@ -53,8 +53,9 @@ test('nudge moves the stem a step on screen without settling the others', () => 
 });
 
 test('a bud on the far side of the dome stays there when nudged or dragged in the side view', () => {
-  const s = scene3d.arrange(stems(51), 3), back = s.filter(t => camFacing(t, 'side') < -.1);
-  assert.ok(back.length > 0, 'the 51-stem dome has buds on its far side');
+  /* the WebGL packing's cap is near flat (js/dome-pack.js DOME_PACK_CAP 30°): from the raised side camera no bud faces
+     away, so there is no far side to keep; the rule is checked wherever one does */
+  const s = scene3d.arrange(stems(51), 3), back = s.filter(t => camFacing(t, 'side') < 0);
   const gap = (a, b) => Math.hypot(a.az - b.az, a.tilt - b.tilt);
   for (const t of back) {
     const still = scene3d.nudge(s, t.id, 0, 0, 'side').find(x => x.id === t.id);
@@ -211,27 +212,28 @@ test('51 stems: from above the heads close up, at most 2% of paper shows inside'
   assert.ok(share <= .02, `${(share * 100).toFixed(1)}% open`);
 });
 
-/* the stage from above: the dome the WebGL stage draws (js/app.js: tiltMax 68, heads by their centimetres), its heads as
-   drawn (size / 2 × STAGE_SIZE_WIDEN). Share of the inner plan (80% of the flowers' reach) no flower's disc covers */
+/* the stage from above: the dome the WebGL stage draws (heads by their centimetres), its heads as discs of their petals
+   (size / 2 × domePackPetals). The heads only touch (js/dome-pack.js KISS: they cut through each other before, the user
+   2026-12-05), so round heads leave small gaps between three of them (.15 of a head when packed perfectly); no gap inside
+   the rim ring may be wider than STAGE_HOLE_MAX of a head */
 const stage3d = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: DOME_PACK_CAP, headPow: 1 });
-const STAGE_OPEN_MAX = .03, STAGE_OPEN_STEP = 1;   // share; the grid's step, scene units
-function stageOpenShare(list) {
+const STAGE_HOLE_MAX = .6, STAGE_HOLE_STEP = .5;   // × a head's petal diameter; the grid's step, scene units
+function stageHole(list) {
   const H = stage3d.layout3d(list).heads.filter(h => !h.filler)
-    .map(h => ({ x: h.head.x, z: h.head.z, r: h.size / 2 * STAGE_SIZE_WIDEN }));
-  if (H.length < 2) return 0;
-  const reach = Math.max(...H.map(h => Math.hypot(h.x, h.z))) * .8;
-  let all = 0, open = 0;
-  for (let x = -reach; x <= reach; x += STAGE_OPEN_STEP) for (let z = -reach; z <= reach; z += STAGE_OPEN_STEP) {
-    if (Math.hypot(x, z) > reach) continue;
-    all++;
-    if (!H.some(h => Math.hypot(x - h.x, z - h.z) < h.r)) open++;
+    .map(h => ({ x: h.head.x, z: h.head.z, r: h.size / 2 * domePackPetals(h.kind) }));
+  if (H.length < 3) return 0;
+  const r = H.reduce((sum, h) => sum + h.r, 0) / H.length, inner = Math.max(...H.map(h => Math.hypot(h.x, h.z))) - r;
+  let widest = 0;
+  for (let x = -inner; x <= inner; x += STAGE_HOLE_STEP) for (let z = -inner; z <= inner; z += STAGE_HOLE_STEP) {
+    if (Math.hypot(x, z) > inner) continue;
+    widest = Math.max(widest, Math.min(...H.map(h => Math.hypot(x - h.x, z - h.z) - h.r)));
   }
-  return open / all;
+  return widest / r;   // the empty disc's diameter over a head's
 }
-for (const p of catalog.presets) test(`preset "${p.name}" on the stage: from above at most 3% of paper shows inside, seeds 1–3`, () => {
-  const open = [1, 2, 3].map(seed => ({ seed, share: stageOpenShare(stage3d.arrange(stemsOf(p), seed)) }))
-    .filter(({ share }) => share > STAGE_OPEN_MAX);
-  assert.deepEqual(open.map(({ seed, share }) => `seed ${seed}: ${(share * 100).toFixed(1)}%`), []);
+for (const p of catalog.presets) test(`preset "${p.name}" on the stage: from above no gap inside wider than ${STAGE_HOLE_MAX} of a head, seeds 1–3`, () => {
+  const wide = [1, 2, 3].map(seed => ({ seed, hole: stageHole(stage3d.arrange(stemsOf(p), seed)) }))
+    .filter(({ hole }) => hole > STAGE_HOLE_MAX);
+  assert.deepEqual(wide.map(({ seed, hole }) => `seed ${seed}: ${hole.toFixed(2)}`), []);
 });
 
 /* ---------- stage 3: the bouquet in a photo wrap ---------- */
@@ -352,11 +354,12 @@ test('headPow reaches the layout: a hydrangea is drawn by its centimetres', () =
 test('without headPow the 3D layout keeps the softened sizes', () => {
   const s = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68 });
   const { heads } = s.layout3d(s.arrange(stemsOf(catalog.presets[0]), 1));
-  heads.forEach(h => assert.ok(Math.abs(h.size - domeHeadSize(catalog.kinds[h.kind]) * (h.filler ? 1 : headPoseScale(h.id))) < 1e-9));
+  /* the flowers: greenery may be shortened where it is seated in the paper (js/wrap-geom.js wrapGeomSeatGreens) */
+  heads.filter(h => !h.filler).forEach(h => assert.ok(Math.abs(h.size - domeHeadSize(catalog.kinds[h.kind]) * headPoseScale(h.id)) < 1e-9));
 });
 
 /* ---------- the WebGL stage on the dome packing (js/dome-pack.js): a dropped bud swaps places ---------- */
-const { domePack, domePackHeads } = require('../js/dome-pack.js');
+const { domePack, domePackHeads, domePackRadius } = require('../js/dome-pack.js');
 const stage = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68, headPow: 1 });
 const packSize = k => domeHeadSize(k, 1);
 const RAD = Math.PI / 180;
@@ -441,10 +444,11 @@ test('remove takes the stem out and keeps manual buds where they are', () => {
 
 test('layout3d heads come from domePackHeads; in a wrap the greenery is seated over the paper (js/wrap-geom.js)', () => {
   const s = classic(), lay = stage.layout3d(s, { wrapped: false });
-  assert.equal(lay.R, domePack(s, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind }).R);
+  assert.equal(lay.R, domePackRadius(s, catalog.kinds, packSize, scaleOfKind));
+  assert.equal(lay.sphere, domePack(s, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind }).R);
   assert.deepEqual(lay.heads, headPoseApply(domePackHeads(s, catalog.kinds, lay.R, packSize, scaleOfKind), 1));
   const { wrapGeomSeatGreens } = require('../js/wrap-geom.js');
-  assert.deepEqual(stage.layout3d(s), { R: lay.R, heads: wrapGeomSeatGreens(lay.heads, lay.R) });
+  assert.deepEqual(stage.layout3d(s), { R: lay.R, sphere: lay.sphere, heads: wrapGeomSeatGreens(lay.heads, lay.R) });
   assert.deepEqual(stage.layout3d(s, { wrapped: true }), stage.layout3d(s));
 });
 
@@ -469,8 +473,8 @@ test('an old link is re-laid by the new packing, same kinds and counts', () => {
   assert.ok(laid.filter(s => !isFiller(s)).every(s => s.tilt <= 68));
 });
 
-test('LAYOUT_VERSION is 3', () => {
-  assert.equal(stage.LAYOUT_VERSION, 3);
+test('LAYOUT_VERSION is 4', () => {
+  assert.equal(stage.LAYOUT_VERSION, 4);
 });
 
 /* ---------- poses on the stage (js/head-pose.js) ---------- */
@@ -481,19 +485,19 @@ test('layout3d poses the heads: every head has a twist; the same stems and seed 
   const s = classic(), a = stage.layout3d(s, { seed: 2, wrapped: false }), b = stage.layout3d(s, { seed: 2, wrapped: false });
   assert.ok(a.heads.length > 0 && a.heads.every(h => Number.isFinite(h.twist)));
   assert.deepEqual(a, b);
-  const R = domePack(s, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind }).R;
+  const R = domePackRadius(s, catalog.kinds, packSize, scaleOfKind);
   assert.equal(a.R, R);
   assert.deepEqual(a.heads, headPoseApply(domePackHeads(s, catalog.kinds, R, packSize, scaleOfKind), 2));
 });
 
 /* flowers only: in a wrap a seated sprig (js/wrap-geom.js wrapGeomSeatGreens) may be drawn at another length after
    «Перемешать», since the shuffle moves it and its seating changes with it */
-test('layout3d: «Перемешать» (seed+1) changes leans but not the flowers\' twists or sizes', () => {
+test('layout3d: «Перемешать» (seed+1) keeps the flowers\' twists and sizes, and every head looks straight up', () => {
   const s = classic(), a = stage.layout3d(s, { seed: 1 }).heads, b = stage.layout3d(s, { seed: 2 }).heads;
   const flowerLook = hs => hs.filter(h => !h.filler).map(h => [h.id, h.twist, h.size]);
   assert.deepEqual(a.map(h => h.id), b.map(h => h.id));
   assert.deepEqual(flowerLook(a), flowerLook(b));
-  assert.ok(a.some((h, i) => !h.filler && angleBetween(h.dir, b[i].dir) > .5), 'some lean differs');
+  for (const h of [...a, ...b].filter(h => !h.filler)) assert.ok(angleBetween(h.dir, { x: 0, y: 1, z: 0 }) < 1e-6, `#${h.id} looks up`);
 });
 
 test('an old link with manual buds opens with none manual', () => {
