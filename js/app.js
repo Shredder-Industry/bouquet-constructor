@@ -69,6 +69,20 @@
     update({stems: SCENE.remove(state.stems, state.stems[idx].id)}, {rearrange:false});
   }
 
+  /* a count typed in the stepper: the bouquet gets that many of the kind at once (js/bouquet.js countTarget). Many in or
+     out at a time re-arranges the dome, as a preset does: one by one would glide every bud a hundred times */
+  function setCountTo(kind, text) {
+    const have = countOf(kind), want = countTarget(text, {have, total: state.stems.length, max: MAX_STEMS});
+    if (want === have) { renderCatalog(); return; }
+    if (want > have) {
+      const r = rng(state.nextId * 31);
+      update({stems: [...state.stems, ...Array.from({length: want - have}, () => newStem(kind, r))]});
+      return;
+    }
+    const drop = new Set(state.stems.filter(s => s.kind === kind).slice(want).map(s => s.id));
+    update({stems: state.stems.filter(s => !drop.has(s.id))});
+  }
+
   function setGift(key, delta) {
     const n = clamp((state.gifts[key] || 0) + delta, 0, GIFT_MAX);
     const {[key]: _, ...rest} = state.gifts;
@@ -212,7 +226,9 @@
     const control = n
       ? `<div class="stepper" role="group" aria-label="Количество: ${esc(name)}">`
         + `<button type="button" data-${attr}="${key}" data-d="-1" aria-label="Убрать один: ${esc(name)}">${icon('minus')}</button>`
-        + `<output aria-live="polite">${n}</output>`
+        + (attr === 'kind'
+          ? `<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${n}" data-count="${key}" aria-label="Сколько: ${esc(name)}">`
+          : `<output aria-live="polite">${n}</output>`)
         + `<button type="button" data-${attr}="${key}" data-d="1" aria-label="Добавить ещё: ${esc(name)}"${canAdd ? '' : ' disabled'}>${icon('plus')}</button></div>`
       : `<button type="button" class="add" data-${attr}="${key}" data-d="1" aria-label="Добавить: ${esc(name)}"${canAdd ? '' : ' disabled'}>${icon('plus')}<span>Добавить</span></button>`;
     return `<div class="row-item${n ? ' on' : ''}"><div class="thumb">${art}</div>`
@@ -452,6 +468,16 @@
       update({card: {...state.card, on: b.dataset.card === 'on'}}, {rearrange:false});
       if (state.card.on) $('cardText').focus();
     }
+  });
+  /* the stepper's number is a field: type a count, Enter or leaving the field applies it */
+  const panelEl = document.querySelector('.panel');
+  panelEl.addEventListener('change', ev => {
+    const f = ev.target.closest('input[data-count]');
+    if (f && hasKey(KINDS, f.dataset.count)) setCountTo(f.dataset.count, f.value);
+  });
+  panelEl.addEventListener('focusin', ev => { if (ev.target.matches('input[data-count]')) ev.target.select(); });
+  panelEl.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' && ev.target.matches('input[data-count]')) { ev.preventDefault(); ev.target.blur(); }
   });
   $('status').addEventListener('click', ev => {
     const b = ev.target.closest('[data-plus]');

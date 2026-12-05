@@ -64,4 +64,12 @@ const priceOf = (counts, map) => Object.entries(counts || {}).reduce((a, [k, n])
 const presetPrice = (p, catalog) => priceOf(p.items, catalog.kinds) + catalog.wraps[p.wrap].price + priceOf(p.gifts, catalog.gifts);
 const presetStems = p => Object.values(p.items).reduce((a, n) => a + n, 0);
 
-if (typeof module !== 'undefined') module.exports = { sanitizeBouquet, orderLines, orderTotal, matchingPreset, presetPrice, presetStems };
+/* a count typed in a stepper (text) as the number of that kind to keep: a whole number from 0 up to what the bouquet's
+   maximum leaves (the other kinds stay); anything not a number keeps the count it had */
+function countTarget(text, { have, total, max }) {
+  const n = Number(String(text).trim());
+  if (String(text).trim() === '' || !Number.isFinite(n)) return have;
+  return clampTo(Math.trunc(n), 0, max - (total - have));
+}
+
+if (typeof module !== 'undefined') module.exports = { sanitizeBouquet, orderLines, orderTotal, matchingPreset, presetPrice, presetStems, countTarget };

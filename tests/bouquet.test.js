@@ -88,3 +88,22 @@ test('sanitize keeps layout, drops a negative or non-integer one', () => {
   assert.equal(layoutOf(0), 0);
   for (const bad of [-1, 1.5, '2', null, undefined, NaN]) assert.equal(layoutOf(bad), 0, String(bad));
 });
+
+/* the stepper's typed count (js/app.js): how many of one kind the bouquet ends up with */
+const { countTarget } = require('../js/bouquet.js');
+
+test('countTarget: a typed count is kept when it fits', () => {
+  assert.equal(countTarget('25', { have: 3, total: 10, max: 201 }), 25);
+  assert.equal(countTarget('0', { have: 3, total: 10, max: 201 }), 0);
+});
+
+test('countTarget: the bouquet never passes its maximum, other kinds kept', () => {
+  assert.equal(countTarget('500', { have: 3, total: 10, max: 201 }), 194);
+});
+
+test('countTarget: a fraction or a sign is cleaned; junk keeps the count', () => {
+  assert.equal(countTarget('12.7', { have: 3, total: 10, max: 201 }), 12);
+  assert.equal(countTarget('-4', { have: 3, total: 10, max: 201 }), 0);
+  assert.equal(countTarget('', { have: 3, total: 10, max: 201 }), 3);
+  assert.equal(countTarget('abc', { have: 3, total: 10, max: 201 }), 3);
+});

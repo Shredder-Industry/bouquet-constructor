@@ -170,6 +170,8 @@ body.returning .intro{display:none}
 .stepper button{width:var(--tap);height:var(--tap);border:0;background:transparent;color:inherit;display:inline-grid;place-items:center;padding:0}
 .stepper button:disabled{opacity:.45;cursor:not-allowed}
 .stepper output{min-width:22px;text-align:center;font-weight:800;font-size:15px}
+.stepper input{width:4ch;min-width:22px;height:calc(var(--tap) - 12px);padding:0;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;font-weight:800;font-size:16px;text-align:center}
+.stepper input:focus{outline:2px solid currentColor;outline-offset:-2px;background:rgba(255,255,255,.12)}
 .list-empty{margin:0;padding:var(--s-5);border:1px dashed var(--line-strong);border-radius:var(--r-md);color:var(--text2);text-align:center}
 
 /* presets */

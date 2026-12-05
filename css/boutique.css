@@ -79,8 +79,8 @@ body{font:400 15px/23px var(--f-ui);letter-spacing:-.005em}
 .stepper{background:var(--text);color:var(--bg)}
 .stepper.pop{animation:stepper-in .45s var(--spring)}
 @keyframes stepper-in{from{transform:scale(.7);opacity:0}}
-.stepper output{font-weight:500}
-.stepper output.bump{animation:bump .35s var(--spring)}
+.stepper output,.stepper input{font-weight:500}
+.stepper output.bump,.stepper input.bump{animation:bump .35s var(--spring)}
 @keyframes bump{40%{transform:translateY(-4px) scale(1.25)}}
 
 /* presets, options */

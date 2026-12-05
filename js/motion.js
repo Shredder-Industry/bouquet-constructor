@@ -85,11 +85,12 @@
   function bumpSteppers(root) {
     const now = new Map();
     root.querySelectorAll('.stepper').forEach(st => {
-      const key = st.getAttribute('aria-label'), out = st.querySelector('output');
-      now.set(key, out.textContent);
+      /* a flower's count is a field (js/app.js), a gift's an output: both carry .value */
+      const key = st.getAttribute('aria-label'), out = st.querySelector('output, input');
+      now.set(key, out.value);
       if (!primed || reduced()) return;
       if (!lastCounts.has(key)) st.classList.add('pop');
-      else if (lastCounts.get(key) !== out.textContent) out.classList.add('bump');
+      else if (lastCounts.get(key) !== out.value) out.classList.add('bump');
     });
     lastCounts.clear(); now.forEach((v, k) => lastCounts.set(k, v)); primed = true;
   }
