@@ -3,7 +3,7 @@
    measured from its alpha channel (tools/flower-measure.js), written into the FLOWER_VIEWS block of js/library.js.
    The side shot of each kind is the one chosen in fal/picks.txt ("kind=file").
    With kind arguments only those kinds are cropped and only their FLOWER_VIEWS entries are rewritten (the others are kept
-   as they are); a kind without a picks.txt line takes <kind>_side.png, and a kind not in the library yet is taken for greenery.
+   as they are); a kind without a picks.txt line takes <kind>_side.png (with or without kind arguments), and a kind not in the library yet is taken for greenery.
 
    Usage: npm run prep:flowers [kind ...]   (needs `npm install` for sharp; the site itself loads none of this) */
 
@@ -38,10 +38,9 @@ async function picksFor(named) {
   return existsSync(join(SRC, 'picks.txt')) ? picks() : {};
 }
 
-function sourceOf(kind, shot, chosen, named) {
+function sourceOf(kind, shot, chosen) {
   if (shot !== 'side') return join(SRC, `${kind}_${shot}.png`);
   if (chosen[kind]) return join(SRC, chosen[kind]);
-  if (!named) throw new Error(`${SRC}/picks.txt: no side shot chosen for ${kind}`);
   return join(SRC, `${kind}_side.png`);
 }
 
@@ -103,7 +102,7 @@ async function main() {
   for (const kind of named.length ? named : Object.keys(LIBRARY.flowers)) {
     views[kind] = {};
     for (const shot of SHOTS) {
-      const file = sourceOf(kind, shot, chosen, named.length > 0);
+      const file = sourceOf(kind, shot, chosen);
       const { view, bytes } = await namingFile(file, () => prepShot(kind, shot, file));
       views[kind][shot] = view;
       total += bytes;

@@ -265,7 +265,7 @@ test('scaleOf after an edit: dropSwap / insert / remove keep overlaps ≤ PEN wi
 const { wrapGeomPaperShape, wrapGeomHeadPoints, WRAP_GEOM_GREEN_SINK } = require('../js/wrap-geom.js');
 const { HEAD_SHAPES } = require('../js/head-shapes-data.js');
 
-const LEAF = 'leaf_pitt', LEAF_POKE_TOLERANCE = .5;
+const LEAF = 'leaf_pitt', LEAF_POKE_TOLERANCE = .005;   // × R, as the other checks
 const leafStage = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68, headPow: 1 });
 const azimuth = (x, z) => Math.atan2(z, x);
 
@@ -281,7 +281,7 @@ test('15 leaves on 5 roses: every sprig is in a gap or the collar, none poke thr
     sprigs.forEach(h => {
       assert.ok(Object.values(h.head).every(Number.isFinite) && h.size > 0, `seed ${seed}: sprig #${h.id} is finite`);
       const deep = Math.max(0, ...wrapGeomHeadPoints([h])
-        .filter(p => Math.hypot(p.x, p.z) > shape.radiusAt(p.y, azimuth(p.x, p.z)) + LEAF_POKE_TOLERANCE)
+        .filter(p => Math.hypot(p.x, p.z) > shape.radiusAt(p.y, azimuth(p.x, p.z)) + LEAF_POKE_TOLERANCE * R)
         .map(p => (shape.edgeAt(azimuth(p.x, p.z)) - WRAP_GEOM_GREEN_SINK * R - p.y) / R));
       assert.equal(deep, 0, `seed ${seed}: sprig #${h.id} pokes ${deep.toFixed(3)} R through the paper`);
     });

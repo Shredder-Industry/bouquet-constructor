@@ -42,7 +42,6 @@ export function createWorld(canvas, level) {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  /* the sun, its shadow box and the floor follow the bouquet's size; footY: where the stems end (js/stage-size.js) */
   /* the sun, its shadow box and the floor follow the bouquet's size; footY: where the stems end (js/stage-size.js).
      With the bouquet's top and reach the shadow box is the bouquet's own box seen from the sun (an asymmetric fit):
      a square box big enough for honest long stems blurred the heads' and paper's shadows three times over */

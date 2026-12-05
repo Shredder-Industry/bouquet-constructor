@@ -19,7 +19,13 @@ test('the sun stands at 4R from the origin', () => {
 
 test('the sun is turned SUN_TURN_DEG from +X towards +Z', () => {
   const { x, z } = sunPosition(R);
-  assert.ok(Math.abs(deg(Math.atan2(z, x)) - SUN_TURN_DEG) < 1e-9);
+  const diff = (deg(Math.atan2(z, x)) - SUN_TURN_DEG + 720) % 360;
+  assert.ok(Math.min(diff, 360 - diff) < 1e-9);
+});
+
+test('the sun is back-left of the bouquet, so the side camera (at +Z) sees the shadow in front', () => {
+  const { x, z } = sunPosition(R);
+  assert.ok(x < 0 && z < 0, `sun at x ${x}, z ${z}`);
 });
 
 test("the heads' shadow falls under the bouquet: shadowOffset(R, 1.2R, −4R) ≤ .8 R", () => {

@@ -1,7 +1,7 @@
 /* Where the sun stands. Nearly overhead, so the bouquet's shadow falls right under it at the stems' feet instead of off
    to one side; turned to the back-left, so the side camera sees the soft shadow in front. No three import: tests read it. */
 export const SUN_TILT_DEG = 8;     // from the vertical
-export const SUN_TURN_DEG = 135;   // from +X towards +Z
+export const SUN_TURN_DEG = 225;   // from +X towards +Z: x < 0, z < 0, the back-left (the camera looks from +Z)
 const SUN_DISTANCE = 4;            // × R
 
 const rad = (deg) => deg * Math.PI / 180;

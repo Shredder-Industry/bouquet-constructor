@@ -9,6 +9,7 @@ const BOUQUETS = {
   'Много зелени': { rose_powder: 7, peony_white: 2, eucalyptus: 5, gypsophila: 4, lavender: 3 },
   'Пионы + тюльпаны + ромашки': { peony_pink: 3, tulip_yellow: 6, daisy: 6, eucalyptus: 2 },
   ...Object.fromEntries(SHOP.presets.map(p => [`preset ${p.name}`, p.items])),
+  'Мишка и пионы + листья': { peony_pink: 3, peony_white: 2, eucalyptus: 3, leaf_pitt: 3 },
   '51 гортензия': { hydrangea_blue: 51 },
   '1 роза': { rose_red: 1 },
   'только зелень': { eucalyptus: 3, gypsophila: 2, lavender: 2 },

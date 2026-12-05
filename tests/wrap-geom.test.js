@@ -178,6 +178,7 @@ const HUG_ALLOWANCE = {
   'preset Классика': .15,              // mixed sizes on the rim (two eucalyptus collar, two wrapped)
   'preset Весенний': .13,              // mixed sizes on the rim
   'preset Мишка и пионы': .13,         // big peonies beside small heads
+  'Мишка и пионы + листья': .13,       // the preset's flowers (big peonies beside small heads) plus three sprigs; the paper holds the flowers only, so the gap is the preset's
   'preset Сладкое утро': .16,          // mixed sizes on the rim
   'preset Для мамы': .16,              // greenery sprigs below the edge between the heads
   'preset Детский праздник': .20,      // few heads of very different sizes: wide dips at the rim
@@ -223,7 +224,7 @@ test('the paper ignores greenery: its radius with the sprigs equals without them
   for (const { name, seed, heads: hs, R: r } of seeded) {
     const flowers = hs.filter(h => !h.filler);
     if (!flowers.length || flowers.length === hs.length) continue;
-    const all = wrapGeomPaperShape(hs, r), only = wrapGeomPaperShape(flowers, r);
+    const all = wrapGeomPaperShape(hs, r), only = wrapGeomPaperShape(flowers.map(h => ({ ...h })), r);   // fresh objects: the shape memo is not reused
     assert.equal(all.collar, undefined, 'no collar in the result');
     let worst = 0;
     for (let i = 0; i < 48; i++) {
