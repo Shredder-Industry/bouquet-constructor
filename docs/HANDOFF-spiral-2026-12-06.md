@@ -41,3 +41,10 @@ Spike contact: 0 visible cuts for 9 to 201 roses (`node cut-check.js`, scratchpa
 - Git identity is not configured on the machine: ask before committing.
 - The owner's bouquet backups are in the browser's localStorage: `spike-backup-state` (the sunflower preset), `spike-backup-state-2` (51 roses).
 - Dev server: `http://localhost:8000/index.html?engine=webgl&splash=0&spiral=1`.
+
+## Check scripts (tools/spiral-checks/)
+Run from the repo root, plain node, no install.
+- `SEPAL=.6 node tools/spiral-checks/cut-check.js .93 201` — do heads cut into each other, and the k-th nearest neighbours.
+  Expected now: `cutting >2%: 0`, inner k-th neighbours ≈ 0.70–1.04 for 201 roses (51 roses: ≈ 0.68–1.04).
+- `node tools/spiral-checks/perf.js spiral 51,101,201` — layout time (`app` = the real app path, `spiral` = the spike).
+  Baseline at 201: domePack ≈ 0.56 s, spike heads ≈ 1.1 s. Use it for next step 1 (speed).
