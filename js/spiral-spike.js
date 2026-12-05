@@ -125,13 +125,23 @@
     const flowersOnly = pts.filter(p => !p.h.filler);
     if (P.phyl) seedSpiral(flowersOnly, pts.filter(p => p.h.filler));
     const pull = P.phyl ? 0 : ROUNDS;
+    /* each head's widest reach: a pair farther apart than the two summed (× DENS) cannot touch, so it is skipped before
+       the angle and the outlines are looked up (reachOf never exceeds it, so the result is the same) */
+    const reachMax = pts.map(p => {
+      const prof = profileOf(p.h.kind);
+      if (!prof || p.h.filler) return reachOf(p, 0);
+      return Math.max(...prof.r) * p.h.size / prof.width * WIDEN();
+    });
     for (let k = 0; k < pull + RELAX; k++) {
       const rim = Math.max(1, ...flowersOnly.map(p => Math.hypot(p.x, p.z)));
       const y = p => R - dome * (p.x * p.x + p.z * p.z) / rim;
       if (k < pull) pts.forEach(p => { p.x *= 1 - GATHER; p.z *= 1 - GATHER; });
       for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
         const a = pts[i], b = pts[j];
-        const dx = a.x - b.x, dz = a.z - b.z, dy = y(a) - y(b);
+        const dx = a.x - b.x, dz = a.z - b.z, far = (reachMax[i] + reachMax[j]) * P.dens;
+        if (dx > far || -dx > far || dz > far || -dz > far) continue;
+        const dy = y(a) - y(b);
+        if (dy > far || -dy > far) continue;
         const ang = Math.atan2(dz, dx);   // from b toward a
         const d = Math.hypot(dx, dy, dz), need = (reachOf(a, ang + Math.PI) + reachOf(b, ang)) * P.dens;
         if (d >= need) continue;
@@ -159,7 +169,12 @@
       const sec = ((Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 1) * BINS) % BINS) + BINS) % BINS;
       r[b][sec] = Math.max(r[b][sec], Math.hypot(x, z));
     }
-    const solid = { y0, y1, r, width: s.width };
+    /* the solid's reach (model units): a point farther from the axis, or off its height span, is outside it */
+    const rMax = Math.max(0, ...r.map(band => Math.max(...band)));
+    /* the bloom's own points (model point indices), so a head's sepals are skipped without a look */
+    const bloom = [];
+    for (let i = 0; i < s.points.length / 3; i++) if (s.points[i * 3 + 1] >= floor) bloom.push(i);
+    const solid = { y0, y1, r, width: s.width, rMax, bloom };
     solids.set(kind, solid);
     return solid;
   }
@@ -177,13 +192,20 @@
   /* how deep a's drawn points reach into b's solid, scene units (0: none does) */
   function depthInto(a, b, ptsA = headShapePoints(a, HEAD_SHAPES[a.kind])) {
     const solid = solidOf(b.kind), k = b.size / solid.width * WIDEN();
-    const modelA = HEAD_SHAPES[a.kind].points, floorA = bloomFloor(a.kind), floorB = bloomFloor(b.kind);
+    const bloomA = solidOf(a.kind).bloom, floorB = bloomFloor(b.kind);
     const q0 = turnFromUp(b.dir), q = { x: -q0.x, y: -q0.y, z: -q0.z, w: q0.w };
     const c = Math.cos(b.twist || 0), s = Math.sin(b.twist || 0);
+    /* a cheap cull before the turn: height along b's axis and distance off it, with a hair of slack so no point the exact
+       test below would keep is lost to rounding */
+    const dl = Math.hypot(b.dir.x, b.dir.y, b.dir.z) || 1, ax = b.dir.x / dl, ay = b.dir.y / dl, az = b.dir.z / dl;
+    const SLACK = 1e-6, lo = (Math.max(solid.y0, floorB) - SLACK) * k, hi = (solid.y1 + SLACK) * k;
+    const reach2 = (solid.rMax * k * (1 + SLACK)) ** 2 + SLACK;
     let deepest = 0;
-    for (let i = 0; i < ptsA.length; i++) {
-      if (modelA[i * 3 + 1] < floorA) continue;
-      const p = ptsA[i], l = rotate(q, [p.x - b.head.x, p.y - b.head.y, p.z - b.head.z]);
+    for (const i of bloomA) {
+      const p = ptsA[i], wx = p.x - b.head.x, wy = p.y - b.head.y, wz = p.z - b.head.z;
+      const along = wx * ax + wy * ay + wz * az;
+      if (along < lo || along > hi || wx * wx + wy * wy + wz * wz - along * along > reach2) continue;
+      const l = rotate(q, [wx, wy, wz]);
       const my = l[1] / k;
       if (my < Math.max(solid.y0, floorB) || my > solid.y1) continue;
       const mx = (l[0] * c - l[2] * s) / k, mz = (l[0] * s + l[2] * c) / k;
@@ -204,12 +226,16 @@
       /* the hand keeps closing (all but the last SETTLE rounds), so a pair pushed a little too far comes back to touch */
       const squeeze = round < CUT_ROUNDS - CUT_SETTLE ? CUT_SQUEEZE : 0;
       const moves = list.map(h => ({ x: -h.plan.x * squeeze, z: -h.plan.z * squeeze }));
-      const pts = list.map(h => headShapePoints(h, HEAD_SHAPES[h.kind]));
+      /* a head's drawn points, made only for heads that have a near neighbour this round */
+      const pts = new Array(list.length);
+      const ptsOf = i => pts[i] || (pts[i] = headShapePoints(list[i], HEAD_SHAPES[list[i].kind]));
       let any = false;
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
         const a = list[i], b = list[j];
-        if (Math.hypot(a.head.x - b.head.x, a.head.y - b.head.y, a.head.z - b.head.z) > (a.size + b.size) * WIDEN() * .6) continue;
-        const d = Math.max(depthInto(a, b, pts[i]), depthInto(b, a, pts[j]));
+        const hx = a.head.x - b.head.x, hy = a.head.y - b.head.y, hz = a.head.z - b.head.z, near = (a.size + b.size) * WIDEN() * .6;
+        if (hx > near || -hx > near || hy > near || -hy > near || hz > near || -hz > near) continue;
+        if (Math.hypot(hx, hy, hz) > near) continue;
+        const d = Math.max(depthInto(a, b, ptsOf(i)), depthInto(b, a, ptsOf(j)));
         if (d <= CUT_TOL * Math.min(a.size, b.size)) continue;
         any = true;
         const dx = a.plan.x - b.plan.x, dz = a.plan.z - b.plan.z, plan = Math.hypot(dx, dz) || 1e-6;
