@@ -28,6 +28,7 @@ const WRAP_GEOM_WAIST = -.35;                           // the edge over the wid
 const WRAP_GEOM_FRONT_DROP = .3;                        // the front edge this much lower (× mean head radius): faces show
 const WRAP_GEOM_AIR_RISE = .35;                         // × R above the tie: the air grows to its full width
 const WRAP_GEOM_SKIRT_FLARE = .35;                      // the paper under the tie opens this share of the tie's radius
+const WRAP_GEOM_SPIKE_CLEAR = .05;                      // × a mean flower's size: the spike's paper off the outline
 const WRAP_GEOM_FOLDS = 14, WRAP_GEOM_FOLD_DEPTH = .018;   // soft folds round the bouquet, × R deep
 const WRAP_GEOM_RIM_TURN = .025;                        // × R: the rim turns out a little (up⁴)
 const WRAP_GEOM_NU = 192, WRAP_GEOM_NV = 48;            // the sheet's grid: round the bouquet × from under the tie to the edge
@@ -294,13 +295,18 @@ function wrapGeomPaper(heads, R) {
   const NU = WRAP_GEOM_NU, NV = WRAP_GEOM_NV;
   /* SPIKE (?spiral=1): the rim doesn't turn out, it stays against the heads */
   const rimTurn = typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? 0 : WRAP_GEOM_RIM_TURN;
+  /* SPIKE: the sheet hugs the heads' sampled outline, but the stage draws each head's full mesh, whose petal edges between
+     the outline's points reach a little further: a rim petal stood through the paper as a dark dot. A small clearance. */
+  const flowers = heads.filter(h => !h.filler);
+  const clear = typeof SPIRAL_SPIKE_ROUND !== 'undefined' && flowers.length
+    ? WRAP_GEOM_SPIKE_CLEAR * flowers.reduce((sum, h) => sum + h.size, 0) / flowers.length : 0;
   const pos = new Float32Array((NU + 1) * (NV + 1) * 3), uv = new Float32Array((NU + 1) * (NV + 1) * 2);
   for (let i = 0; i <= NU; i++) {
     const a = i / NU * 2 * Math.PI, edge = shape.edgeAt(a);
     const fold = (1 - Math.cos(a * WRAP_GEOM_FOLDS + Math.sin(a * 3) * .8)) / 2;   // 0..1, uneven like real paper
     for (let j = 0; j <= NV; j++) {
       const s = j / NV, y = bottom + (edge - bottom) * s, up = Math.max(0, (y - yt) / (edge - yt));
-      const r = shape.radiusAt(y, a) + WRAP_GEOM_FOLD_DEPTH * R * fold * Math.sqrt(up) + Math.pow(up, 4) * rimTurn * R;
+      const r = shape.radiusAt(y, a) + clear * Math.sqrt(up) + WRAP_GEOM_FOLD_DEPTH * R * fold * Math.sqrt(up) + Math.pow(up, 4) * rimTurn * R;
       const k = j * (NU + 1) + i;
       pos.set([Math.cos(a) * r, y, Math.sin(a) * r], 3 * k);
       uv.set([i / NU * WRAP_GEOM_UV_U, s * WRAP_GEOM_UV_V], 2 * k);

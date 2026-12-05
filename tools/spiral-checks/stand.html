@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- The stand: every ready bouquet (js/shop.js presets) on one sheet, side or top, with the spiral spike or without.
+     Each frame opens the app with ?stand=N (js/app.js): the preset laid from a fixed seed, the stage alone, nothing saved.
+     Open from the dev server: /tools/spiral-checks/stand.html (?view=top, ?spiral=0) -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Стенд: готовые букеты</title>
+<style>
+  body { margin: 0; font: 14px/1.3 system-ui, sans-serif; background: #e6e6e6; color: #222; }
+  header { display: flex; gap: 8px; align-items: center; padding: 6px 14px; position: sticky; top: 0; background: #e6e6e6; z-index: 1; }
+  header a { padding: 6px 12px; border-radius: 8px; background: #fff; color: inherit; text-decoration: none; border: 1px solid #ddd; }
+  header a.on { background: #222; color: #fff; border-color: #222; }
+  main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 14px 14px; }
+  figure { margin: 0; background: #fff; border-radius: 10px; overflow: hidden; }
+  figcaption { padding: 4px 10px; font-weight: 600; }
+  iframe { display: block; width: 100%; aspect-ratio: 16 / 10; border: 0; }
+</style>
+</head>
+<body>
+<header></header>
+<main></main>
+<script src="../../js/shop.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const view = q.get('view') === 'top' ? 'top' : 'side', spiral = q.get('spiral') !== '0';
+  const link = (label, v, s) => {
+    const on = v === view && s === spiral;
+    return `<a class="${on ? 'on' : ''}" href="?view=${v}&spiral=${s ? 1 : 0}">${label}</a>`;
+  };
+  document.querySelector('header').innerHTML = '<b>Стенд</b>'
+    + link('Проба сбоку', 'side', true) + link('Проба сверху', 'top', true)
+    + link('Обычный сбоку', 'side', false) + link('Обычный сверху', 'top', false);
+  document.querySelector('main').innerHTML = SHOP.presets.map((p, i) =>
+    `<figure><figcaption>${i + 1}. ${p.name} · ${Object.values(p.items).reduce((a, b) => a + b, 0)} шт</figcaption>`
+    + `<iframe loading="lazy" src="../../index.html?engine=webgl&splash=0&stand=${i}&view=${view}${spiral ? '&spiral=1' : ''}"></iframe></figure>`).join('');
+</script>
+</body>
+</html>

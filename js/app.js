@@ -39,7 +39,12 @@
     } catch (e) { /* storage unavailable: start from a preset */ }
     return false;
   }
+  /* a stand page (tools/spiral-checks/stand.html): ?stand=N shows ready bouquet N, laid from a fixed seed, the stage
+     filling the window, and never touches the visitor's saved bouquet */
+  const STAND_QUERY = new URLSearchParams(location.search);
+  const STAND = STAND_QUERY.has('stand') ? PRESETS[Number(STAND_QUERY.get('stand'))] || null : null;
   function save() {
+    if (STAND) return;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* not persisted in this browser */ }
   }
 
@@ -611,9 +616,17 @@
   else contact.hidden = true;
   $('cardPrice').textContent = '+' + rub(CARD.price);
 
-  const returning = load();
+  if (STAND) {
+    const r = rng(Number(STAND_QUERY.get('stand')) + 1), view = STAND_QUERY.get('view') === 'top' ? 'top' : 'side';
+    const stems = Object.entries(STAND.items).flatMap(([kind, n]) => Array.from({length:n}, () => newStem(kind, r)));
+    document.body.classList.add('stand');
+    document.body.append($('stageBox'));   // the stage alone: css/app.css hides the rest of the page
+    update({stems, gifts: {}, wrap: STAND.wrap, ribbon: STAND.ribbon, seed: Math.floor(r() * 1e6), view});
+  }
+  const returning = !STAND && load();
   document.body.classList.toggle('returning', returning);
-  if (returning) { render(); showTab('flowers', {scroll:false}); }
+  if (STAND) { /* drawn above */ }
+  else if (returning) { render(); showTab('flowers', {scroll:false}); }
   else { if (PRESETS.length) applyPreset(PRESETS[0]); else render(); showTab('presets', {scroll:false}); }
   layoutStage();
 

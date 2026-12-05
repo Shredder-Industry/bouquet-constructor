@@ -377,3 +377,7 @@ body.ordering .shop,body.ordering .builder{display:none}
   body:not(.ordering) .toast{bottom:calc(var(--bar-h) + var(--sheet-h) + 12px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-width:959px) and (prefers-reduced-motion:reduce){body:not(.ordering) .panel{transition:none}}
+
+/* a stand page (tools/spiral-checks/stand.html, ?stand=N): only the stage, filling the window */
+body.stand #stageBox { position: fixed; inset: 0; z-index: 9999; width: 100vw; height: 100vh; border-radius: 0; }
+body.stand > :not(#stageBox) { display: none !important; }

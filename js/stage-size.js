@@ -35,9 +35,9 @@
     const topY = Math.max(...layout.heads.map(h => h.head.y + half(h)));
     const reach = Math.max(...layout.heads.map(h => Math.hypot(h.head.x, h.head.z) + half(h)));
     const tieY = WRAP_GEOM.TIE_Y * layout.R;
-    const tail = typeof SPIRAL_SPIKE_TAIL !== 'undefined' ? SPIRAL_SPIKE_TAIL   // SPIKE (?spiral=1)
-      : Math.min(...layout.heads.map(h => kinds[h.kind]?.cm?.tail ?? DEFAULT_TAIL));
-    const footY = tieY - (topY - tieY) * tail;
+    /* SPIKE (?spiral=1): the tail is what the rose's length leaves past the tie (js/spiral-spike.js) */
+    const footY = typeof SPIRAL_SPIKE_FOOT !== 'undefined' ? SPIRAL_SPIKE_FOOT(layout.heads, tieY, topY, CM_PER_UNIT, kinds)
+      : tieY - (topY - tieY) * Math.min(...layout.heads.map(h => kinds[h.kind]?.cm?.tail ?? DEFAULT_TAIL));
     const diameterExactCm = 2 * reach * CM_PER_UNIT + 2 * wrapPadCm;
     return { footY, topY, reach, heightCm: round((topY - footY) * CM_PER_UNIT), diameterCm: round(diameterExactCm), diameterExactCm };
   }

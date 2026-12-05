@@ -84,17 +84,21 @@ const SPIKE_ON = () => typeof globalThis.SPIRAL_SPIKE_ROUND !== 'undefined';
 /* deep inside it is in shade (a third of its light); the top band by the edge still catches light from over the rim, so the inside fades
    up to RIM_LIGHT there instead of showing a hard black ring (row: the sheet's height share, 0 under the tie, 1 the edge,
    from its uv: js/wrap-geom.js lays v = row × WRAP_GEOM_UV_V) */
-const INSIDE_LIGHT = .3, RIM_LIGHT = .85, RIM_BAND = [.72, 1];
+const INSIDE_LIGHT = .3, RIM_LIGHT = .85, RIM_BAND = .2;
+/* where the inside is lit through: the blooms' base (js/spiral-spike.js spiralSpikeShadeFrom, set by js/stage3d/wrap.js);
+   the shade gives way over RIM_BAND under it, so the paper above a small bouquet's blooms is lit, not a dark ring */
+export const SHADE_FROM = { value: 1 };
 function shadeInside(mat) {
   const f = v => v.toFixed(3), uvV = globalThis.WRAP_GEOM_UV_V || 2.4;
   mat.onBeforeCompile = shader => {
+    shader.uniforms.uShadeFrom = SHADE_FROM;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vRow;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRow = uv.y / ${f(uvV)};`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vRow;')
+      .replace('#include <common>', '#include <common>\nvarying float vRow;\nuniform float uShadeFrom;')
       .replace('#include <dithering_fragment>',
-        `if (!gl_FrontFacing) gl_FragColor.rgb *= mix(${f(INSIDE_LIGHT)}, ${f(RIM_LIGHT)}, smoothstep(${f(RIM_BAND[0])}, ${f(RIM_BAND[1])}, vRow));\n#include <dithering_fragment>`);
+        `if (!gl_FrontFacing) gl_FragColor.rgb *= mix(${f(INSIDE_LIGHT)}, ${f(RIM_LIGHT)}, smoothstep(uShadeFrom - ${f(RIM_BAND)}, uShadeFrom, vRow));\n#include <dithering_fragment>`);
   };
   mat.customProgramCacheKey = () => 'paper-shade-inside';
   return mat;

@@ -2,7 +2,7 @@
    (classic-script globals wrapGeomPaper / wrapGeomStems / wrapGeomBow). Look from the realism trial (docs/mockups/realism-trial/wrap.js). */
 import * as THREE from 'three';
 import { lookOfWrap, lookOfRibbon } from './look-keys.js';
-import { createLooks } from './looks.js';
+import { createLooks, SHADE_FROM } from './looks.js';
 
 const STEM_COLOR = '#5f7a43';
 const STEM_SIDES = 6;
@@ -112,7 +112,9 @@ export function createWrap({ wraps, ribbons }) {
    * follow the heads; the bow only R */
   function set(heads, R, footY) {
     clearGroup(paper);
-    addMeshes(paper, wrapGeomPaper(heads, R), paperMat());
+    const sheets = wrapGeomPaper(heads, R);
+    addMeshes(paper, sheets, paperMat());
+    if (typeof spiralSpikeShadeFrom === 'function') SHADE_FROM.value = spiralSpikeShadeFrom(sheets[0], heads, WRAP_GEOM_NU);
     paper.visible = Boolean(paperLook);
     setStems(heads, R, footY);
     clearGroup(bed);

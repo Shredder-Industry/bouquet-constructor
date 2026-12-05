@@ -29,7 +29,8 @@
     dens: num('dens', .87),     // contact: × the two blooms' outlines toward each other (1: the edges just meet; under: pressed)
     round: num('round', .4),    // the paper pulled this far toward a round outline and an even edge
     air: num('air', .015),      // × R: room between paper and heads (the app's .05)
-    tail: num('tail', .5),      // stems below the tie, × the height above it (florists: 1:2)
+    tail: num('tail', .5),      // stems below the tie at most this × the height above it (florists: 1:2)
+    stem: num('stem', 0),       // cm: a rose's length, cut to cut; the tail is what is left past the tie. 0: the shortest standard rose that leaves a grip
     jit: num('jit', 0),         // degrees: a flat-standing head (the dome's middle) leans this far its own way, so neighbours shingle
     stag: num('stag', 0),       // × a head: a flat-standing head sits up to this much lower, so its neighbours' petals overhang it
     grow: num('grow', lk('grow', 1.15)),
@@ -38,9 +39,27 @@
     look: +q.get('look') || 0,       // the blooms drawn this much bigger than they were packed: petals reach into the gaps, as pressed roses do
   };
   root.SPIRAL_SPIKE = P;
-  if (on) Object.assign(root, { SPIRAL_SPIKE_TIE: P.tie, SPIRAL_SPIKE_ROUND: P.round, SPIRAL_SPIKE_TAIL: P.tail, SPIRAL_SPIKE_AIR: P.air });
+  /* the stems' foot (js/stage-size.js): a rose is P.stem cm long; past the tie on the longest run (the rim head's) what is
+     left is the tail. A small bouquet's stems are cut to the florists' 1:2; never shorter than a hand's grip */
+  const TAIL_MIN_CM = 8, GRIP_CM = 12;
+  const STEM_LENGTHS_CM = [40, 50, 60, 70, 80, 90, 100];   // the lengths roses are sold in
+  function spiralSpikeFootY(heads, tieY, topY, cmPerUnit, kinds = {}) {
+    const flowers = heads.filter(h => !h.filler), list = flowers.length ? flowers : heads;
+    const run = Math.max(...list.map(h => Math.hypot(h.head.x, h.head.y - tieY, h.head.z))) * cmPerUnit;
+    const cut = P.tail * (topY - tieY) * cmPerUnit;
+    /* left to itself: roses come in sold lengths, the shortest that leaves a grip past the tie (or the florists' cut, if
+       shorter); another kind is as long as the catalogue says (cm.height), and the shortest stem in the bunch rules */
+    const rose = STEM_LENGTHS_CM.find(l => l - run >= Math.min(GRIP_CM, cut)) || STEM_LENGTHS_CM[STEM_LENGTHS_CM.length - 1];
+    const lengths = list.map(h => (/^rose_/.test(h.kind) ? rose : kinds[h.kind]?.cm?.height ?? rose));
+    const stem = P.stem || Math.min(...lengths);
+    const cm = Math.max(TAIL_MIN_CM, Math.min(cut, stem - run));
+    return tieY - cm / cmPerUnit;
+  }
+  if (on) Object.assign(root, { SPIRAL_SPIKE_TIE: P.tie, SPIRAL_SPIKE_ROUND: P.round, SPIRAL_SPIKE_FOOT: spiralSpikeFootY, SPIRAL_SPIKE_AIR: P.air });
 
   const v = (x, y, z) => ({ x, y, z });
+  /* what the spike learnt from photos of roses (the cone, the sepals and leaves, sold lengths) holds for roses only */
+  const isRose = kind => /^rose_/.test(kind);
   const unit = a => { const l = Math.hypot(a.x, a.y, a.z) || 1; return v(a.x / l, a.y / l, a.z / l); };
 
   /* how far a head's drawn points reach over its centre, standing upright (HEAD_SHAPES) */
@@ -108,10 +127,12 @@
     return table[table.length - 1][1];
   };
   const domeOf = n => byCount(DOME_BY_COUNT, n) * P.dome;
-  /* the paper by the number of flowers, in mean heads: a few roses stand deep in a tall cone with room round them, a big
-     dome sits on a low collar that hugs it (same photos). lift: the edge over its usual height; air: room at the side */
-  const PAPER_LIFT_BY_COUNT = [[1, .5], [9, .45], [25, .25], [51, 0], [101, .05], [201, 0]];
-  const PAPER_AIR_BY_COUNT = [[1, .8], [9, .7], [25, .4], [51, .12], [101, 0], [201, 0]];
+  /* the paper by the number of flowers, in mean heads: the photos (docs/research/2026-12-06-rose-bouquets-by-count.md)
+     stood a few roses deep in a tall cone with room round them, a big dome on a low collar that hugs it. On the stage the
+     tall cone read as a bowl hiding the flowers (tools/spiral-checks/stand.html, the ready bouquets), roses or not, so
+     every bouquet takes the collar. lift: the edge over its usual height; air: room at the side */
+  const PAPER_LIFT_BY_COUNT = [[51, 0], [101, .05], [201, 0]];
+  const PAPER_AIR_BY_COUNT = [[51, .12], [101, 0], [201, 0]];
   function spiralSpikePaper(flowers) {
     const n = flowers.length, mean = n ? flowers.reduce((t, h) => t + h.size, 0) / n : 0;
     return { lift: byCount(PAPER_LIFT_BY_COUNT, n) * mean, air: byCount(PAPER_AIR_BY_COUNT, n) * mean };
@@ -418,7 +439,8 @@
   /* sRGB greens; the stage's vertex colours are linear, so they go in squared-ish (^2.2) */
   const LEAF_GREENS = [[.17, .29, .11], [.22, .35, .14], [.13, .23, .09], [.26, .38, .16]].map(c => c.map(x => x ** 2.2));
   function spiralSpikeLeaves(heads, R) {
-    const flowers = heads.filter(h => !h.filler && typeof HEAD_SHAPES !== 'undefined' && HEAD_SHAPES[h.kind]);
+    /* a rose's five sepals and two leaves: other kinds are built otherwise (a tulip has no sepals) */
+    const flowers = heads.filter(h => !h.filler && isRose(h.kind) && typeof HEAD_SHAPES !== 'undefined' && HEAD_SHAPES[h.kind]);
     if (!P.leaves || !flowers.length) return [];
     const pos = [], col = [], idx = [];
     const rnd = (id, k) => { const t = Math.sin(id * 12.9898 + k * 78.233) * 43758.5453; return t - Math.floor(t); };
@@ -461,6 +483,21 @@
   }
 
   /* called after head-pose.js, before scene3d.js captures the globals */
+  /* the paper's inside is in shade under the blooms and lit above them (js/stage3d/looks.js): the row share of the sheet
+     (0 its bottom, 1 its edge) at the lowest bloom's base, where the shade has given way to the light (a small bouquet sunk
+     in its cone showed a dark ring of paper all round the flowers) */
+  const SHADE_LIT_MIN = .3;
+  function spiralSpikeShadeFrom(sheet, heads, nu) {
+    const flowers = heads.filter(h => !h.filler), P3 = sheet.positions, cols = nu + 1;
+    if (!flowers.length) return 1;
+    const bottom = P3[1], top = P3.length / 3 - cols;
+    let edge = 0;
+    for (let i = 0; i < cols; i++) edge += P3[(top + i) * 3 + 1] / cols;
+    const floor = Math.min(...flowers.map(h => h.head.y - h.size / 2));
+    return Math.max(SHADE_LIT_MIN, Math.min(1, (floor - bottom) / (edge - bottom)));
+  }
+  root.spiralSpikeShadeFrom = spiralSpikeShadeFrom;
+
   root.spiralSpikePatch = function () {
     if (!on) return;
     const pack = root.domePackHeads;
@@ -477,6 +514,7 @@
 
   /* the trial's panel: before / after and the knobs; a change reloads the page with them in the address */
   function panel() {
+    if (q.has('stand')) return;   // the stand page (tools/spiral-checks/stand.html) shows the stage alone
     if (P.look) {
       const badge = document.createElement('div');
       badge.style.cssText = 'position:fixed;left:12px;top:64px;z-index:9999;background:rgba(20,20,20,.88);color:#fff;font:600 15px/1 system-ui;padding:9px 13px;border-radius:10px';
@@ -498,7 +536,8 @@
       ['tol', 'Вжатие лепестков', 0, .15, .01],
       ['sepal', 'Чашелистики уступают (низ головки)', 0, .6, .05],
       ['round', 'Бумага ровнее', 0, 1, .05],
-      ['tail', 'Хвост стеблей', .2, 1, .05],
+      ['stem', 'Длина розы, см (0 = авто)', 0, 100, 10],
+      ['tail', 'Хвост не длиннее (× верха)', .2, 1, .05],
     ];
     const rows = knobs.map(([k, label, min, max, step]) =>
       `<label style="display:block;margin:4px 0">${label}: <b id="sp-${k}-v">${P[k]}</b><br>` +
