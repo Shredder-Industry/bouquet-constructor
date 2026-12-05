@@ -85,7 +85,7 @@ function disposeModel(model) {
 /* one head's matrix: on its place, turned along its stem, scaled to its size */
 function headMatrix(h, rot, model) {
   const turn = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(h.dir.x, h.dir.y, h.dir.z).normalize())
-    .multiply(new THREE.Quaternion().setFromAxisAngle(UP, (rot || 0) * TWIST_PER_ROT));
+    .multiply(new THREE.Quaternion().setFromAxisAngle(UP, Number.isFinite(h.twist) ? h.twist : (rot || 0) * TWIST_PER_ROT));
   /* h.scale: a head growing in or leaving (js/stage3d/tween.js); never quite 0, a singular matrix breaks the picking */
   const k = h.size / model.width * (h.filler ? FILLER_WIDEN() : FLOWER_WIDEN()) * Math.max(MIN_SCALE, h.scale ?? 1);
   const p = model.pivot;

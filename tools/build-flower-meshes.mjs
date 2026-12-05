@@ -11,6 +11,7 @@ import { access, mkdir, readFile, stat } from 'node:fs/promises';
 const require = createRequire(import.meta.url);
 const { LIBRARY } = require('../js/library.js');
 const { QUALITY } = require('../js/quality.js');
+const { BLOOM_PLUG_KINDS } = require('../js/bloom-cut.js');
 const run = promisify(execFile);
 const LEVELS = ['high', 'mid', 'low'];
 const SRC = 'assets/flowers/mesh-src', OUT = 'assets/flowers/mesh', PHOTOS = 'assets/flowers/fal';
@@ -42,7 +43,7 @@ for (const kind of kinds) {
   for (const level of LEVELS) {
     const { tex, tris } = QUALITY[level], dst = `${OUT}/${kind}-${level}.glb`;
     // flowers are cut to their bloom (js/bloom-cut.js); greenery is drawn whole, as a sprig
-    const bloom = LIBRARY.flowers[kind].filler ? [] : ['--bloom'];
+    const bloom = LIBRARY.flowers[kind].filler ? [] : ['--bloom', ...(BLOOM_PLUG_KINDS.includes(kind) ? ['--bloom-plug'] : [])];
     await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`, '--tris', String(tris), ...bloom]);
     row[level] = (await stat(dst)).size / MB;
     row[`${level}Tris`] = await triangles(dst);

@@ -3,6 +3,7 @@
    (js/quality.js, js/wrap-geom.js). */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { sunPosition } from './sun.js';
 
 const BACKGROUND = '#f3eee9';
 const FLOOR_DROP = 2;          // the floor sits just under the stems' feet (scene units)
@@ -41,12 +42,12 @@ export function createWorld(canvas, level) {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  /* the sun, its shadow box and the floor follow the bouquet's size; footY: where the stems end (js/stage-size.js) */
   /* the sun, its shadow box and the floor follow the bouquet's size; footY: where the stems end (js/stage-size.js).
      With the bouquet's top and reach the shadow box is the bouquet's own box seen from the sun (an asymmetric fit):
      a square box big enough for honest long stems blurred the heads' and paper's shadows three times over */
   function fit(R, footY = WRAP_GEOM.STEM_BOTTOM * R, topY = null, reach = null) {
-    sun.position.set(-R * 1.6, R * 3, R * 2.2);
+    const at = sunPosition(R);
+    sun.position.set(at.x, at.y, at.z);
     if (topY === null || reach === null) {
       const s = Math.max(SHADOW_SPAN * R, -footY * SHADOW_FOOT);   // long stems still cast their shadow
       Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: R * .5, far: R * 8 - footY * 2 });

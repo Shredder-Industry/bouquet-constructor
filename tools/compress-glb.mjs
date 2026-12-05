@@ -8,7 +8,9 @@
    3/4 photo): the stem and leaves the stage never shows leave the file, and the triangles budget goes to the bloom alone.
    The file is marked asset.extras.bloomCut = {y: the cut's height}, so the stage does not cut it again. One mesh node (as fal's GLBs come).
    (Cropping the texture to the bloom was tried: fal's atlas scatters the bloom's charts over the whole texture.)
-   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom] */
+   With --bloom-plug (for kinds in BLOOM_PLUG_KINDS) the triangles of a cup's floor below the cut are kept too; every --bloom cut then drops
+   the groups of triangles that do not reach the cut (loose bits).
+   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom [--bloom-plug]] */
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
@@ -16,7 +18,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { bloomCutY, bloomCutKeep, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
+const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomPlug, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
 const SHARPEN_SIGMA = .6;
 
 const JSON_CHUNK = 0x4E4F534A, BIN_CHUNK = 0x004E4942, ALIGN = 4, QUALITY = 84;
@@ -103,23 +105,29 @@ function rotate([x, y, z, w], [px, py, pz]) {
 }
 
 /* every primitive's bloom triangles: heights measured as the stage measures them (the node's turn, then tipped back) */
-function bloomTriangles(json, bin) {
+function bloomTriangles(json, bin, plugged) {
   const meshNodes = json.nodes.filter(n => n.mesh !== undefined);
   if (meshNodes.length !== 1 || meshNodes[0].children || meshNodes[0].matrix || meshNodes[0].scale || meshNodes[0].translation) {
     throw new Error('--bloom: expected one mesh node with at most a rotation (as fal\'s GLBs come)');
   }
   const q = meshNodes[0].rotation || [0, 0, 0, 1], c = Math.cos(-BLOOM_CUT_TIP), s = Math.sin(-BLOOM_CUT_TIP);
   const prims = json.meshes[meshNodes[0].mesh].primitives.filter(p => (p.mode ?? TRIANGLES) === TRIANGLES && p.indices !== undefined);
-  const ysOf = new Map(prims.map(p => {
-    const pos = readAccessor(json, bin, p.attributes.POSITION), ys = new Float32Array(pos.length / 3);
-    for (let i = 0; i < ys.length; i++) {
-      const [, y, z] = rotate(q, [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
-      ys[i] = y * c - z * s;   // the tip: a turn round X
+  const tippedOf = new Map(prims.map(p => {
+    const pos = readAccessor(json, bin, p.attributes.POSITION), n = pos.length / 3;
+    const xs = new Float32Array(n), ys = new Float32Array(n), zs = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = rotate(q, [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]);
+      xs[i] = x; ys[i] = y * c - z * s; zs[i] = y * s + z * c;   // the tip: a turn round X
     }
-    return [p, ys];
+    return [p, { xs, ys, zs }];
   }));
-  const cutY = bloomCutY(Float32Array.from([...ysOf.values()].flatMap(ys => [...ys])));
-  return { cutY, keep: new Map(prims.map(p => [p, bloomCutKeep(readAccessor(json, bin, p.indices), ysOf.get(p), cutY)])) };
+  const join = axis => Float32Array.from([...tippedOf.values()].flatMap(t => [...t[axis]]));
+  const cutY = bloomCutY(join('ys')), plug = plugged ? bloomPlug(join('xs'), join('ys'), join('zs'), cutY) : null;
+  return { cutY, keep: new Map(prims.map(p => {
+    const { xs, ys, zs } = tippedOf.get(p);
+    const kept = bloomCutKeep(readAccessor(json, bin, p.indices), ys, cutY, plug && { ...plug, xs, zs });
+    return [p, bloomDropIslands(kept, xs, ys, zs, cutY)];   // the plug's loose bits under the cup go
+  })) };
 }
 
 function parse(buf) {
@@ -132,10 +140,10 @@ function parse(buf) {
   return { json, bin: buf.subarray(binAt + 8, binAt + 8 + binLen) };
 }
 
-async function compress(size, src, dst, matchPhoto, tris, bloom) {
+async function compress(size, src, dst, matchPhoto, tris, bloom, plugged) {
   const photo = matchPhoto ? await colourStats(await readFile(matchPhoto)) : null;
   const { json, bin } = parse(await readFile(src));
-  const cut = bloom ? bloomTriangles(json, bin) : { keep: new Map() };
+  const cut = bloom ? bloomTriangles(json, bin, plugged) : { keep: new Map() };
   const replaced = tris || bloom ? await simplifyMeshes(json, bin, tris, cut.keep) : new Map();
   const imageViews = new Map((json.images || []).map((img, i) => [img.bufferView, i]));
   /* the cut's height goes with the mark: the stage measures the bloom's box above it, as for an uncut model (the kept
@@ -175,11 +183,11 @@ async function compress(size, src, dst, matchPhoto, tris, bloom) {
   return out.length;
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { match: { type: 'string' }, tris: { type: 'string' }, bloom: { type: 'boolean' } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { match: { type: 'string' }, tris: { type: 'string' }, bloom: { type: 'boolean' }, 'bloom-plug': { type: 'boolean' } } });
 const [sizeArg, src, dst] = positionals;
 const size = Number(sizeArg), tris = values.tris === undefined ? 0 : Number(values.tris);
 if (!(size >= 64 && size <= 4096) || !src || !dst || positionals.length !== 3 || !(tris === 0 || (Number.isInteger(tris) && tris >= 100))) {
-  throw new Error('usage: compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom]');
+  throw new Error('usage: compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom [--bloom-plug]]');
 }
-const bytes = await compress(size, src, dst, values.match, tris, Boolean(values.bloom));
+const bytes = await compress(size, src, dst, values.match, tris, Boolean(values.bloom), Boolean(values['bloom-plug']));
 process.stdout.write(`${dst} ${(bytes / 1048576).toFixed(2)} MB\n`);

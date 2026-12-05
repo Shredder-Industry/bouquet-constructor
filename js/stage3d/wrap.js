@@ -1,4 +1,4 @@
-/* The wrap of the WebGL stage: paper sheets, bare stems and the bow, built as meshes from the typed arrays of js/wrap-geom.js
+/* The wrap of the WebGL stage: the paper (one sheet), bare stems and the bow, built as meshes from the typed arrays of js/wrap-geom.js
    (classic-script globals wrapGeomPaper / wrapGeomStems / wrapGeomBow). Look from the realism trial (docs/mockups/realism-trial/wrap.js). */
 import * as THREE from 'three';
 import { lookOfWrap, lookOfRibbon } from './look-keys.js';

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { pickDomeAngles } = require('../js/pick.js');
+const { pickDomeAngles, pickGrab } = require('../js/pick.js');
 
 const R = 100, TILT_MAX = 68, ORIGIN_FAR = 10 * R;
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -61,4 +61,16 @@ test('a sphere wholly behind the camera gives null: the drag keeps the bud where
 
 test('a sphere behind an off-axis ray gives null, not the point behind the origin', () => {
   assert.strictEqual(pickDomeAngles({ x: 5 * R, y: 0, z: ORIGIN_FAR }, { x: 0, y: 0, z: 1 }, R, false, TILT_MAX), null);
+});
+
+test('a grabbed stem does not jump on the first move: the offset from its own angles is kept', () => {
+  const ray = { origin: { x: 0, y: 0, z: ORIGIN_FAR }, dir: { x: 0, y: 0, z: -1 } };
+  const stem = { az: 100, tilt: 40 };   // the head is drawn lifted, so the finger points at az 90, tilt TILT_MAX
+  const grab = pickGrab(ray.origin, ray.dir, R, false, stem);
+  const same = pickDomeAngles(ray.origin, ray.dir, R, false, TILT_MAX, grab);
+  near(same.az, stem.az);
+  near(same.tilt, stem.tilt);
+  assert.ok(pickDomeAngles(ray.origin, ray.dir, R, false, 30, grab).tilt <= 30, 'still clamped to tiltMax');
+  const wrap = pickGrab(ray.origin, ray.dir, R, false, { az: 350, tilt: TILT_MAX });
+  near(pickDomeAngles({ x: 0, y: 0, z: ORIGIN_FAR }, { x: 0, y: 0, z: -1 }, R, false, TILT_MAX, wrap).az, 350);
 });

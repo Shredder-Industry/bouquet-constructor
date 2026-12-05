@@ -31,6 +31,11 @@ test('every flower has typical sizes in cm', () => {
   }
 });
 
+test('every flower has a stem tail below the tie: cm.tail in (0, 1]', () => {
+  for (const [key, f] of Object.entries(LIBRARY.flowers))
+    assert.ok(Number.isFinite(f.cm.tail) && f.cm.tail > 0 && f.cm.tail <= 1, `${key}: ${f.cm.tail}`);
+});
+
 test('every flower has all three v2 shots, measured and on disk', () => {
   for (const [k, f] of Object.entries(LIBRARY.flowers)) for (const shot of ['side', 'q34', 'top']) {
     const v = f.views && f.views[shot];

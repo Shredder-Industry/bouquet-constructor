@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Листья (питтоспорум): снимки для карточки</title>
+<link rel="icon" href="data:,">
+<!-- Tool page, not part of the site. Renders assets/flowers/mesh/leaf_pitt-high.glb (tools/build-leaf-sprig.mjs) on a
+     transparent 1024×1024 canvas in three shots, lit like the stage (js/stage3d/world.js: room environment, hemisphere
+     light, the sun), and saves them as leaf_pitt_{side,q34,top}.png. Put the files into assets/flowers/fal/, then run
+     `node tools/prep-flowers.mjs leaf_pitt`.
+     Serve the repo root (node tools/dev-server.js) and open /tools/leaf-shots.html. window.leafShot(shot) returns a shot's
+     data URL; window.leafReady resolves when the model is loaded. -->
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.min.js","three/addons/":"../vendor/three/addons/"}}</script>
+<style>
+  body { margin: 0; font: 14px/1.3 -apple-system, system-ui, sans-serif; background: #f3eee9; color: #3a2e2a; }
+  #bar { display: flex; gap: 8px; padding: 10px; }
+  #bar button { font: inherit; padding: 8px 18px; border: 1px solid #ddd2c8; border-radius: 999px; background: #fff; cursor: pointer; }
+  canvas { display: block; margin: 0 10px 10px; width: min(1024px, 100vw - 20px, 100vh - 70px); aspect-ratio: 1;
+    background: repeating-conic-gradient(#d9d2ca 0 25%, #eee9e3 0 50%) 0 0 / 24px 24px; }
+</style>
+</head>
+<body>
+<div id="bar"><button data-shot="side">side</button><button data-shot="q34">q34</button><button data-shot="top">top</button></div>
+<canvas id="c" width="1024" height="1024"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const SIZE = 1024;
+const MODEL = '../assets/flowers/mesh/leaf_pitt-high.glb';
+const FILL = .8;             // the sprig's larger side takes this share of the frame
+const FOV = 20;              // deg: a long lens, the sprig barely distorts
+const Q34_ELEVATION = 35;    // deg above the sprig's level
+const SHOTS = { side: 0, q34: Q34_ELEVATION, top: 90 };
+/* the stage's light (js/stage3d/world.js) */
+const ENV_INTENSITY = .55, HEMI = .9, SUN = 2.2;
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(SIZE, SIZE, false);
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.setClearColor(0x000000, 0);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+pmrem.dispose();
+scene.environmentIntensity = ENV_INTENSITY;
+scene.add(new THREE.HemisphereLight('#fff8f0', '#d9cfc4', HEMI));
+const sun = new THREE.DirectionalLight('#fff4e6', SUN);
+scene.add(sun);
+
+const camera = new THREE.PerspectiveCamera(FOV, 1, .01, 100);
+let sprig = null, vertices = [];
+
+/* the camera looks along −Z (side) or down (top), `elevation` degrees above the level; the sprig's projected box is
+   centred and its larger side set to FILL of the frame */
+function frame(elevation) {
+  const e = elevation * Math.PI / 180;
+  const dir = new THREE.Vector3(0, Math.sin(e), Math.cos(e));          // from the sprig towards the camera
+  const up = elevation >= 90 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+  const right = new THREE.Vector3().crossVectors(up, dir).normalize();
+  const trueUp = new THREE.Vector3().crossVectors(dir, right).normalize();
+  const lo = new THREE.Vector2(Infinity, Infinity), hi = new THREE.Vector2(-Infinity, -Infinity);
+  for (const v of vertices) {
+    const x = v.dot(right), y = v.dot(trueUp);
+    lo.set(Math.min(lo.x, x), Math.min(lo.y, y)); hi.set(Math.max(hi.x, x), Math.max(hi.y, y));
+  }
+  const extent = Math.max(hi.x - lo.x, hi.y - lo.y);
+  const target = right.clone().multiplyScalar((lo.x + hi.x) / 2).add(trueUp.clone().multiplyScalar((lo.y + hi.y) / 2));
+  const distance = extent / FILL / 2 / Math.tan(FOV * Math.PI / 360);
+  camera.up.copy(up);
+  camera.position.copy(target).addScaledVector(dir, distance);
+  camera.lookAt(target);
+  sun.position.set(-1.6, 3, 2.2).multiplyScalar(extent);
+  sun.target.position.copy(target);
+  scene.add(sun.target);
+}
+
+function leafShot(shot) {
+  if (!sprig) throw new Error('the model is not loaded yet: await window.leafReady');
+  if (!(shot in SHOTS)) throw new Error(`unknown shot ${shot}: side, q34 or top`);
+  frame(SHOTS[shot]);
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/png');
+}
+
+window.leafReady = new GLTFLoader().loadAsync(MODEL).then(gltf => {
+  sprig = gltf.scene;
+  scene.add(sprig);
+  sprig.updateMatrixWorld(true);
+  sprig.traverse(o => {
+    if (!o.isMesh) return;
+    const a = o.geometry.attributes.position;
+    for (let i = 0; i < a.count; i++) vertices.push(new THREE.Vector3().fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld));
+  });
+  leafShot('side');
+  return true;
+});
+window.leafShot = leafShot;
+
+document.getElementById('bar').addEventListener('click', async ev => {
+  const shot = ev.target.dataset && ev.target.dataset.shot;
+  if (!shot) return;
+  await window.leafReady;
+  const link = document.createElement('a');
+  link.href = leafShot(shot);
+  link.download = `leaf_pitt_${shot}.png`;
+  link.click();
+});
+</script>
+</body>
+</html>
