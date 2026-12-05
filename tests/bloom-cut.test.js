@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bloomCutY, bloomCutKeep, bloomPlug, BLOOM_PLUG_KINDS, BLOOM_CUT_SHARE, BLOOM_PLUG_RADIUS, BLOOM_PLUG_DEPTH } = require('../js/bloom-cut.js');
+const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomPlug, BLOOM_PLUG_KINDS, BLOOM_CUT_SHARE, BLOOM_PLUG_RADIUS, BLOOM_PLUG_DEPTH } = require('../js/bloom-cut.js');
 
 test('the cut is 42% down from the top', () => {
   assert.equal(BLOOM_CUT_SHARE, .42);
@@ -45,4 +45,16 @@ test('the plug is opt-in: only the two tulips, every other kind is cut plainly a
 test('build-flower-meshes passes --bloom-plug for the plug kinds only', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../tools/build-flower-meshes.mjs'), 'utf8');
   assert.match(src, /BLOOM_PLUG_KINDS\.includes\(kind\) \? \['--bloom-plug'\] : \[\]/);
+});
+
+test('the plug covers the cup floor: BLOOM_PLUG_RADIUS is between .3 and .5 of the bloom width', () => {
+  assert.ok(BLOOM_PLUG_RADIUS >= .3 && BLOOM_PLUG_RADIUS <= .5);
+});
+
+test('a triangle island wholly under the cut is dropped; one joined to the bloom by a shared position stays', () => {
+  // bloom triangle 0-1-2 above cutY=0; stub triangle 3-4-5 below, vertex 3 at the same position as vertex 2 (split seam);
+  // loose triangle 6-7-8 below, touching nothing
+  const xs = [0, 1, 0, 0, 1, 0, 5, 6, 5], ys = [1, 1, 0.5, 0.5, -1, -1, -1, -1, -2], zs = [0, 0, 1, 1, 1, 0, 5, 5, 6];
+  const kept = bloomDropIslands([0, 1, 2, 3, 4, 5, 6, 7, 8], xs, ys, zs, 0);
+  assert.deepEqual([...kept], [0, 1, 2, 3, 4, 5]);
 });

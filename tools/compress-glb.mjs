@@ -8,7 +8,8 @@
    3/4 photo): the stem and leaves the stage never shows leave the file, and the triangles budget goes to the bloom alone.
    The file is marked asset.extras.bloomCut = {y: the cut's height}, so the stage does not cut it again. One mesh node (as fal's GLBs come).
    (Cropping the texture to the bloom was tried: fal's atlas scatters the bloom's charts over the whole texture.)
-   With --bloom-plug (for kinds in BLOOM_PLUG_KINDS) the triangles of a cup's floor below the cut are kept too.
+   With --bloom-plug (for kinds in BLOOM_PLUG_KINDS) the triangles of a cup's floor below the cut are kept too; every --bloom cut then drops
+   the groups of triangles that do not reach the cut (loose bits).
    Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom [--bloom-plug]] */
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -17,7 +18,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { bloomCutY, bloomCutKeep, bloomPlug, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
+const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomPlug, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
 const SHARPEN_SIGMA = .6;
 
 const JSON_CHUNK = 0x4E4F534A, BIN_CHUNK = 0x004E4942, ALIGN = 4, QUALITY = 84;
@@ -124,7 +125,8 @@ function bloomTriangles(json, bin, plugged) {
   const cutY = bloomCutY(join('ys')), plug = plugged ? bloomPlug(join('xs'), join('ys'), join('zs'), cutY) : null;
   return { cutY, keep: new Map(prims.map(p => {
     const { xs, ys, zs } = tippedOf.get(p);
-    return [p, bloomCutKeep(readAccessor(json, bin, p.indices), ys, cutY, plug && { ...plug, xs, zs })];
+    const kept = bloomCutKeep(readAccessor(json, bin, p.indices), ys, cutY, plug && { ...plug, xs, zs });
+    return [p, bloomDropIslands(kept, xs, ys, zs, cutY)];   // the plug's loose bits under the cup go
   })) };
 }
 

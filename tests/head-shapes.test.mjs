@@ -8,13 +8,16 @@ import { headShapeFrame } from '../tools/build-head-shapes.mjs';
 
 const require = createRequire(import.meta.url);
 const { LIBRARY } = require('../js/library.js');
+const { BLOOM_PLUG_KINDS } = require('../js/bloom-cut.js');
 const { HEAD_SHAPES } = require('../js/head-shapes-data.js');
 const { headShapePoints } = require('../js/head-shape.js');
 const { STAGE_SIZE_WIDEN } = require('../js/stage-size.js');
 
 const MAX_DATA_BYTES = 120 * 1024;
 const MIN_POINTS = 100;
-const HOLE_RADIUS = .08;     // × width: the circle round the stem's axis the rays go through
+const HOLE_RADIUS = .08;     // × width: the circle round the stem's axis the rays go through (kinds without the plug)
+const HOLE_RADIUS_PLUG = .3; // × width: the wider circle for the plug kinds (tulips), top and 3/4
+const TIP_DEG = 45;
 const HOLE_GRID = 5;
 const HOLE_MIN_HIT = .8;
 
@@ -57,8 +60,8 @@ function hitsDown(frame, x, z) {
   });
 }
 
-function holeShare(frame) {
-  const r = HOLE_RADIUS * frame.width, rays = [];
+function holeShare(frame, radius = HOLE_RADIUS) {
+  const r = radius * frame.width, rays = [];
   for (let i = 0; i < HOLE_GRID; i++) for (let j = 0; j < HOLE_GRID; j++) {
     const x = (i / (HOLE_GRID - 1) * 2 - 1) * r, z = (j / (HOLE_GRID - 1) * 2 - 1) * r;
     if (Math.hypot(x, z) <= r) rays.push([x, z]);
@@ -66,11 +69,21 @@ function holeShare(frame) {
   return rays.filter(([x, z]) => hitsDown(frame, x, z)).length / rays.length;
 }
 
+/* the frame's points turned about X (a bloom tipped towards the camera) */
+function tippedFrame(frame, deg) {
+  const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180);
+  return { ...frame, points: frame.points.map(([x, y, z]) => [x, y * c - z * s, y * s + z * c]) };
+}
+
 for (const kind of kinds.filter(k => !LIBRARY.flowers[k].filler)) {
-  test(`no flower model has a hole at its middle seen along its stem: ${kind}`,
-    async () => {
-      const glb = await readGlb(fileURLToPath(new URL(`../assets/flowers/mesh/${kind}-mid.glb`, import.meta.url)));
-      const share = holeShare(headShapeFrame(glb, false));
-      assert.ok(share >= HOLE_MIN_HIT, `${kind}: ${(share * 100).toFixed(0)} % of the rays hit`);
-    });
+  test(`no flower model has a hole seen from above or at 3/4: ${kind}`, async () => {
+    const glb = await readGlb(fileURLToPath(new URL(`../assets/flowers/mesh/${kind}-mid.glb`, import.meta.url)));
+    const frame = headShapeFrame(glb, false);
+    const wide = BLOOM_PLUG_KINDS.includes(kind);
+    const views = wide ? [['top', frame], ['q34', tippedFrame(frame, TIP_DEG)]] : [['top', frame]];
+    for (const [name, f] of views) {
+      const share = holeShare(f, wide ? HOLE_RADIUS_PLUG : HOLE_RADIUS);
+      assert.ok(share >= HOLE_MIN_HIT, `${kind} ${name}: ${(share * 100).toFixed(0)} % of the rays hit`);
+    }
+  });
 }
