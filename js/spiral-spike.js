@@ -115,9 +115,19 @@
     const meanReach = flowers.reduce((t, p) => t + p.h.size * WIDEN() / 2, 0) / flowers.length;
     const d = 2 * meanReach * P.dens, c = d * Math.sqrt(Math.sqrt(3) / (2 * Math.PI));
     const r0 = Math.max(1e-6, ...flowers.map(p => Math.hypot(p.x, p.z)));
-    const order = [...flowers].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
-    order.forEach((p, k) => { const r = c * Math.sqrt(k + .5), t = k * GOLDEN; p.x = r * Math.cos(t); p.z = r * Math.sin(t); });
     const r1 = c * Math.sqrt(flowers.length);
+    /* each slot, inner first, takes the flower whose packed place (scaled to the spiral's size) is nearest it: the pack
+       mixed the kinds round the axis, and a flower keeps its side (by radius order alone a kind could end up on one side) */
+    const slots = flowers.map((_, k) => { const r = c * Math.sqrt(k + .5), t = k * GOLDEN; return { x: r * Math.cos(t), z: r * Math.sin(t) }; });
+    const was = flowers.map(p => ({ p, x: p.x * r1 / r0, z: p.z * r1 / r0 }));
+    slots.forEach(slot => {
+      let best = 0;
+      for (let i = 1; i < was.length; i++) {
+        if (Math.hypot(was[i].x - slot.x, was[i].z - slot.z) < Math.hypot(was[best].x - slot.x, was[best].z - slot.z)) best = i;
+      }
+      const [{ p }] = was.splice(best, 1);
+      p.x = slot.x; p.z = slot.z;
+    });
     sprigs.forEach(p => { p.x *= r1 / r0; p.z *= r1 / r0; });
   }
   function gather(items, R, dome) {
