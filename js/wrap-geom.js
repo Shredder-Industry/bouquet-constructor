@@ -166,8 +166,10 @@ const wrapGeomHull = (pts, lv) => wrapGeomReach(pts, lv).map(col => wrapGeomHull
 function wrapGeomRimFlowers(flowers) {
   const d = h => Math.hypot(h.head.x, h.head.z), az = h => Math.atan2(h.head.z, h.head.x);
   const apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  /* a head hides another only if it is close in height too: posed heads (sunk inward, leaning) stand at their own heights */
   return flowers.filter(h => !flowers.some(o => o !== h && d(o) > d(h)
-    && apart(az(o), az(h)) * d(h) < (h.size + o.size) * WRAP_GEOM_RIM_OVERLAP));
+    && apart(az(o), az(h)) * d(h) < (h.size + o.size) * WRAP_GEOM_RIM_OVERLAP
+    && Math.abs(o.head.y - h.head.y) < (h.size + o.size) * WRAP_GEOM_RIM_OVERLAP));
 }
 
 /* the lowest the edge may be at each angle: just above the rim flowers' stems where they leave their heads */
