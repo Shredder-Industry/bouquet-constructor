@@ -202,13 +202,29 @@ function wrapGeomEdgeRing(flowers, flowerPts, lv, R) {
  *   heights and edge are the flowers' alone: the greenery stands over the edge (wrapGeomSeatGreens keeps it out of the
  *   paper's side). A bouquet of greenery only wraps its sprigs below the edge, their edge following them */
 function wrapGeomPaperShape(heads, R) {
-  const flowers = heads.filter(h => !h.filler);
-  const pts = wrapGeomHeadPoints(flowers.length ? flowers : heads);
+  const { shape } = wrapGeomShapeOf(heads, R);
+  return { ...shape };
+}
+
+/* the last shape built: layout3d seats the greenery with it and wrapGeomPaper then asks for the same one (drag relayouts
+   do both every frame). It depends only on the outline heads (the flowers; every sprig when there are none) and R, so it
+   is keyed on those head objects, by reference and order. Nothing outside sees it: wrapGeomPaperShape hands out a copy */
+let wrapGeomShapeMemo = null;
+const wrapGeomSameHeads = (a, b) => a.length === b.length && a.every((h, i) => h === b[i]);
+
+/* the paper's shape and the outline's top (its highest model point), the outline's points worked out once */
+function wrapGeomShapeOf(heads, R) {
+  const flowers = heads.filter(h => !h.filler), outline = flowers.length ? flowers : heads;
+  const m = wrapGeomShapeMemo;
+  if (m && m.R === R && wrapGeomSameHeads(m.outline, outline)) return m;
+  const pts = wrapGeomHeadPoints(outline);
   const lv = wrapGeomLevels(pts, R);
   const edgeRing = wrapGeomEdgeRing(flowers, pts, lv, R);
   const edgeAt = a => wrapGeomRingAt(edgeRing, a);
   const held = flowers.length ? pts : pts.filter(p => p.y < edgeAt(Math.atan2(p.z, p.x)));
-  return { radiusAt: wrapGeomRadiusOf(held, lv, R), edgeAt, tieY: lv.yt };
+  const shape = { radiusAt: wrapGeomRadiusOf(held, lv, R), edgeAt, tieY: lv.yt };
+  wrapGeomShapeMemo = { R, outline, shape, top: pts.reduce((t, p) => Math.max(t, p.y), -Infinity) };
+  return wrapGeomShapeMemo;
 }
 
 /* how far a sprig's points outside the paper reach below GREEN_SINK under its edge (≤ 0: none does) */
@@ -238,8 +254,7 @@ function wrapGeomSeatOne(h, shape, R, top) {
  *   seated over it: new objects for the sprigs moved; flowers untouched. No flowers: `heads` itself (nothing to stand over) */
 function wrapGeomSeatGreens(heads, R) {
   if (!heads.some(h => !h.filler)) return heads;
-  const shape = wrapGeomPaperShape(heads, R);
-  const top = Math.max(...wrapGeomHeadPoints(heads.filter(h => !h.filler)).map(p => p.y));
+  const { shape, top } = wrapGeomShapeOf(heads, R);
   return heads.map(h => (h.filler ? wrapGeomSeatOne(h, shape, R, top) : h));
 }
 

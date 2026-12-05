@@ -279,8 +279,9 @@ test('seating moves sprigs up or shortens them, never down and never larger; flo
   assert.ok(moved > 0, 'some sprig was seated');
 });
 
-/* the lift has no cap (a sprig comes out from behind the edge however deep it stood): it never carries a sprig over the
-   bouquet's top. Judged by the drawn points: a sprig's pivot sits low in its model */
+/* the lift is capped at the flowers' top: a sprig comes out from behind the edge, but its highest point never rises over
+   the flowers' highest point (what the lift cannot cover, shrinking does). Judged by the drawn points: a sprig's pivot sits
+   low in its model */
 const topOf = hs => Math.max(...wrapGeomHeadPoints(hs).map(p => p.y));
 test('seating never lifts a sprig over the flowers\' top', () => {
   const over = [];
@@ -341,6 +342,18 @@ test('no NaN for one stem, only greenery, 51 hydrangeas', () => {
 test('paper ≤ 20 000 triangles', () => {
   for (const [name, l] of Object.entries(laid))
     assert.ok(wrapGeomPaper(l.heads, l.R).reduce((n, p) => n + p.indices.length / 3, 0) <= 20000, name);
+});
+
+test('the paper on seated heads reuses the shape seating built and is the same geometry as a fresh one', () => {
+  const { heads: hs, R: r } = laid['51 микс'];
+  const first = wrapGeomPaper(hs, r), again = wrapGeomPaper(hs, r);
+  const fresh = wrapGeomPaper(hs.map(h => ({ ...h, head: { ...h.head }, dir: { ...h.dir } })), r);   // new objects: no memo
+  for (const other of [again, fresh]) {
+    assert.deepEqual(other[0].positions, first[0].positions);
+    assert.deepEqual(other[0].indices, first[0].indices);
+    assert.deepEqual(other[0].uvs, first[0].uvs);
+  }
+  assert.notEqual(wrapGeomPaperShape(hs, r), wrapGeomPaperShape(hs, r), 'each caller gets its own shape object');
 });
 
 test('51 mixed: paper built in under 20 ms', () => {

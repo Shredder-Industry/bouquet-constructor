@@ -486,9 +486,13 @@ test('layout3d poses the heads: every head has a twist; the same stems and seed 
   assert.deepEqual(a.heads, headPoseApply(domePackHeads(s, catalog.kinds, R, packSize, scaleOfKind), 2));
 });
 
-test('layout3d: «Перемешать» (seed+1) changes leans but not twists or sizes', () => {
+/* flowers only: in a wrap a seated sprig (js/wrap-geom.js wrapGeomSeatGreens) may be drawn at another length after
+   «Перемешать», since the shuffle moves it and its seating changes with it */
+test('layout3d: «Перемешать» (seed+1) changes leans but not the flowers\' twists or sizes', () => {
   const s = classic(), a = stage.layout3d(s, { seed: 1 }).heads, b = stage.layout3d(s, { seed: 2 }).heads;
-  assert.deepEqual(a.map(h => [h.id, h.twist, h.size]), b.map(h => [h.id, h.twist, h.size]));
+  const flowerLook = hs => hs.filter(h => !h.filler).map(h => [h.id, h.twist, h.size]);
+  assert.deepEqual(a.map(h => h.id), b.map(h => h.id));
+  assert.deepEqual(flowerLook(a), flowerLook(b));
   assert.ok(a.some((h, i) => !h.filler && angleBetween(h.dir, b[i].dir) > .5), 'some lean differs');
 });
 
