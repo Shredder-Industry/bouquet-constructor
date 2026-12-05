@@ -34,8 +34,11 @@ const FLOWERS = {
   peony_pink: { desc: 'bright pink herbaceous peony, Sarah Bernhardt variety, fully open double bloom with many ruffled petals' },
   peony_white: { desc: 'white herbaceous peony, Duchesse de Nemours variety, fully open double bloom with many ruffled creamy-white petals and a faint warm cream centre' },
   hydrangea_blue: { desc: 'blue mophead hydrangea, one big round dome-shaped flower head made of many small four-petal sky-blue florets' },
-  tulip_yellow: { desc: 'bright yellow single tulip, closed egg-shaped cup bloom with smooth satin petals' },
-  tulip_lilac: { desc: 'soft lilac purple single tulip, closed egg-shaped cup bloom with smooth satin petals' },
+  /* bare: a closed bud on a bare stem stub, no leaves: the 3D model is built from this photo, and an open cup with leaves
+     came out as loose petal shells with gaps between them; "smooth satin petals" then came out as a plain egg with no texture
+     (the user, 2026-12-05: as detailed as the other flowers), so the petals' veins and streaks are asked for */
+  tulip_yellow: { desc: 'bright golden yellow single Triumph tulip, a closed cup bloom with six broad petals overlapping tightly with no gaps between them, the outer petals with gently pointed tips curving very slightly outward; macro detail: fine parallel veins running along every petal, natural colour gradations and darker streaks, crisp petal edges, a soft waxy sheen', bare: true },
+  tulip_lilac: { desc: 'soft lilac purple single Triumph tulip with a paler base, a closed cup bloom with six broad petals overlapping tightly with no gaps between them, the outer petals with gently pointed tips curving very slightly outward; macro detail: fine parallel veins running along every petal, natural colour gradations and darker streaks, crisp petal edges, a soft waxy sheen', bare: true },
   sunflower: { desc: 'sunflower, golden-yellow ray petals around a large dark brown seed centre' },
   daisy: { desc: 'chamomile daisy (matricaria), white petals around a domed bright yellow centre' },
   chrysanthemum: { desc: 'creamy white chrysanthemum, round full pompon bloom with many thin incurved petals, creamy white with a pale lime-green centre' },
@@ -48,6 +51,7 @@ const FLOWERS = {
 const FRAME = 'centred, the subject fills only about half of the frame with generous empty space on every side, nothing touching the edges';
 const sidePrompt = (f, transparent) => (f.sprig
   ? `a single ${f.desc}, standing upright, seen from the side`
+  : f.bare ? `a single ${f.desc}, on a short bare stem stub with no leaves at all, standing upright, seen from the side and slightly above`
   : `a single ${f.desc}, on a short stem with one or two leaves, seen from the side and slightly above`)
   + `, ${FRAME}, ${LIGHT}, ${BG(transparent)}`;
 const VIEWS = {

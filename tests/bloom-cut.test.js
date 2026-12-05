@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomPlug, BLOOM_PLUG_KINDS, BLOOM_CUT_SHARE, BLOOM_PLUG_RADIUS, BLOOM_PLUG_DEPTH } = require('../js/bloom-cut.js');
+const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomCutShare, bloomUprightRotation, BLOOM_UPRIGHT_KINDS, BLOOM_CUT_SHARE,
+  BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
 
 test('the cut is 42% down from the top', () => {
   assert.equal(BLOOM_CUT_SHARE, .42);
@@ -11,44 +12,40 @@ test('a triangle with one corner above the cut is kept', () => {
   assert.deepEqual([...bloomCutKeep([0, 1, 2, 3, 4, 5], [0, 0, 60, 0, 0, 10], 58)], [0, 1, 2]);
 });
 
-/* (the `.concat(0)` in the tests below adds a stem's bottom vertex at height 0, so the model spans 0..60)
-   a cup of 4 corners round the axis at the top, the cup's floor (a triangle in the middle) well below the cut, and a far-off leaf */
-const CUP = {
-  xs: [-10, 10, 0, -1, 1, 0, 40, 50, 45, -1, 1, 0],
-  zs: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
-  ys: [60, 60, 60, 25, 25, 25, 30, 30, 30, 5, 5, 5],
-  indices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-};
+test('a share cuts that far down: a bud cut at its neck', () => assert.equal(bloomCutY([0, 100], .75), 25));
 
-test('the cup\'s floor, below the cut in the middle of the bloom, is kept; a leaf far off the axis and the stem below the plug are not', () => {
-  const cutY = bloomCutY(CUP.ys.concat(0));   // 0..60: cut at 34.8
-  const plug = bloomPlug(CUP.xs.concat(0), CUP.ys.concat(0), CUP.zs.concat(0), cutY);
-  const keep = [...bloomCutKeep(CUP.indices, CUP.ys, cutY, { ...plug, xs: CUP.xs, zs: CUP.zs })];
-  assert.deepEqual(keep, [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual([...bloomCutKeep(CUP.indices, CUP.ys, cutY)], [0, 1, 2], 'without the plug the floor is gone');
+/* the tulips are closed buds from an upright side photo (assets/flowers/fal/tulip_*_detail.png): the bud reaches down to its
+   neck, the stem stub the lowest tenth, so they are cut there, every other kind at the shared 42 % */
+test('the tulip buds are cut at their necks, every other kind at BLOOM_CUT_SHARE', () => {
+  assert.equal(bloomCutShare('tulip_yellow'), .9);
+  assert.equal(bloomCutShare('tulip_lilac'), .9);
+  assert.equal(bloomCutShare('rose_red'), BLOOM_CUT_SHARE);
 });
 
-test('the plug reaches BLOOM_PLUG_DEPTH of the height below the cut and BLOOM_PLUG_RADIUS of the bloom\'s width round its axis', () => {
-  const plug = bloomPlug([-10, 10, 0], [60, 60, 0], [0, 0, 0], 34.8);
-  assert.equal(plug.cx, 0);
-  assert.ok(Math.abs(plug.radius - 20 * BLOOM_PLUG_RADIUS) < 1e-9);
-  assert.ok(Math.abs(plug.floorY - (34.8 - 60 * BLOOM_PLUG_DEPTH)) < 1e-9);
-});
-
-test('the plug is opt-in: only the two tulips, every other kind is cut plainly as shipped', () => {
-  assert.deepEqual([...BLOOM_PLUG_KINDS].sort(), ['tulip_lilac', 'tulip_yellow']);
+test('the upright kinds are the two tulips, both library kinds', () => {
+  assert.deepEqual([...BLOOM_UPRIGHT_KINDS].sort(), ['tulip_lilac', 'tulip_yellow']);
   const { LIBRARY } = require('../js/library.js');
-  for (const k of BLOOM_PLUG_KINDS) assert.ok(LIBRARY.flowers[k], `${k} is a library kind`);
-  assert.ok(!BLOOM_PLUG_KINDS.includes('rose_red') && !BLOOM_PLUG_KINDS.includes('peony_pink'));
+  for (const k of BLOOM_UPRIGHT_KINDS) assert.ok(LIBRARY.flowers[k], `${k} is a library kind`);
 });
 
-test('build-flower-meshes passes --bloom-plug for the plug kinds only', () => {
+/* q ⊗ v ⊗ q⁻¹ for a unit quaternion [x, y, z, w] */
+function turn([x, y, z, w], [px, py, pz]) {
+  const ix = w * px + y * pz - z * py, iy = w * py + z * px - x * pz, iz = w * pz + x * py - y * px, iw = -x * px - y * py - z * pz;
+  return [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x];
+}
+test('an upright model is turned forward by the photo tip, so the stage tipping it back by BLOOM_CUT_TIP sets it upright', () => {
+  const node = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];               // fal's Y-up turn
+  const up = turn(node, [0, 0, -1]);                              // the model's up in the scene, as shipped
+  const turned = turn(bloomUprightRotation(node), [0, 0, -1]);
+  const back = turn([Math.sin(-BLOOM_CUT_TIP / 2), 0, 0, Math.cos(-BLOOM_CUT_TIP / 2)], turned);
+  for (let a = 0; a < 3; a++) assert.ok(Math.abs(back[a] - up[a]) < 1e-9, `axis ${a}: ${back} vs ${up}`);
+  assert.ok(Math.abs(turned[2] - up[2]) > .1, 'turned forward, not left as it was');
+});
+
+test('build-flower-meshes passes --upright and the cut share for the upright kinds', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../tools/build-flower-meshes.mjs'), 'utf8');
-  assert.match(src, /BLOOM_PLUG_KINDS\.includes\(kind\) \? \['--bloom-plug'\] : \[\]/);
-});
-
-test('the plug covers the cup floor: BLOOM_PLUG_RADIUS is between .3 and .5 of the bloom width', () => {
-  assert.ok(BLOOM_PLUG_RADIUS >= .3 && BLOOM_PLUG_RADIUS <= .5);
+  assert.match(src, /BLOOM_UPRIGHT_KINDS\.includes\(kind\) \? \['--upright'\] : \[\]/);
+  assert.match(src, /'--bloom-share', String\(bloomCutShare\(kind\)\)/);
 });
 
 test('a triangle island wholly under the cut is dropped; one joined to the bloom by a shared position stays', () => {

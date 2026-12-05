@@ -8,15 +8,15 @@ import { headShapeFrame } from '../tools/build-head-shapes.mjs';
 
 const require = createRequire(import.meta.url);
 const { LIBRARY } = require('../js/library.js');
-const { BLOOM_PLUG_KINDS } = require('../js/bloom-cut.js');
+const { BLOOM_UPRIGHT_KINDS } = require('../js/bloom-cut.js');
 const { HEAD_SHAPES } = require('../js/head-shapes-data.js');
 const { headShapePoints } = require('../js/head-shape.js');
 const { STAGE_SIZE_WIDEN } = require('../js/stage-size.js');
 
 const MAX_DATA_BYTES = 120 * 1024;
 const MIN_POINTS = 100;
-const HOLE_RADIUS = .08;     // × width: the circle round the stem's axis the rays go through (kinds without the plug)
-const HOLE_RADIUS_PLUG = .3; // × width: the wider circle for the plug kinds (tulips), top and 3/4
+const HOLE_RADIUS = .08;     // × width: the circle round the stem's axis the rays go through
+const HOLE_RADIUS_WIDE = .3; // × width: the wider circle for the tulip buds (BLOOM_UPRIGHT_KINDS), top and 3/4
 const TIP_DEG = 45;
 const HOLE_GRID = 5;
 const HOLE_MIN_HIT = .8;
@@ -79,10 +79,10 @@ for (const kind of kinds.filter(k => !LIBRARY.flowers[k].filler)) {
   test(`no flower model has a hole seen from above or at 3/4: ${kind}`, async () => {
     const glb = await readGlb(fileURLToPath(new URL(`../assets/flowers/mesh/${kind}-mid.glb`, import.meta.url)));
     const frame = headShapeFrame(glb, false);
-    const wide = BLOOM_PLUG_KINDS.includes(kind);
+    const wide = BLOOM_UPRIGHT_KINDS.includes(kind);
     const views = wide ? [['top', frame], ['q34', tippedFrame(frame, TIP_DEG)]] : [['top', frame]];
     for (const [name, f] of views) {
-      const share = holeShare(f, wide ? HOLE_RADIUS_PLUG : HOLE_RADIUS);
+      const share = holeShare(f, wide ? HOLE_RADIUS_WIDE : HOLE_RADIUS);
       assert.ok(share >= HOLE_MIN_HIT, `${kind} ${name}: ${(share * 100).toFixed(0)} % of the rays hit`);
     }
   });

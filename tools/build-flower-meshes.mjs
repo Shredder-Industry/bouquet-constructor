@@ -11,7 +11,7 @@ import { access, mkdir, readFile, stat } from 'node:fs/promises';
 const require = createRequire(import.meta.url);
 const { LIBRARY } = require('../js/library.js');
 const { QUALITY } = require('../js/quality.js');
-const { BLOOM_PLUG_KINDS } = require('../js/bloom-cut.js');
+const { BLOOM_UPRIGHT_KINDS, bloomCutShare } = require('../js/bloom-cut.js');
 const run = promisify(execFile);
 const LEVELS = ['high', 'mid', 'low'];
 const SRC = 'assets/flowers/mesh-src', OUT = 'assets/flowers/mesh', PHOTOS = 'assets/flowers/fal';
@@ -22,8 +22,10 @@ async function triangles(file) {
   return json.meshes.flatMap(m => m.primitives).reduce((n, p) => n + (p.indices === undefined ? 0 : json.accessors[p.indices].count / 3), 0);
 }
 /* kinds generated from another photo than the 3/4 one (tools/gen-flowers-3d.mjs --photo=): the colours match that photo.
-   Empty for now: R12 sets lavender and eucalyptus to 's55_1' when they are regenerated from it */
-const PHOTO_OF = {};
+   The tulips are closed buds from an upright side photo (js/bloom-cut.js BLOOM_UPRIGHT_KINDS) */
+const PHOTO_OF = { tulip_yellow: 'detail', tulip_lilac: 'detail' };
+/* textures brightened after the match (compress-glb --lift): the yellow tulip came out mustard on the stage */
+const LIFT_OF = { tulip_yellow: 1.18 };
 const exists = f => access(f).then(() => true, () => false);
 
 const all = Object.keys(LIBRARY.flowers), asked = process.argv.slice(2);
@@ -43,8 +45,10 @@ for (const kind of kinds) {
   for (const level of LEVELS) {
     const { tex, tris } = QUALITY[level], dst = `${OUT}/${kind}-${level}.glb`;
     // flowers are cut to their bloom (js/bloom-cut.js); greenery is drawn whole, as a sprig
-    const bloom = LIBRARY.flowers[kind].filler ? [] : ['--bloom', ...(BLOOM_PLUG_KINDS.includes(kind) ? ['--bloom-plug'] : [])];
-    await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`, '--tris', String(tris), ...bloom]);
+    const bloom = LIBRARY.flowers[kind].filler ? [] : ['--bloom', '--bloom-share', String(bloomCutShare(kind)),
+      ...(BLOOM_UPRIGHT_KINDS.includes(kind) ? ['--upright'] : [])];
+    await run('node', ['tools/compress-glb.mjs', String(tex), `${SRC}/${kind}.glb`, dst, '--match', `${PHOTOS}/${kind}_${PHOTO_OF[kind] || 'q34'}.png`,
+      ...(LIFT_OF[kind] ? ['--lift', String(LIFT_OF[kind])] : []), '--tris', String(tris), ...bloom]);
     row[level] = (await stat(dst)).size / MB;
     row[`${level}Tris`] = await triangles(dst);
   }

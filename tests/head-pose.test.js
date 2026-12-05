@@ -38,42 +38,15 @@ test('same id, same twist / scale / sink; twists cover the full turn', () => {
   }
 });
 
-test('lean is at most HEAD_POSE_TILT and zero at the top', () => {
+/* the user (2026-12-05): a flower looks straight along its own stem, never off to the side: no lean field */
+test('no lean: HEAD_POSE_TILT is 0, every flower faces along its stem', () => {
+  assert.equal(HEAD_POSE_TILT, 0);
   for (const seed of [1, 2, 3]) {
     const [a, b] = pairOf(BOUQUETS['51 микс'], seed);
     a.forEach((h0, i) => {
       const lean = angleDeg(h0.dir, b[i].dir);
-      assert.ok(lean <= HEAD_POSE_TILT + 1e-6, `lean ${lean}`);
-      if (polarDeg(h0.head) < 2) assert.ok(lean <= .3, `top lean ${lean}`);
+      assert.ok(lean <= 1e-4, `seed ${seed}: #${h0.id} leans ${lean}°`);
     });
-  }
-});
-
-/* touching flower pairs of 51 roses with their lean vectors (dir − dir0), seeds 1–3 */
-function touchingLeans(seed, minLean) {
-  const [a, b] = pairOf({ rose_red: 51 }, seed);
-  const lean = b.map((h, i) => ({ deg: angleDeg(h.dir, a[i].dir), vec: sub(h.dir, a[i].dir) }));
-  const pairs = [];
-  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
-    if (a[i].filler || a[j].filler) continue;
-    if (len(sub(a[i].head, a[j].head)) > 1.1 * (a[i].size + a[j].size) / 2) continue;
-    if (lean[i].deg < minLean || lean[j].deg < minLean) continue;
-    pairs.push(angleDeg(lean[i].vec, lean[j].vec));
-  }
-  return pairs;
-}
-
-test('neighbours agree: on average over seeds 1–3, ≥ 80 % of touching pairs (both leans ≥ 1°) lean within 60° of each other', () => {
-  const shares = [1, 2, 3].map(seed => { const p = touchingLeans(seed, 1); assert.ok(p.length > 20); return p.filter(x => x <= 60).length / p.length; });
-  const mean = shares.reduce((x, y) => x + y) / shares.length;
-  assert.ok(mean >= .8, `mean ${mean}, per seed ${shares}`);
-});
-
-test('no neighbours turned away from each other: no touching pair with both leans ≥ 3° leans more than 120° apart', () => {
-  for (const seed of [1, 2, 3]) {
-    const p = touchingLeans(seed, 3);
-    assert.ok(p.length > 10, `seed ${seed}: ${p.length} pairs`);
-    assert.deepEqual(p.filter(x => x > 120), [], `seed ${seed}`);
   }
 });
 
@@ -106,11 +79,11 @@ test('greenery keeps head and dir; every head gets a twist', () => {
   assert.ok(a.every(h => h.twist === undefined), 'input is not mutated');
 });
 
-test('another seed, another lean field; the same seed, the same poses', () => {
+test('the same seed, the same poses; another seed turns no flower off its stem', () => {
   const a = heads0(BOUQUETS['51 микс'], 1);
   assert.deepEqual(headPoseApply(a, 1), headPoseApply(a, 1));
   const x = headPoseApply(a, 1), y = headPoseApply(a, 2);
-  assert.ok(x.some((h, i) => angleDeg(h.dir, y[i].dir) > .5));
+  x.forEach((h, i) => assert.ok(angleDeg(h.dir, y[i].dir) <= 1e-4, `#${h.id}`));
 });
 
 test('one flower: faces straight up, no NaN', () => {

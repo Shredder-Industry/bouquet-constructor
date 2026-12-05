@@ -8,9 +8,12 @@
    3/4 photo): the stem and leaves the stage never shows leave the file, and the triangles budget goes to the bloom alone.
    The file is marked asset.extras.bloomCut = {y: the cut's height}, so the stage does not cut it again. One mesh node (as fal's GLBs come).
    (Cropping the texture to the bloom was tried: fal's atlas scatters the bloom's charts over the whole texture.)
-   With --bloom-plug (for kinds in BLOOM_PLUG_KINDS) the triangles of a cup's floor below the cut are kept too; every --bloom cut then drops
-   the groups of triangles that do not reach the cut (loose bits).
-   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom [--bloom-plug]] */
+   --bloom-share S cuts at that share instead (js/bloom-cut.js bloomCutShare); every --bloom cut drops the groups of
+   triangles that do not reach the cut (loose bits).
+   With --upright (a model made from an upright side photo, BLOOM_UPRIGHT_KINDS) the mesh node is first turned forward by
+   the 3/4 photo's tip, so the stage and the cut tipping it back set it upright.
+   --lift L brightens the matched texture by L (the photo's own shading plus the stage's light darkened a yellow to mustard).
+   Usage: node tools/compress-glb.mjs SIZE in.glb out.glb [--match photo.png [--lift L]] [--tris N] [--bloom [--bloom-share S]] [--upright] */
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import sharp from 'sharp';
@@ -18,7 +21,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomPlug, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
+const { bloomCutY, bloomCutKeep, bloomDropIslands, bloomUprightRotation, BLOOM_CUT_SHARE, BLOOM_CUT_TIP } = require('../js/bloom-cut.js');
 const SHARPEN_SIGMA = .6;
 
 const JSON_CHUNK = 0x4E4F534A, BIN_CHUNK = 0x004E4942, ALIGN = 4, QUALITY = 84;
@@ -105,7 +108,7 @@ function rotate([x, y, z, w], [px, py, pz]) {
 }
 
 /* every primitive's bloom triangles: heights measured as the stage measures them (the node's turn, then tipped back) */
-function bloomTriangles(json, bin, plugged) {
+function bloomTriangles(json, bin, share) {
   const meshNodes = json.nodes.filter(n => n.mesh !== undefined);
   if (meshNodes.length !== 1 || meshNodes[0].children || meshNodes[0].matrix || meshNodes[0].scale || meshNodes[0].translation) {
     throw new Error('--bloom: expected one mesh node with at most a rotation (as fal\'s GLBs come)');
@@ -122,11 +125,11 @@ function bloomTriangles(json, bin, plugged) {
     return [p, { xs, ys, zs }];
   }));
   const join = axis => Float32Array.from([...tippedOf.values()].flatMap(t => [...t[axis]]));
-  const cutY = bloomCutY(join('ys')), plug = plugged ? bloomPlug(join('xs'), join('ys'), join('zs'), cutY) : null;
+  const cutY = bloomCutY(join('ys'), share);
   return { cutY, keep: new Map(prims.map(p => {
     const { xs, ys, zs } = tippedOf.get(p);
-    const kept = bloomCutKeep(readAccessor(json, bin, p.indices), ys, cutY, plug && { ...plug, xs, zs });
-    return [p, bloomDropIslands(kept, xs, ys, zs, cutY)];   // the plug's loose bits under the cup go
+    const kept = bloomCutKeep(readAccessor(json, bin, p.indices), ys, cutY);
+    return [p, bloomDropIslands(kept, xs, ys, zs, cutY)];   // loose bits go
   })) };
 }
 
@@ -140,10 +143,13 @@ function parse(buf) {
   return { json, bin: buf.subarray(binAt + 8, binAt + 8 + binLen) };
 }
 
-async function compress(size, src, dst, matchPhoto, tris, bloom, plugged) {
+async function compress(size, src, dst, { matchPhoto, lift = 1, tris, bloom, share, upright }) {
   const photo = matchPhoto ? await colourStats(await readFile(matchPhoto)) : null;
   const { json, bin } = parse(await readFile(src));
-  const cut = bloom ? bloomTriangles(json, bin, plugged) : { keep: new Map() };
+  if (upright) {
+    json.nodes = json.nodes.map(n => (n.mesh === undefined ? n : { ...n, rotation: bloomUprightRotation(n.rotation || [0, 0, 0, 1]) }));
+  }
+  const cut = bloom ? bloomTriangles(json, bin, share) : { keep: new Map() };
   const replaced = tris || bloom ? await simplifyMeshes(json, bin, tris, cut.keep) : new Map();
   const imageViews = new Map((json.images || []).map((img, i) => [img.bufferView, i]));
   /* the cut's height goes with the mark: the stage measures the bloom's box above it, as for an uncut model (the kept
@@ -159,7 +165,7 @@ async function compress(size, src, dst, matchPhoto, tris, bloom, plugged) {
         .flatten({ background: '#ffffff' });
       if (photo) {
         const { a, b } = matchLinear(await colourStats(data), photo);
-        img = img.linear(a, b);
+        img = img.linear(a.map(v => v * lift), b.map(v => v * lift));
       }
       data = await img.jpeg({ quality: QUALITY, mozjpeg: true }).toBuffer();
       json.images[imageViews.get(i)].mimeType = 'image/jpeg';
@@ -183,11 +189,16 @@ async function compress(size, src, dst, matchPhoto, tris, bloom, plugged) {
   return out.length;
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { match: { type: 'string' }, tris: { type: 'string' }, bloom: { type: 'boolean' }, 'bloom-plug': { type: 'boolean' } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { match: { type: 'string' }, lift: { type: 'string' }, tris: { type: 'string' }, bloom: { type: 'boolean' }, 'bloom-share': { type: 'string' },
+  upright: { type: 'boolean' } } });
 const [sizeArg, src, dst] = positionals;
 const size = Number(sizeArg), tris = values.tris === undefined ? 0 : Number(values.tris);
-if (!(size >= 64 && size <= 4096) || !src || !dst || positionals.length !== 3 || !(tris === 0 || (Number.isInteger(tris) && tris >= 100))) {
-  throw new Error('usage: compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom [--bloom-plug]]');
+const share = values['bloom-share'] === undefined ? BLOOM_CUT_SHARE : Number(values['bloom-share']);
+if (!(size >= 64 && size <= 4096) || !src || !dst || positionals.length !== 3 || !(tris === 0 || (Number.isInteger(tris) && tris >= 100))
+  || !(share > 0 && share < 1)) {
+  throw new Error('usage: compress-glb.mjs SIZE in.glb out.glb [--match photo.png] [--tris N] [--bloom [--bloom-share S]] [--upright]');
 }
-const bytes = await compress(size, src, dst, values.match, tris, Boolean(values.bloom), Boolean(values['bloom-plug']));
+const lift = values.lift === undefined ? 1 : Number(values.lift);
+if (!(lift > 0 && lift <= 2)) throw new Error('--lift: a number in (0, 2]');
+const bytes = await compress(size, src, dst, { matchPhoto: values.match, lift, tris, bloom: Boolean(values.bloom), share, upright: Boolean(values.upright) });
 process.stdout.write(`${dst} ${(bytes / 1048576).toFixed(2)} MB\n`);
