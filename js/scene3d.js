@@ -7,8 +7,10 @@
 (function (root, globals) {
   const inNode = !globals;
   const { DOME_TILT_MAX, DOME_CAP, domeHeadSize, domeRadius, domeStemLength, domeHead, camProject, camScreenToDome, camFacing, CAM_BIND,
-    domePack, domePackHeads, domePackRadius, headPoseApply, headPoseScale, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow } = globals
+    domePack, domePackHeads, domePackRadius, headPoseApply, headPoseScale, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow,
+    wrapGeomSeatGreens } = globals
     || { ...require('./dome.js'), ...require('./camera.js'), ...require('./dome-pack.js'), ...require('./head-pose.js'), ...require('./shot.js'), ...require('./wrap3d.js'),
+      ...require('./wrap-geom.js'),
       createScene: require('./scene.js').createScene };
 
   const DEG = 180 / Math.PI;
@@ -163,11 +165,13 @@
 
     /* what a renderer needs to build the bouquet: the dome's radius and, for every stem, where its head is and which way
        it faces (js/dome-pack.js domePackHeads), then posed (js/head-pose.js: twist, lean, sink; seed turns the leans).
-       opts.wrapped is only threaded through for now: the greenery is seated against the paper later, and ignored here */
+       In a wrap (opts.wrapped, unless false) the greenery is seated over the paper's edge (js/wrap-geom.js
+       wrapGeomSeatGreens: lifted or drawn shorter, never out of the paper's side); without one it keeps its packed places */
     function layout3d(stems, opts = {}) {
       const seed = Number.isFinite(opts.seed) ? opts.seed : 1;
       const list = stems.map(clean), R = domePackRadius(list, kinds, packSize, scaleOf);
-      return { R, heads: headPoseApply(domePackHeads(list, kinds, R, packSize, scaleOf), seed) };
+      const posed = headPoseApply(domePackHeads(list, kinds, R, packSize, scaleOf), seed);
+      return { R, heads: opts.wrapped === false ? posed : wrapGeomSeatGreens(posed, R) };
     }
 
     /* the wrap photo (js/wrap3d.js) for a bouquet in a wrap that has photos: its size follows the dome, kept while a bud is
@@ -209,4 +213,5 @@
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null
     : { DOME_TILT_MAX, DOME_CAP, domeHeadSize, domeRadius, domeStemLength, domeHead, camProject, camScreenToDome, camFacing, CAM_BIND,
-      domePack, domePackHeads, domePackRadius, headPoseApply, headPoseScale, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow });
+      domePack, domePackHeads, domePackRadius, headPoseApply, headPoseScale, createScene, shotPose, wrap3dRim, wrap3dPick, wrap3dPlace, wrap3dBow,
+      wrapGeomSeatGreens });

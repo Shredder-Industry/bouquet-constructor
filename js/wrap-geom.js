@@ -40,13 +40,13 @@ const WRAP_GEOM_STEM_COVER = .03, WRAP_GEOM_EDGE_SOFT = .04;   // × R
    mean keeps the floor above every stem point) */
 const WRAP_GEOM_STEM_SMOOTH = 4;
 const WRAP_GEOM_RIM_OVERLAP = .25;                      // × the two heads' sizes: a head further out this close hides one
-/* the green collar: a sprig whose centre stands no lower than this share of its own size under the edge is the collar round
-   the flowers, over the paper's edge; the paper does not wrap it. A sprig lower down, among the stems, is wrapped (left out it
-   would stand outside the paper's side, under its edge) */
-const WRAP_GEOM_COLLAR_DIP = .25;
-/* × R: a collar sprig may reach this far under the edge outside the paper (a leaf tip over the rim, hidden by the turned-out
-   rim and the heads); one that reaches deeper outside the paper the flowers need would poke through its side: it is wrapped */
-const WRAP_GEOM_COLLAR_SINK = .1;
+/* the greenery stands over the paper's edge, never out of its side: the paper's outline is the flowers' alone, and a sprig
+   that would stand outside the paper under its edge is seated (wrapGeomSeatGreens): lifted, then drawn shorter */
+const WRAP_GEOM_GREEN_SINK = .04;   // × R: how deep under the edge a sprig point may stand outside the paper (a leaf tip)
+/* the shortest a long rim sprig is drawn, × its own size: so short it neither pokes out of the paper's side nor stands over
+   the flowers */
+const WRAP_GEOM_SEAT_MIN = .35;
+const WRAP_GEOM_SEAT_STEP = .9;     // a sprig still too deep after the lift shrinks by this factor a step
 
 /* the globals of the scripts loaded around this one, or their modules in Node */
 function wrapGeomDeps() {
@@ -197,34 +197,50 @@ function wrapGeomEdgeRing(flowers, flowerPts, lv, R) {
 }
 
 /** @param {{kind, head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's heads @param {number} R
- * @returns {{radiusAt: (y: number, a: number) => number, edgeAt: (a: number) => number, tieY: number, collar: object[]}} the
- *   paper: its radius at height y and angle a (a = atan2(z, x), +Z the front), its edge's height at angle a, where it is tied,
- *   and the greenery heads of the collar. The edge follows the flowers (greenery when there are none). The paper wraps the
- *   flowers and the greenery deep among them (below the edge, its parts that are); the collar's sprigs, round the rim at the
- *   edge, stand over the paper unwrapped (a sprig at the edge that reaches more than COLLAR_SINK under it outside the paper
- *   is wrapped instead, its parts below the edge). A bouquet of greenery only wraps its sprigs below the edge and has no collar */
+ * @returns {{radiusAt: (y: number, a: number) => number, edgeAt: (a: number) => number, tieY: number}} the paper: its radius
+ *   at height y and angle a (a = atan2(z, x), +Z the front), its edge's height at angle a, and where it is tied. Outline,
+ *   heights and edge are the flowers' alone: the greenery stands over the edge (wrapGeomSeatGreens keeps it out of the
+ *   paper's side). A bouquet of greenery only wraps its sprigs below the edge, their edge following them */
 function wrapGeomPaperShape(heads, R) {
-  const flowers = heads.filter(h => !h.filler), greens = heads.filter(h => h.filler);
-  const outline = flowers.length ? flowers : greens;
-  const flowerPts = wrapGeomHeadPoints(outline), greenPts = flowers.length ? wrapGeomHeadPoints(greens) : [];
-  const lv = wrapGeomLevels(flowerPts.concat(greenPts), R);
-  const edgeRing = wrapGeomEdgeRing(flowers, flowerPts, lv, R);
+  const flowers = heads.filter(h => !h.filler);
+  const pts = wrapGeomHeadPoints(flowers.length ? flowers : heads);
+  const lv = wrapGeomLevels(pts, R);
+  const edgeRing = wrapGeomEdgeRing(flowers, pts, lv, R);
   const edgeAt = a => wrapGeomRingAt(edgeRing, a);
-  const below = p => p.y < edgeAt(Math.atan2(p.z, p.x));
-  const atEdge = flowers.length
-    ? greens.filter(h => h.head.y >= edgeAt(Math.atan2(h.head.z, h.head.x)) - WRAP_GEOM_COLLAR_DIP * h.size) : [];
-  const deepPts = flowers.length ? wrapGeomHeadPoints(greens.filter(h => !atEdge.includes(h))).filter(below) : [];
-  const base = wrapGeomRadiusOf(flowers.length ? flowerPts.concat(deepPts) : flowerPts.filter(below), lv, R);
-  /* a sprig at the edge stays collar only if the paper without it holds what it has deeper than SINK under the edge; the
-     paper only widens when a sprig is wrapped, so the collar judged here stays inside the final one */
-  const pokes = p => {
+  const held = flowers.length ? pts : pts.filter(p => p.y < edgeAt(Math.atan2(p.z, p.x)));
+  return { radiusAt: wrapGeomRadiusOf(held, lv, R), edgeAt, tieY: lv.yt };
+}
+
+/* how far a sprig's points outside the paper reach below GREEN_SINK under its edge (≤ 0: none does) */
+function wrapGeomSideDepth(h, shape, R) {
+  return wrapGeomHeadPoints([h]).reduce((most, p) => {
     const a = Math.atan2(p.z, p.x);
-    return p.y < edgeAt(a) - WRAP_GEOM_COLLAR_SINK * R && Math.hypot(p.x, p.z) > base(p.y, a);
-  };
-  const collar = atEdge.filter(h => !wrapGeomHeadPoints([h]).some(pokes));
-  const sunk = wrapGeomHeadPoints(atEdge.filter(h => !collar.includes(h))).filter(below);
-  const radiusAt = sunk.length ? wrapGeomRadiusOf(flowerPts.concat(deepPts, sunk), lv, R) : base;
-  return { radiusAt, edgeAt, tieY: lv.yt, collar };
+    return Math.hypot(p.x, p.z) > shape.radiusAt(p.y, a) ? Math.max(most, shape.edgeAt(a) - WRAP_GEOM_GREEN_SINK * R - p.y) : most;
+  }, -Infinity);
+}
+
+/* one sprig seated: lifted straight up (dir and twist kept) by its depth, so it comes out from behind the edge, but never
+   so far that its top passes the flowers' top (top: their highest model point); if points still poke, it shrinks by
+   SEAT_STEP steps, never below SEAT_MIN of its own size */
+function wrapGeomSeatOne(h, shape, R, top) {
+  const depth = wrapGeomSideDepth(h, shape, R);
+  if (!(depth > 0)) return h;
+  const room = Math.max(0, top - Math.max(...wrapGeomHeadPoints([h]).map(p => p.y)));
+  let seated = { ...h, head: { ...h.head, y: h.head.y + Math.min(depth, room) } };
+  const least = WRAP_GEOM_SEAT_MIN * h.size;
+  while (seated.size > least && wrapGeomSideDepth(seated, shape, R) > 0)
+    seated = { ...seated, size: Math.max(least, seated.size * WRAP_GEOM_SEAT_STEP) };
+  return seated;
+}
+
+/** @param {{kind, head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean}[]} heads layout3d's posed heads @param {number} R
+ * @returns the heads with every sprig that would stand out of the paper's side (deeper than GREEN_SINK under its edge)
+ *   seated over it: new objects for the sprigs moved; flowers untouched. No flowers: `heads` itself (nothing to stand over) */
+function wrapGeomSeatGreens(heads, R) {
+  if (!heads.some(h => !h.filler)) return heads;
+  const shape = wrapGeomPaperShape(heads, R);
+  const top = Math.max(...wrapGeomHeadPoints(heads.filter(h => !h.filler)).map(p => p.y));
+  return heads.map(h => (h.filler ? wrapGeomSeatOne(h, shape, R, top) : h));
 }
 
 /* the paper's radius at (y, a) round some points: their hull, each row smoothed round the bouquet */
@@ -317,4 +333,5 @@ function wrapGeomBow(R) {
 }
 
 if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomPaperShape, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow,
-  WRAP_GEOM, WRAP_GEOM_AIR, WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_COLLAR_SINK };
+  wrapGeomSeatGreens, WRAP_GEOM, WRAP_GEOM_AIR, WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_BINS, WRAP_GEOM_RING_MAX, WRAP_GEOM_GREEN_SINK,
+  WRAP_GEOM_SEAT_MIN };

@@ -439,10 +439,13 @@ test('remove takes the stem out and keeps manual buds where they are', () => {
   assert.deepEqual([byId(out, roses[1].id).az, byId(out, roses[1].id).tilt], [byId(s, roses[1].id).az, byId(s, roses[1].id).tilt]);
 });
 
-test('layout3d heads come from domePackHeads', () => {
-  const s = classic(), lay = stage.layout3d(s);
+test('layout3d heads come from domePackHeads; in a wrap the greenery is seated over the paper (js/wrap-geom.js)', () => {
+  const s = classic(), lay = stage.layout3d(s, { wrapped: false });
   assert.equal(lay.R, domePack(s, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind }).R);
   assert.deepEqual(lay.heads, headPoseApply(domePackHeads(s, catalog.kinds, lay.R, packSize, scaleOfKind), 1));
+  const { wrapGeomSeatGreens } = require('../js/wrap-geom.js');
+  assert.deepEqual(stage.layout3d(s), { R: lay.R, heads: wrapGeomSeatGreens(lay.heads, lay.R) });
+  assert.deepEqual(stage.layout3d(s, { wrapped: true }), stage.layout3d(s));
 });
 
 test('arrange is the dome packing, hand-placed stems included', () => {
@@ -475,7 +478,7 @@ const scaleOfKind = s => (catalog.kinds[s.kind].filler ? 1 : headPoseScale(s.id)
 const angleBetween = (a, b) => Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y + a.z * b.z) / (Math.hypot(a.x, a.y, a.z) * Math.hypot(b.x, b.y, b.z))))) * 180 / Math.PI;
 
 test('layout3d poses the heads: every head has a twist; the same stems and seed give the same heads', () => {
-  const s = classic(), a = stage.layout3d(s, { seed: 2 }), b = stage.layout3d(s, { seed: 2 });
+  const s = classic(), a = stage.layout3d(s, { seed: 2, wrapped: false }), b = stage.layout3d(s, { seed: 2, wrapped: false });
   assert.ok(a.heads.length > 0 && a.heads.every(h => Number.isFinite(h.twist)));
   assert.deepEqual(a, b);
   const R = domePack(s, catalog.kinds, { headSize: packSize, scaleOf: scaleOfKind }).R;

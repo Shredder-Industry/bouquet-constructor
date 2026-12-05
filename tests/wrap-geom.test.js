@@ -5,9 +5,12 @@ const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
 const { createScene3d } = require('../js/scene3d.js');
 const { wrapGeomPaper, wrapGeomPaperShape, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow, WRAP_GEOM, WRAP_GEOM_AIR,
-  WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_COLLAR_SINK } = require('../js/wrap-geom.js');
+  WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_GREEN_SINK, WRAP_GEOM_SEAT_MIN, WRAP_GEOM_BINS, WRAP_GEOM_RING_MAX,
+  wrapGeomSeatGreens } = require('../js/wrap-geom.js');
+const { domeHeadSize } = require('../js/dome.js');
+const { headPoseApply, headPoseScale } = require('../js/head-pose.js');
 const { BOUQUETS, stemsOf } = require('./bouquets.js');
-const { DOME_PACK_CAP } = require('../js/dome-pack.js');
+const { DOME_PACK_CAP, domePackHeads, domePackRadius } = require('../js/dome-pack.js');
 const { STAGE_SIZE_WIDEN } = require('../js/stage-size.js');
 
 const catalog = applyShop(LIBRARY, SHOP);
@@ -79,13 +82,14 @@ const shapes = Object.fromEntries(Object.entries(laid).map(([name, l]) => [name,
 const POKE_TOLERANCE = .5;   // scene units
 const azOf = (x, z) => Math.atan2(z, x);
 
-/* the heads the paper holds: every flower, and the greenery that is not the collar standing over its edge */
-const heldHeads = (hs, shape) => hs.filter(h => !(shape.collar || []).includes(h));
+/* the heads the paper holds: the flowers (greenery stands over its edge, seated: see «no greenery out of the side»);
+   a bouquet of greenery only holds its sprigs */
+const heldHeads = hs => (hs.some(h => !h.filler) ? hs.filter(h => !h.filler) : hs);
 
-test('nothing pokes through: every point of the flowers and of the greenery the paper holds, below the edge, is inside it', () => {
+test('nothing pokes through: every point of the flowers, below the edge, is inside the paper', () => {
   for (const [name, { heads: hs }] of Object.entries(laid)) {
     const shape = shapes[name];
-    const out = wrapGeomHeadPoints(heldHeads(hs, shape)).filter(p => {
+    const out = wrapGeomHeadPoints(heldHeads(hs)).filter(p => {
       const a = azOf(p.x, p.z);
       return p.y < shape.edgeAt(a) && Math.hypot(p.x, p.z) > shape.radiusAt(p.y, a) + POKE_TOLERANCE;
     });
@@ -126,28 +130,41 @@ test('no bare stem above the edge: no part of any flower\'s stem over the edge i
     assert.deepEqual(bareStems(hs, R, shapes[name]), [], name);
 });
 
-/* round the bouquet, per sector: the widest ring there is the height of the furthest point the paper must hold (flower
-   heads, and greenery below the edge); the reach is the furthest of those points in a band about that height, the paper's
-   radius is taken at that height */
+/* round the bouquet, per sector: the widest ring there is the height of the furthest point the paper must hold (the flower
+   heads; a bouquet of greenery only: its sprigs below the edge); the reach is the furthest of those points in a band about
+   that height, the paper's radius is taken at that height. The reach counts the points up to RING_MAX bins (the paper's own
+   rolling max round the bouquet, js/wrap-geom.js) past the sector's sides, as the paper does */
 const HUG_SECTORS = 24, HUG_BAND = .08;   // sectors round the bouquet; the band's half height, × R
 const HUG_LIMIT = WRAP_GEOM_AIR + .04;    // × R
-const sectorOf = p => Math.floor(((azOf(p.x, p.z) / (2 * Math.PI)) % 1 + 1) % 1 * HUG_SECTORS) % HUG_SECTORS;
+const HUG_SPILL = WRAP_GEOM_RING_MAX / WRAP_GEOM_BINS * HUG_SECTORS;   // the rolling max's reach, in sectors
+const sectorPos = p => ((azOf(p.x, p.z) / (2 * Math.PI)) % 1 + 1) % 1 * HUG_SECTORS;
+const sectorOf = p => Math.floor(sectorPos(p)) % HUG_SECTORS;
+/* how far p lies outside sector k, in sectors (0 inside it) */
+function outsideSector(p, k) {
+  const c = k + .5, d = Math.abs(((sectorPos(p) - c) % HUG_SECTORS + 1.5 * HUG_SECTORS) % HUG_SECTORS - HUG_SECTORS / 2);
+  return Math.max(0, d - .5);
+}
 function wrappedPoints(hs, shape) {
-  const held = heldHeads(hs, shape), greens = wrapGeomHeadPoints(held.filter(h => h.filler));
-  return wrapGeomHeadPoints(held.filter(h => !h.filler)).concat(greens.filter(p => p.y < shape.edgeAt(azOf(p.x, p.z))));
+  const pts = wrapGeomHeadPoints(heldHeads(hs));
+  return hs.some(h => !h.filler) ? pts : pts.filter(p => p.y < shape.edgeAt(azOf(p.x, p.z)));
 }
 function hugGap(hs, R, shape) {
+  const pts = wrappedPoints(hs, shape).filter(p => p.y > shape.tieY);
   const bySector = Array.from({ length: HUG_SECTORS }, () => []);
-  wrappedPoints(hs, shape).filter(p => p.y > shape.tieY).forEach(p => bySector[sectorOf(p)].push(p));
-  return Math.max(...bySector.filter(list => list.length).map(list => {
+  pts.forEach(p => bySector[sectorOf(p)].push(p));
+  return Math.max(...bySector.map((list, k) => {
+    if (!list.length) return -Infinity;
     const widest = list.reduce((w, p) => (Math.hypot(p.x, p.z) > Math.hypot(w.x, w.z) ? p : w));
-    const reach = Math.max(...list.filter(p => Math.abs(p.y - widest.y) <= HUG_BAND * R).map(p => Math.hypot(p.x, p.z)));
+    const near = pts.filter(p => outsideSector(p, k) <= HUG_SPILL && Math.abs(p.y - widest.y) <= HUG_BAND * R);
+    const reach = Math.max(...near.map(p => Math.hypot(p.x, p.z)));
     return shape.radiusAt(widest.y, azOf(widest.x, widest.z)) - reach;
   })) / R;
 }
 /* where the paper cannot come within HUG_LIMIT: the measured gap (task-5-report.md, fix round 1; the collar left unwrapped:
    task-7-collar-report.md; a collar sprig that would poke through wrapped: final-fix-report.md) and a little headroom,
-   × R, never above the earlier allowance but for «Нежный».
+   × R, never above the earlier allowance but for «Нежный» and «1 роза». Since the realism task 5 the paper holds the flowers
+   only and the reach takes in the paper's own rolling max; every gap there is at or under its allowance (realism
+   task-5-report.md).
    The paper's radius is smoothed ±1 bin (3.75°) round the bouquet so it has no notches; in a sector whose furthest points
    sit by its side, that smoothing carries the next sector's furthest head into it */
 const HUG_ALLOWANCE = {
@@ -166,7 +183,9 @@ const HUG_ALLOWANCE = {
   'preset Детский праздник': .20,      // few heads of very different sizes: wide dips at the rim
   'preset Признание': .16,             // gypsophila sprigs between the roses
   '51 гортензия': .13,                 // round heads: the dips between them on the rim
-  '1 роза': .13,                       // one head: the smoothing rounds its outline off
+  /* one head: the smoothing rounds its outline off; twisted, its asymmetric petals reach furthest in one sector only and
+     no neighbour's points spill in (task 5, the reach measured with the paper's rolling max: .198 R) */
+  '1 роза': .22,
   'только зелень': .29,                // greenery only: a few long sprigs, sectors with two or three points
   '3 розы': .20,                       // 3 flowers: wide dips between three heads
   '25 роз': .15,                       // the dips between rim roses
@@ -192,53 +211,118 @@ test('a small bouquet has a small paper: 3 roses — top radius ≤ .7 × the 25
   assert.ok(small <= .7 * big, `3 roses: ${small.toFixed(1)}, 25 roses: ${big.toFixed(1)}`);
 });
 
-/* the green collar: sprigs round the rim at the paper's edge stand over it unwrapped. «Нежный»: its gypsophila sits over the
-   edge (the collar); its eucalyptus hangs .17–.52 R under the edge outside the flowers' paper (final-fix-findings.md, 1), so
-   the paper wraps it there and only its tops show over the edge */
-test('the collar shows: «Нежный»\'s gypsophila stands over the edge unwrapped; its eucalyptus is wrapped, its tops over the edge', () => {
-  const { heads: hs } = laid['preset Нежный'], shape = shapes['preset Нежный'];
-  const greens = hs.filter(h => h.filler), collar = shape.collar || [];
-  assert.ok(greens.length > 0);
-  assert.deepEqual(greens.filter(h => h.kind === 'gypsophila' && !collar.includes(h)).map(h => `${h.kind} #${h.id}`), [], 'gypsophila is collar');
-  assert.deepEqual(greens.filter(h => h.kind === 'eucalyptus' && collar.includes(h)).map(h => `${h.kind} #${h.id}`), [], 'eucalyptus is wrapped');
-  greens.forEach(h => {
-    const top = Math.max(...wrapGeomHeadPoints([h]).map(p => p.y));
-    assert.ok(top > shape.edgeAt(azOf(h.head.x, h.head.z)), `${h.kind} #${h.id} tops the edge`);
-  });
+/* the greenery over the edge: the paper's outline is the flowers' alone; a sprig never stands out of its side under the
+   edge (seated: lifted, or drawn shorter). Every bouquet, seeds 1–3, laid as the stage lays them (layout3d seats the
+   greenery unless told there is no wrap) */
+const seeded = Object.entries(BOUQUETS).flatMap(([name, items]) => [1, 2, 3].map(seed => ({ name, seed, items,
+  ...stage.layout3d(stage.arrange(stemsOf(items), seed)) })));
+const bare = ({ items, seed }) => stage.layout3d(stage.arrange(stemsOf(items), seed), { wrapped: false });
+
+test('the paper ignores greenery: its radius with the sprigs equals without them (± .005 R), every BOUQUETS bouquet, seeds 1–3', () => {
+  const off = [];
+  for (const { name, seed, heads: hs, R: r } of seeded) {
+    const flowers = hs.filter(h => !h.filler);
+    if (!flowers.length || flowers.length === hs.length) continue;
+    const all = wrapGeomPaperShape(hs, r), only = wrapGeomPaperShape(flowers, r);
+    assert.equal(all.collar, undefined, 'no collar in the result');
+    let worst = 0;
+    for (let i = 0; i < 48; i++) {
+      const a = i / 48 * 2 * Math.PI, edge = only.edgeAt(a);
+      worst = Math.max(worst, Math.abs(all.edgeAt(a) - edge));
+      for (let k = 0; k <= 10; k++) {
+        const y = all.tieY + (edge - all.tieY) * k / 10;
+        worst = Math.max(worst, Math.abs(all.radiusAt(y, a) - only.radiusAt(y, a)));
+      }
+    }
+    if (worst > .005 * r) off.push(`${name} seed ${seed}: ${(worst / r).toFixed(3)} R`);
+  }
+  assert.deepEqual(off, []);
 });
 
-test('the collar adds nothing to the paper: «Нежный»\'s paper is the same without its collar sprigs', () => {
-  const { heads: hs, R: r } = laid['preset Нежный'], collar = shapes['preset Нежный'].collar;
-  assert.ok(collar.length > 0);
-  const all = topRadius(wrapGeomPaper(hs, r)[0]), noCollar = topRadius(wrapGeomPaper(hs.filter(h => !collar.includes(h)), r)[0]);
-  assert.ok(Math.abs(all - noCollar) <= .005 * r, `with the collar ${(all / r).toFixed(3)} R, without ${(noCollar / r).toFixed(3)} R`);
-});
+/* a sprig's points outside the paper deeper than GREEN_SINK under its edge, × R */
+function sideDepth(h, shape, r) {
+  return Math.max(0, ...wrapGeomHeadPoints([h]).filter(p => Math.hypot(p.x, p.z) > shape.radiusAt(p.y, azOf(p.x, p.z)) + POKE_TOLERANCE)
+    .map(p => (shape.edgeAt(azOf(p.x, p.z)) - WRAP_GEOM_GREEN_SINK * r - p.y) / r));
+}
 
-/* the collar never pokes through: a collar sprig's points more than COLLAR_SINK × R under the edge are inside the paper
-   (a sprig reaching deeper outside it is wrapped instead). Every bouquet, seeds 1–3 */
-const COLLAR_SINK = WRAP_GEOM_COLLAR_SINK;
-test('no collar sprig pokes through: its points deeper than COLLAR_SINK under the edge are inside the paper, seeds 1–3', () => {
-  assert.ok(COLLAR_SINK > 0 && COLLAR_SINK <= .12, `COLLAR_SINK ${COLLAR_SINK}`);
+test('no greenery out of the side: after seating no sprig point lies outside the paper deeper than GREEN_SINK under the edge, BOUQUETS × seeds 1–3', () => {
+  assert.equal(WRAP_GEOM_GREEN_SINK, .04);
   const out = [];
-  for (const [name, items] of Object.entries(BOUQUETS)) for (const seed of [1, 2, 3]) {
-    const { heads: hs, R: r } = stage.layout3d(stage.arrange(stemsOf(items), seed)), shape = wrapGeomPaperShape(hs, r);
-    (shape.collar || []).forEach(h => {
-      const deep = wrapGeomHeadPoints([h]).filter(p => {
-        const a = azOf(p.x, p.z);
-        return p.y < shape.edgeAt(a) - COLLAR_SINK * r && Math.hypot(p.x, p.z) > shape.radiusAt(p.y, a) + POKE_TOLERANCE;
-      });
-      if (deep.length) out.push(`${name} seed ${seed}: ${h.kind} #${h.id} at ${(azOf(h.head.x, h.head.z) * 180 / Math.PI).toFixed(0)}°, `
-        + `${deep.length} points, ${(Math.max(...deep.map(p => shape.edgeAt(azOf(p.x, p.z)) - p.y)) / r).toFixed(2)} R under the edge`);
+  for (const { name, seed, heads: hs, R: r } of seeded) {
+    const shape = wrapGeomPaperShape(hs, r);
+    hs.filter(h => h.filler).forEach(h => {
+      const deep = sideDepth(h, shape, r);
+      if (deep > 0) out.push(`${name} seed ${seed}: ${h.kind} #${h.id} ${deep.toFixed(3)} R too deep`);
     });
   }
   assert.deepEqual(out, []);
+});
+
+test('seating moves sprigs up or shortens them, never down and never larger; flowers untouched', () => {
+  assert.equal(WRAP_GEOM_SEAT_MIN, .35);
+  const bad = [];
+  let moved = 0;
+  for (const b of seeded) {
+    const before = bare(b).heads, after = b.heads;
+    assert.deepEqual(after.map(h => h.id), before.map(h => h.id), `${b.name} seed ${b.seed}: same heads`);
+    before.forEach((h0, i) => {
+      const h = after[i], tag = `${b.name} seed ${b.seed}: ${h.kind} #${h.id}`;
+      if (!h0.filler) { assert.deepEqual(h, h0, `${tag} untouched`); return; }
+      if (h.head.y !== h0.head.y || h.size !== h0.size) moved++;
+      const { head, size, ...rest } = h, { head: head0, size: size0, ...rest0 } = h0;
+      if (head.y < head0.y || head.x !== head0.x || head.z !== head0.z) bad.push(`${tag} moved other than up`);
+      if (size > size0 || size < WRAP_GEOM_SEAT_MIN * size0 - 1e-9) bad.push(`${tag} size ×${(size / size0).toFixed(3)}`);
+      assert.deepEqual(rest, rest0, `${tag}: dir, twist and the rest kept`);
+    });
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(moved > 0, 'some sprig was seated');
+});
+
+/* the lift has no cap (a sprig comes out from behind the edge however deep it stood): it never carries a sprig over the
+   bouquet's top. Judged by the drawn points: a sprig's pivot sits low in its model */
+const topOf = hs => Math.max(...wrapGeomHeadPoints(hs).map(p => p.y));
+test('seating never lifts a sprig over the flowers\' top', () => {
+  const over = [];
+  for (const { name, seed, heads: hs, R: r } of seeded) {
+    const flowers = hs.filter(h => !h.filler);
+    if (!flowers.length) continue;
+    const top = topOf(flowers);
+    hs.filter(h => h.filler && topOf([h]) > top)
+      .forEach(h => over.push(`${name} seed ${seed}: ${h.kind} #${h.id} ${((topOf([h]) - top) / r).toFixed(3)} R over`));
+  }
+  assert.deepEqual(over, []);
+});
+
+test('greenery only: paper finite, seating is a no-op', () => {
+  const { heads: hs, R: r } = laid['только зелень'];
+  assert.equal(wrapGeomSeatGreens(hs, r), hs);
+  const items = BOUQUETS['только зелень'];
+  for (const seed of [1, 2, 3]) {
+    const list = stage.arrange(stemsOf(items), seed);
+    assert.deepEqual(stage.layout3d(list).heads, stage.layout3d(list, { wrapped: false }).heads, `seed ${seed}`);
+  }
+  const shape = wrapGeomPaperShape(hs, r);
+  assert.ok(Number.isFinite(shape.edgeAt(0)) && Number.isFinite(shape.radiusAt(shape.edgeAt(0) - .1 * r, 0)));
+});
+
+/* the unposed heads (js/dome-pack.js) posed as layout3d poses them, nothing seated */
+const sizeOfKind = k => domeHeadSize(k, 1), scaleOf = s => (catalog.kinds[s.kind].filler ? 1 : headPoseScale(s.id));
+test('without a wrap layout3d does not seat: sprigs keep their packed places and sizes', () => {
+  let differs = 0;
+  for (const b of seeded) {
+    const list = stage.arrange(stemsOf(b.items), b.seed), R0 = domePackRadius(list, catalog.kinds, sizeOfKind, scaleOf);
+    const packed = headPoseApply(domePackHeads(list, catalog.kinds, R0, sizeOfKind, scaleOf), 1);
+    assert.deepEqual(bare(b).heads, packed, `${b.name} seed ${b.seed}`);
+    if (JSON.stringify(b.heads) !== JSON.stringify(packed)) differs++;
+  }
+  assert.ok(differs > 0, 'with a wrap some bouquet is seated');
 });
 
 test('a bouquet of greenery only still gets a paper: finite, and as wide as its sprigs below the edge', () => {
   const { heads: hs, R: r } = laid['только зелень'];
   const top = topRadius(wrapGeomPaper(hs, r)[0]) / r;
   assert.ok(Number.isFinite(top) && top >= .5, `top radius ${top.toFixed(3)} R`);
-  assert.deepEqual(shapes['только зелень'].collar, []);
 });
 
 test('no NaN for one stem, only greenery, 51 hydrangeas', () => {
@@ -261,9 +345,10 @@ test('paper ≤ 20 000 triangles', () => {
 
 test('51 mixed: paper built in under 20 ms', () => {
   const { heads: hs, R: r } = laid['51 микс'];
-  wrapGeomPaper(hs, r);   // warm-up
+  const build = () => wrapGeomPaper(wrapGeomSeatGreens(hs, r), r);   // the greenery seated, then the paper
+  build();   // warm-up
   const RUNS = 5, t0 = performance.now();
-  for (let i = 0; i < RUNS; i++) wrapGeomPaper(hs, r);
+  for (let i = 0; i < RUNS; i++) build();
   const ms = (performance.now() - t0) / RUNS;
   assert.ok(ms < 20, `${ms.toFixed(1)} ms`);
 });
