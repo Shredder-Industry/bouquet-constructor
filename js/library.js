@@ -87,6 +87,11 @@ const FLOWER_VIEWS = {
     q34: {src:'assets/flowers/v2/gypsophila_q34.webp', cx:0.501, cy:0.501, w:0.92, h:0.908, fill:0.4},
     top: {src:'assets/flowers/v2/gypsophila_top.webp', cx:0.501, cy:0.501, w:0.92, h:0.814, fill:0.52},
   },
+  leaf_pitt: {
+    side: {src:'assets/flowers/v2/leaf_pitt_side.webp', cx:0.5, cy:0.501, w:0.469, h:0.92, fill:0.67},
+    q34: {src:'assets/flowers/v2/leaf_pitt_q34.webp', cx:0.513, cy:0.497, w:0.486, h:0.916, fill:0.56},
+    top: {src:'assets/flowers/v2/leaf_pitt_top.webp', cx:0.501, cy:0.5, w:0.498, h:0.922, fill:0.64},
+  },
 };
 /* FLOWER_VIEWS:end */
 
@@ -199,6 +204,7 @@ const LIBRARY = {
     lavender:    {name:'Лаванда',           type:'lavender',  tier:2, filler:true, cm:{head:2, height:40, tail:.6}, views:FLOWER_VIEWS.lavender},
     eucalyptus:  {name:'Эвкалипт',          type:'eucalyptus',scale:1.1, tier:2, filler:true, photo:{src:'assets/flowers/eucalyptus.png', cx:.50, cy:.40, w:.40, size:56}, cm:{head:5, height:50, tail:.85}, views:FLOWER_VIEWS.eucalyptus},
     gypsophila:  {name:'Гипсофила',         type:'gypsophila',tier:2, filler:true, cm:{head:1, height:45, tail:.6}, views:FLOWER_VIEWS.gypsophila},
+    leaf_pitt:   {name:'Листья (питтоспорум)', type:'eucalyptus', tier:2, filler:true, cm:{head:5, height:45, tail:.85}, views:FLOWER_VIEWS.leaf_pitt},
   },
   /* texture: kraft | paper | felt, sets the paper grain in js/wrap.js */
   wraps: {

@@ -261,16 +261,12 @@ test('scaleOf after an edit: dropSwap / insert / remove keep overlaps ≤ PEN wi
   }
 });
 
-/* «Листья (питтоспорум)»: the kind is not in the shop yet, so the test builds its own catalogue with it */
+/* «Листья (питтоспорум)» from the real catalogue */
 const { wrapGeomPaperShape, wrapGeomHeadPoints, WRAP_GEOM_GREEN_SINK } = require('../js/wrap-geom.js');
 const { HEAD_SHAPES } = require('../js/head-shapes-data.js');
 
-const LEAF = 'leaf_pitt', LEAF_PRICE = 600, LEAF_POKE_TOLERANCE = .5;
-const leafLibrary = { ...LIBRARY, flowers: { ...LIBRARY.flowers, [LEAF]: LIBRARY.flowers[LEAF] ||
-  { name: 'Листья (питтоспорум)', type: 'eucalyptus', tier: 2, filler: true, cm: { head: 5, height: 45, tail: .85 } } } };
-const leafShop = { ...SHOP, flowers: { ...SHOP.flowers, [LEAF]: SHOP.flowers[LEAF] ?? LEAF_PRICE } };
-const leafCatalog = applyShop(leafLibrary, leafShop);
-const leafStage = createScene3d({ ...leafCatalog, library: leafLibrary }, { tiltMax: 68, headPow: 1 });
+const LEAF = 'leaf_pitt', LEAF_POKE_TOLERANCE = .5;
+const leafStage = createScene3d({ ...catalog, library: LIBRARY }, { tiltMax: 68, headPow: 1 });
 const azimuth = (x, z) => Math.atan2(z, x);
 
 test('15 leaves on 5 roses: every sprig is in a gap or the collar, none poke through the paper after seating', () => {
