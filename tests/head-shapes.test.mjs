@@ -87,3 +87,10 @@ for (const kind of kinds.filter(k => !LIBRARY.flowers[k].filler)) {
     }
   });
 }
+
+test('headShapePoints turns a shape by head.twist round its own axis before laying it along the stem', () => {
+  const shape = { width: 2, points: [1, 0, 0] };
+  const p = headShapePoints({ head: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 1, z: 0 }, size: 2, filler: false, twist: Math.PI / 2 }, shape)[0];
+  // three's setFromAxisAngle(UP, +90°) takes +X to −Z
+  assert.ok(Math.abs(p.x) < 1e-9 && Math.abs(p.z + STAGE_SIZE_WIDEN) < 1e-9);
+});

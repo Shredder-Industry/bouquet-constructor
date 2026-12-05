@@ -29,15 +29,17 @@
   };
 
   /**
-   * @param {{head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean}} head layout3d's head (no `rot`)
+   * @param {{head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean, twist?: number}} head layout3d's head (no `rot`); twist in radians
    * @param {{width: number, points: number[]}} shape HEAD_SHAPES[kind]
    * @returns {{x: number, y: number, z: number}[]} the outline in scene units
    */
   function headShapePoints(head, shape) {
     const q = turnFromUp(head.dir), k = head.size / shape.width * widen(head.filler);
+    const c = Math.cos(head.twist || 0), s = Math.sin(head.twist || 0);   // axisAngle(Y, twist): x' = x c + z s, z' = −x s + z c
     const out = [];
     for (let i = 0; i < shape.points.length; i += 3) {
-      const p = rotate(q, [shape.points[i] * k, shape.points[i + 1] * k, shape.points[i + 2] * k]);
+      const x = shape.points[i] * k, z = shape.points[i + 2] * k;
+      const p = rotate(q, [x * c + z * s, shape.points[i + 1] * k, -x * s + z * c]);
       out.push({ x: head.head.x + p[0], y: head.head.y + p[1], z: head.head.z + p[2] });
     }
     return out;
