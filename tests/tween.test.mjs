@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TWEEN, tweenSpring, tweenPlan, tweenAt, tweenShown, tweenSway } from '../js/stage3d/tween.js';
+import { TWEEN, tweenSpring, tweenPlan, tweenAt, tweenShown, tweenSway, tweenPoseOf, tweenDrawn } from '../js/stage3d/tween.js';
 
 const pose = (x, y, z) => ({ head: { x, y, z }, dir: { x: 0, y: 1, z: 0 }, size: 80, scale: 1 });
 const opts = { tieY: -80, still: null };
@@ -76,4 +76,17 @@ test('a head without a track (the dropped bud) is seen where it was laid out, no
   assert.deepEqual(seen.get(1), pose(5, 200, 0));
   const drop = tweenPlan(seen, new Map([[1, pose(5, 200, 0)], [2, pose(60, 200, 0)]]), 100, { tieY: -80, still: null });
   assert.equal(drop.get(1).kind, 'move');
+});
+
+test('a head keeps its twist through a move, a grow and a leave, and into the drawn head', () => {
+  const twisted = { ...pose(0, 200, 0), twist: .7 };
+  const moved = { ...pose(50, 220, 0), twist: .7 };
+  const plan = tweenPlan(new Map([[1, twisted], [3, twisted]]), new Map([[1, moved], [2, moved]]), 0, opts);
+  for (const id of [1, 2, 3]) {
+    for (const t of [0, 100, 200, 10000]) assert.equal(tweenAt(plan.get(id), t).pose.twist, .7, `head ${id} at ${t}`);
+  }
+  const meta = { id: 1, kind: 'rose_red', filler: false };
+  const drawn = tweenDrawn(meta, tweenAt(plan.get(1), 200).pose, { x: 0, y: 1, z: 0 });
+  assert.equal(drawn.twist, .7);
+  assert.equal(tweenPoseOf({ ...moved, twist: .3 }).twist, .3);
 });

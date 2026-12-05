@@ -1,7 +1,7 @@
 /* Motion of the WebGL stage's heads (stage 3): where every head is shown at a moment while the bouquet changes. Pure, no
    three.js: the stage asks tweenShown each frame and draws heads and stems there. The character follows the old SVG
    stage (js/motion.js): a springy grow with a little overshoot, a soft glide, a quick leave.
-   A pose is {head: {x,y,z}, dir: {x,y,z}, size, scale}; a track {from, to, start, ms, kind: 'grow'|'move'|'leave'}. */
+   A pose is {head: {x,y,z}, dir: {x,y,z}, size, scale, twist}; a track {from, to, start, ms, kind: 'grow'|'move'|'leave'}. */
 
 export const TWEEN = { growMs: 650, moveMs: 520, leaveMs: 420, staggerMs: 45, maxTotalMs: 1500 };
 const LEAVE_RISE = .3;           // × the head's size: a leaving head floats up this far as it shrinks
@@ -68,7 +68,18 @@ export function tweenAt(track, now) {
   const k = kind === 'leave' ? t * t : tweenEase(t);         // a leave speeds up as it goes
   const s = kind === 'grow' ? tweenSpring(t) : k;           // a growing bloom swells past its size and settles
   return { pose: { head: mixV(from.head, to.head, k), dir: unit(mixV(from.dir, to.dir, k)), size: mix(from.size, to.size, k),
-    scale: mix(from.scale, to.scale, s) }, done: false };
+    scale: mix(from.scale, to.scale, s), twist: to.twist }, done: false };   // the twist is the head's own, constant per id
+}
+
+/** @param {{head, dir, size, twist?}} h a laid-out head @returns {object} its pose, as the tracks carry it */
+export function tweenPoseOf(h) {
+  return { head: h.head, dir: h.dir, size: h.size, scale: 1, twist: h.twist };
+}
+
+/** @param {{id, kind, filler}} meta @param {object} pose where it is seen now @param {{x,y,z}} dir its direction (maybe nodded)
+ * @returns {object} the head as heads.set takes it: the twist rides along with the pose */
+export function tweenDrawn(meta, pose, dir) {
+  return { ...meta, head: pose.head, dir, size: pose.size, scale: pose.scale ?? 1, twist: pose.twist };
 }
 
 /** @returns {Map<any, object>} every head's pose at `now`; a finished leave is gone */

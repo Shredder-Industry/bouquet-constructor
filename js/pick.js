@@ -31,10 +31,10 @@ function pickRim(o, d) {
 
 /** @param {{x,y,z}} origin ray start (the binding is 0,0,0) @param {{x,y,z}} dir ray direction, any length
  * @param {number} radius the dragged stem's length @param {boolean} far take the far crossing (a bud on the back side)
- * @param {number} tiltMax degrees the stem may lean at most
+ * @param {number} tiltMax degrees the stem may lean at most @param {{az, tilt}} [grab] pickGrab's offset, added to the angles
  * @returns {{az: number, tilt: number}|null} null for a ray with no direction, a non-finite input, or a sphere wholly
  * behind the ray (the drag caller keeps the bud where it was) */
-function pickDomeAngles(origin, dir, radius, far, tiltMax) {
+function pickDomeAngles(origin, dir, radius, far, tiltMax, grab) {
   if (!origin || !dir || !pickFinite(origin) || !pickFinite(dir) || !(radius > 0)) return null;
   const len = Math.hypot(dir.x, dir.y, dir.z);
   if (!(len > 0) || !Number.isFinite(len)) return null;
@@ -42,7 +42,18 @@ function pickDomeAngles(origin, dir, radius, far, tiltMax) {
   const p = pickHit(origin, d, radius, far) || pickRim(origin, d);
   if (!p || !pickFinite(p) || !Math.hypot(p.x, p.y, p.z)) return null;
   const a = pickAngles(p);
-  return { az: a.az, tilt: Math.min(a.tilt, tiltMax) };
+  if (!grab) return { az: a.az, tilt: Math.min(a.tilt, tiltMax) };
+  return { az: (((a.az + grab.az) % 360) + 360) % 360, tilt: Math.max(0, Math.min(a.tilt + grab.tilt, tiltMax)) };
 }
 
-if (typeof module !== 'undefined') module.exports = { pickDomeAngles };
+/** @param {{az: number, tilt: number}} stem the stem's own angles @returns {{az: number, tilt: number}|null} what to add to
+ * the angles the finger points at so the stem stays where it is when picked (a head drawn lifted, a grab off its centre);
+ * pass it as pickDomeAngles' last argument. null when the ray gives no angles */
+function pickGrab(origin, dir, radius, far, stem) {
+  const a = pickDomeAngles(origin, dir, radius, far, 360);
+  if (!a) return null;
+  const az = ((stem.az - a.az + 540) % 360) - 180;   // the short way round
+  return { az, tilt: stem.tilt - a.tilt };
+}
+
+if (typeof module !== 'undefined') module.exports = { pickDomeAngles, pickGrab };
