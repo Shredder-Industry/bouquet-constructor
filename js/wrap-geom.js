@@ -195,13 +195,15 @@ function wrapGeomEdgeRing(flowers, flowerPts, lv, R) {
   const rMean = flowers.length ? flowers.reduce((s, h) => s + h.size / 2, 0) / flowers.length : WRAP_GEOM_NO_FLOWER_R * R;
   const base = wrapGeomEdgeBase(wrapGeomHull(flowerPts, lv), lv), floor = wrapGeomStemFloor(flowers, R);
   const k = WRAP_GEOM_EDGE_SOFT * R;
+  /* SPIKE (?spiral=1): no front drop, the edge stands as high in front as round the back (the paper hugs the dome) */
+  const frontDrop = typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? 0 : WRAP_GEOM_FRONT_DROP;
   const softMax = (a, b) => (b === -Infinity ? a : (a + b + Math.sqrt((a - b) * (a - b) + k * k)) / 2);
   const ring = base.map((y, b) => {
     const a = (b + .5) / WRAP_GEOM_BINS * 2 * Math.PI;
-    const waist = y + WRAP_GEOM_WAIST * rMean - WRAP_GEOM_FRONT_DROP * rMean * Math.max(0, Math.sin(a));   // +Z is the front
+    const waist = y + WRAP_GEOM_WAIST * rMean - frontDrop * rMean * Math.max(0, Math.sin(a));   // +Z is the front
     return Math.max(lv.yt + WRAP_GEOM_MIN_EDGE * R, softMax(waist, floor[b]));
   });
-  /* SPIKE (?spiral=1): the edge's ups and downs flattened toward its mean (the front drop kept), an even rim */
+  /* SPIKE (?spiral=1): the edge's ups and downs flattened toward its mean, an even rim */
   const roundK = typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? SPIRAL_SPIKE_ROUND : 0;
   if (!(roundK > 0)) return ring;
   const mean = ring.reduce((t, y) => t + y, 0) / ring.length;
@@ -290,13 +292,15 @@ function wrapGeomRadiusOf(pts, lv, R, air) {
 function wrapGeomPaper(heads, R) {
   const shape = wrapGeomPaperShape(heads, R), bottom = WRAP_GEOM_PAPER_BOTTOM * R, yt = shape.tieY;
   const NU = WRAP_GEOM_NU, NV = WRAP_GEOM_NV;
+  /* SPIKE (?spiral=1): the rim doesn't turn out, it stays against the heads */
+  const rimTurn = typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? 0 : WRAP_GEOM_RIM_TURN;
   const pos = new Float32Array((NU + 1) * (NV + 1) * 3), uv = new Float32Array((NU + 1) * (NV + 1) * 2);
   for (let i = 0; i <= NU; i++) {
     const a = i / NU * 2 * Math.PI, edge = shape.edgeAt(a);
     const fold = (1 - Math.cos(a * WRAP_GEOM_FOLDS + Math.sin(a * 3) * .8)) / 2;   // 0..1, uneven like real paper
     for (let j = 0; j <= NV; j++) {
       const s = j / NV, y = bottom + (edge - bottom) * s, up = Math.max(0, (y - yt) / (edge - yt));
-      const r = shape.radiusAt(y, a) + WRAP_GEOM_FOLD_DEPTH * R * fold * Math.sqrt(up) + Math.pow(up, 4) * WRAP_GEOM_RIM_TURN * R;
+      const r = shape.radiusAt(y, a) + WRAP_GEOM_FOLD_DEPTH * R * fold * Math.sqrt(up) + Math.pow(up, 4) * rimTurn * R;
       const k = j * (NU + 1) + i;
       pos.set([Math.cos(a) * r, y, Math.sin(a) * r], 3 * k);
       uv.set([i / NU * WRAP_GEOM_UV_U, s * WRAP_GEOM_UV_V], 2 * k);

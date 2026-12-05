@@ -7,12 +7,16 @@ import { createLooks } from './looks.js';
 const STEM_COLOR = '#5f7a43';
 const STEM_SIDES = 6;
 const UP = new THREE.Vector3(0, 1, 0);
+/* a stem deep in the bunch: STEM_COLOR times this tint is a deep shaded green (#24321c), dark but still green, not black */
+const STEM_SHADE = '#24321c', WHITE = new THREE.Color(1, 1, 1);
+const shadeTint = (() => { const s = new THREE.Color(STEM_SHADE), b = new THREE.Color(STEM_COLOR); return new THREE.Color(s.r / b.r, s.g / b.g, s.b / b.b); })();
 
 /* wrap-geom's arrays carry no normals: they are worked out here, the paper's folds need them for light */
-function geometryOf({ positions, uvs, indices }) {
+function geometryOf({ positions, uvs, indices, colors }) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   if (uvs) g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  if (colors) g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   g.setIndex(new THREE.BufferAttribute(indices, 1));
   g.computeVertexNormals();
   return g;
@@ -43,15 +47,60 @@ function segmentMatrix({ from, to, width }) {
   return new THREE.Matrix4().compose(a.add(b).multiplyScalar(.5), turn, new THREE.Vector3(width, len, width));
 }
 
+/* SPIKE (?spiral=1&look=2): small leaves drawn on a canvas, overlapping, in light and shade, to paint the bed with */
+const LEAF_TEX_PX = 512, LEAF_TEX_COUNT = 260;
+function leafTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = LEAF_TEX_PX;
+  const x = c.getContext('2d');
+  x.fillStyle = '#16210f';
+  x.fillRect(0, 0, LEAF_TEX_PX, LEAF_TEX_PX);
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < LEAF_TEX_COUNT; i++) {
+    const px = rnd() * LEAF_TEX_PX, py = rnd() * LEAF_TEX_PX, len = 26 + rnd() * 34, a = rnd() * Math.PI * 2, light = .45 + rnd() * .6;
+    /* drawn three times shifted by a tile, so the leaves cross the edges and the picture repeats seamlessly */
+    for (const [ox, oy] of [[0, 0], [-LEAF_TEX_PX, 0], [0, -LEAF_TEX_PX], [-LEAF_TEX_PX, -LEAF_TEX_PX]]) {
+      x.save();
+      x.translate(px + (px + len > LEAF_TEX_PX ? ox : 0), py + (py + len > LEAF_TEX_PX ? oy : 0));
+      x.rotate(a);
+      const g = x.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, `rgb(${Math.round(30 * light)},${Math.round(62 * light)},${Math.round(24 * light)})`);
+      g.addColorStop(1, `rgb(${Math.round(52 * light)},${Math.round(90 * light)},${Math.round(38 * light)})`);
+      x.fillStyle = g;
+      x.beginPath();
+      x.moveTo(0, 0);
+      x.quadraticCurveTo(len * .45, -len * .32, len, 0);
+      x.quadraticCurveTo(len * .45, len * .32, 0, 0);
+      x.fill();
+      x.strokeStyle = `rgba(10,20,6,.5)`;
+      x.lineWidth = 1;
+      x.beginPath(); x.moveTo(0, 0); x.lineTo(len * .9, 0); x.stroke();
+      x.restore();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** @param {{wraps: object, ribbons: object}} catalog the catalogue's wraps and ribbons (js/library.js) */
 export function createWrap({ wraps, ribbons }) {
   const group = new THREE.Group();
   const paper = new THREE.Group(), stems = new THREE.Group(), bow = new THREE.Group(), bed = new THREE.Group();
   group.add(paper, stems, bow, bed);
-  /* SPIKE (?spiral=1): the dark bed under the blooms (js/spiral-spike.js spiralSpikeBed) */
-  const bedMat = new THREE.MeshStandardMaterial({ color: '#1e2b18', roughness: 1, side: THREE.DoubleSide });
+  /* SPIKE (?spiral=1): the bed under the blooms (js/spiral-spike.js spiralSpikeBed), as dark as the stems deep in the shade */
+  const bedTex = typeof SPIRAL_SPIKE !== 'undefined' && SPIRAL_SPIKE.bedTex ? leafTexture() : null;
+  const bedMat = bedTex ? new THREE.MeshStandardMaterial({ map: bedTex, roughness: .9, side: THREE.DoubleSide })
+    : new THREE.MeshStandardMaterial({ color: STEM_SHADE, roughness: 1, side: THREE.DoubleSide });
+  /* SPIKE (?spiral=1&look=1): sepals and leaves, each its own green (vertex colours) */
+  const leaves = new THREE.Group();
+  group.add(leaves);
+  const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75, side: THREE.DoubleSide });
   const { paperMaterial, ribbonMaterial, dispose: disposeLooks } = createLooks();
-  const stemMat = new THREE.MeshStandardMaterial({ color: STEM_COLOR, roughness: .7 });
+  /* SPIKE (?spiral=1): matte stems, no highlight lines in the shade between the heads */
+  const stemMat = new THREE.MeshStandardMaterial({ color: STEM_COLOR, roughness: typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? 1 : .7 });
   const stemGeo = new THREE.CylinderGeometry(1, 1, 1, STEM_SIDES, 1);
   let bowR = null;
   let paperLook = lookOfWrap(Object.keys(wraps)[0], wraps), ribbonLook = lookOfRibbon(Object.keys(ribbons)[0], ribbons);
@@ -68,6 +117,8 @@ export function createWrap({ wraps, ribbons }) {
     setStems(heads, R, footY);
     clearGroup(bed);
     if (typeof spiralSpikeBed === 'function') addMeshes(bed, spiralSpikeBed(heads, R), bedMat);
+    clearGroup(leaves);
+    if (typeof spiralSpikeLeaves === 'function') addMeshes(leaves, spiralSpikeLeaves(heads, R), leafMat);
 
     if (R !== bowR) {
       clearGroup(bow);
@@ -91,6 +142,11 @@ export function createWrap({ wraps, ribbons }) {
     inst.count = segs.length;
     segs.forEach((s, i) => inst.setMatrixAt(i, segmentMatrix(s)));
     inst.instanceMatrix.needsUpdate = true;
+    /* SPIKE (?spiral=1): a segment's shade (0..1, js/spiral-spike.js) darkens it toward STEM_SHADE; none: its own green */
+    if (segs.some(s => s.shade > 0) || inst.instanceColor) {
+      segs.forEach((s, i) => inst.setColorAt(i, shadeTint.clone().lerp(WHITE, 1 - (s.shade || 0))));
+      inst.instanceColor.needsUpdate = true;
+    }
     inst.computeBoundingSphere();
   }
 
@@ -129,8 +185,13 @@ export function createWrap({ wraps, ribbons }) {
     clearGroup(paper);
     clearGroup(stems);
     clearGroup(bow);
+    clearGroup(bed);
+    clearGroup(leaves);
     stemGeo.dispose();
     stemMat.dispose();
+    bedMat.dispose();
+    bedTex?.dispose();
+    leafMat.dispose();
     disposeLooks();
   }
 

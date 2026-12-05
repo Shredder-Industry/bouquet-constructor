@@ -65,3 +65,29 @@ test("spiral spike: each kind's heads centre on the axis (off it by ≤ .15 R)",
     }
   }
 });
+
+/* the shade inside the bunch: a stem is dark under its head (light doesn't get in past the blooms) and its own green from
+   the tie down, the shade falling off on the way */
+test('spiral spike: stems are shaded under the heads, not below the tie', () => {
+  const { heads, R } = spikeHeads(26, 25);
+  const segs = g.wrapGeomStems(heads, R, -1.6 * R);
+  const tieY = g.SPIRAL_SPIKE.tie * R;
+  assert.ok(segs.every(s => Number.isFinite(s.shade) && s.shade >= 0 && s.shade <= 1), 'every segment has a shade 0..1');
+  const top = segs.filter(s => Math.max(s.from.y, s.to.y) > tieY + .5 * R);
+  const tail = segs.filter(s => Math.max(s.from.y, s.to.y) <= tieY + 1e-6);
+  assert.ok(top.length && tail.length);
+  assert.ok(Math.min(...top.map(s => s.shade)) > .6, 'dark under the heads');
+  assert.ok(Math.max(...tail.map(s => s.shade)) === 0, 'plain below the tie');
+});
+
+/* look 1 (the default; ?look=1): every flower gets five sepals and two leaves, each a diamond (4 points, 2 triangles) with a colour per point */
+test('spiral spike: sepals and leaves (on by default) come seven per flower with finite points and a colour each', () => {
+  const { heads, R } = spikeHeads(13, 12);
+  const [mesh] = g.spiralSpikeLeaves(heads, R);
+  assert.equal(mesh.positions.length / 3, heads.length * 7 * 4);
+  assert.equal(mesh.indices.length, heads.length * 7 * 6);
+  assert.equal(mesh.colors.length, mesh.positions.length);
+  assert.ok([...mesh.positions].every(Number.isFinite));
+  g.SPIRAL_SPIKE.leaves = 0;
+  try { assert.deepEqual(g.spiralSpikeLeaves(heads, R), [], 'none when off'); } finally { g.SPIRAL_SPIKE.leaves = 1; }
+});

@@ -78,6 +78,28 @@ function grain(name, [rx, ry]) {
   return t;
 }
 
+/* SPIKE (?spiral=1): the paper's inner side is the bunch's hollow, where no light gets past the blooms: drawn in shade
+   (its glow too), so what shows between the heads reads as depth, not a lit white wall */
+const SPIKE_ON = () => typeof globalThis.SPIRAL_SPIKE_ROUND !== 'undefined';
+/* deep inside it is in shade (a third of its light); the top band by the edge still catches light from over the rim, so the inside fades
+   up to RIM_LIGHT there instead of showing a hard black ring (row: the sheet's height share, 0 under the tie, 1 the edge,
+   from its uv: js/wrap-geom.js lays v = row × WRAP_GEOM_UV_V) */
+const INSIDE_LIGHT = .3, RIM_LIGHT = .85, RIM_BAND = [.72, 1];
+function shadeInside(mat) {
+  const f = v => v.toFixed(3), uvV = globalThis.WRAP_GEOM_UV_V || 2.4;
+  mat.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vRow;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRow = uv.y / ${f(uvV)};`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vRow;')
+      .replace('#include <dithering_fragment>',
+        `if (!gl_FrontFacing) gl_FragColor.rgb *= mix(${f(INSIDE_LIGHT)}, ${f(RIM_LIGHT)}, smoothstep(${f(RIM_BAND[0])}, ${f(RIM_BAND[1])}, vRow));\n#include <dithering_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'paper-shade-inside';
+  return mat;
+}
+
 /** @returns {{paperMaterial, ribbonMaterial, dispose}} materials built once per look and kept by one stage: switching
  * back and forth between wraps does not rebuild them, and disposing one stage leaves another's alone */
 export function createLooks() {
@@ -93,9 +115,10 @@ export function createLooks() {
       const n = PAPER_REPEAT[look.tex] || 2, map = grain(look.tex, [n, n]);
       const opts = { map, bumpMap: map, bumpScale: look.bump, color: look.color, roughness: look.roughness, metalness: 0,
         emissive: look.color, emissiveIntensity: look.glow, side: THREE.DoubleSide };
-      return look.sheen
+      const mat = look.sheen
         ? new THREE.MeshPhysicalMaterial({ ...opts, sheen: look.sheen, sheenRoughness: .8, sheenColor: new THREE.Color(look.color).offsetHSL(0, -.1, .12) })
         : new THREE.MeshStandardMaterial(opts);
+      return SPIKE_ON() ? shadeInside(mat) : mat;
     });
   }
 

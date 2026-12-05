@@ -7,6 +7,12 @@
   const q = new URLSearchParams(root.location ? root.location.search : '');
   const on = q.get('spiral') === '1';
   const num = (k, d) => (q.has(k) && Number.isFinite(+q.get(k)) ? +q.get(k) : d);
+  /* what shows in the gaps between the heads, four looks side by side (?look=1..4; a knob in the address wins):
+     1 sepals under each bloom and leaves on the stems, no bed; 2 a bed painted with small leaves; 3 no bed, only the
+     shade deepening down the stems and the paper's inside; 4 bigger blooms, so the gaps close */
+  const LOOKS = { 1: { bed: 0, leaves: 1 }, 2: { bed: 1, bedTex: 1 }, 3: { bed: 0 }, 4: { bed: 0, grow: 1.25 } };
+  const look = LOOKS[q.get('look')] || {};
+  const lk = (k, d) => (k in look ? look[k] : d);
   const P = {
     on,
     tie: num('tie', -.45),      // × R: the binding point's height (the app's tie: -.85)
@@ -18,12 +24,18 @@
     twist: num('twist', 1),     // 1: each head turned round its own axis; 0: all the same way
     tol: num('tol', .01),       // × the smaller head: how deep one bloom's petals may press into its neighbour's
     sepal: num('sepal', .6),    // the bottom share of a head (sepals, the cup) that gives way under a neighbour's bloom
-    bed: num('bed', 0),         // 1: a dark leafy bed just under the blooms (off: the user wants the heads closer, not the gaps hidden)
+    bed: num('bed', lk('bed', 0)),         // 1: a bed closing the hollow under the blooms (look 2); off: sepals and leaves show in the gaps
     phyl: num('phyl', 1),       // 1: the flowers seeded on a sunflower spiral (golden angle), near-hexagonal, before the hand closes
-    dens: num('dens', .93),     // contact: × the two blooms' outlines toward each other (1: the edges just meet; under: pressed)
+    dens: num('dens', .87),     // contact: × the two blooms' outlines toward each other (1: the edges just meet; under: pressed)
     round: num('round', .4),    // the paper pulled this far toward a round outline and an even edge
     air: num('air', .015),      // × R: room between paper and heads (the app's .05)
     tail: num('tail', .5),      // stems below the tie, × the height above it (florists: 1:2)
+    jit: num('jit', 0),         // degrees: a flat-standing head (the dome's middle) leans this far its own way, so neighbours shingle
+    stag: num('stag', 0),       // × a head: a flat-standing head sits up to this much lower, so its neighbours' petals overhang it
+    grow: num('grow', lk('grow', 1.15)),
+    leaves: num('leaves', lk('leaves', 1)),   // 1: sepals under each bloom, two leaves on its stem (look 1, the one chosen)
+    bedTex: num('bedTex', lk('bedTex', 0)),   // 1: the bed painted with small leaves, not one colour (look 2)
+    look: +q.get('look') || 0,       // the blooms drawn this much bigger than they were packed: petals reach into the gaps, as pressed roses do
   };
   root.SPIRAL_SPIKE = P;
   if (on) Object.assign(root, { SPIRAL_SPIKE_TIE: P.tie, SPIRAL_SPIKE_ROUND: P.round, SPIRAL_SPIKE_TAIL: P.tail, SPIRAL_SPIKE_AIR: P.air });
@@ -98,8 +110,8 @@
   const domeOf = n => byCount(DOME_BY_COUNT, n) * P.dome;
   /* the paper by the number of flowers, in mean heads: a few roses stand deep in a tall cone with room round them, a big
      dome sits on a low collar that hugs it (same photos). lift: the edge over its usual height; air: room at the side */
-  const PAPER_LIFT_BY_COUNT = [[1, .5], [9, .45], [25, .25], [51, 0], [101, -.4], [201, -.7]];
-  const PAPER_AIR_BY_COUNT = [[1, .8], [9, .7], [25, .4], [51, .12], [101, .05], [201, .03]];
+  const PAPER_LIFT_BY_COUNT = [[1, .5], [9, .45], [25, .25], [51, 0], [101, .05], [201, 0]];
+  const PAPER_AIR_BY_COUNT = [[1, .8], [9, .7], [25, .4], [51, .12], [101, 0], [201, 0]];
   function spiralSpikePaper(flowers) {
     const n = flowers.length, mean = n ? flowers.reduce((t, h) => t + h.size, 0) / n : 0;
     return { lift: byCount(PAPER_LIFT_BY_COUNT, n) * mean, air: byCount(PAPER_AIR_BY_COUNT, n) * mean };
@@ -292,8 +304,19 @@
     const flowerTop = flowers.length ? flowers.reduce((s, h) => s + topAbove(h), 0) / flowers.length : 0;
     /* head-pose's own sink (a head a little deeper along its stem) done here, so the uncut pass sees where it is drawn */
     const poseSink = h => (typeof headPoseSink === 'function' ? headPoseSink(h.id) * h.size : 0);
+    /* the middle of the dome, where heads stand near upright, only touches: round blooms there leave gaps between them.
+       A flat head (weight 1 upright, 0 from FLAT_TILT on) leans a little its own way and sits a little lower or not */
+    const FLAT_TILT = 30, rnd = (id, k) => { const t = Math.sin(id * 12.9898 + k * 78.233) * 43758.5453; return t - Math.floor(t); };
+    const flatOf = d => Math.max(0, 1 - Math.acos(Math.min(1, d.y)) * 180 / Math.PI / FLAT_TILT);
+    const shingle = (h, d) => {
+      const w = flatOf(d);
+      if (!w || !P.jit) return d;
+      const a = rnd(h.id, 1) * 2 * Math.PI, t = P.jit * w * (.5 + .5 * rnd(h.id, 2)) * Math.PI / 180;
+      return unit(v(d.x + Math.sin(t) * Math.cos(a), d.y, d.z + Math.sin(t) * Math.sin(a)));
+    };
     const poseAt = (h, x, z) => {
-      const y = surf(Math.hypot(x, z)) - sinkOf(h), d = dirAt(x, y, z), k = poseSink(h);
+      const y0 = surf(Math.hypot(x, z)) - sinkOf(h), d0 = dirAt(x, y0, z);
+      const y = y0 - P.stag * flatOf(d0) * rnd(h.id, 3) * h.size, d = shingle(h, d0), k = poseSink(h);
       return { ...h, plan: { x, z }, head: v(x - d.x * k, y - d.y * k, z - d.z * k), dir: d, twist: twistOf(h) };
     };
     const posed = unCut(flowers.map(h => poseAt(h, h.head.x, h.head.z)), poseAt);
@@ -302,7 +325,10 @@
       const r = rOf(h);
       if (!h.filler) {
         const { twist, plan, ...p } = flowerOf.get(h.id);
-        return p;
+        if (P.grow === 1) return p;
+        /* grown round its bloom's middle, not its centre: the cup sinks a little so the tops stay where they were */
+        const sink = (P.grow - 1) * p.size * .35;
+        return { ...p, size: p.size * P.grow, head: v(p.head.x - p.dir.x * sink, p.head.y - p.dir.y * sink, p.head.z - p.dir.z * sink) };
       }
       const az = h.gap ? Math.atan2(h.head.z, h.head.x) : h.collarAz;
       if (h.gap || !flowers.length) {
@@ -333,7 +359,9 @@
       const upper = SEGS - 2;
       for (let j = 0; j <= upper; j++) { const t = j / upper; pts.push(v(start.x + (B.x - start.x) * t, start.y + (B.y - start.y) * t, start.z + (B.z - start.z) * t)); }
       pts.push(v((B.x + foot.x) / 2, (B.y + foot.y) / 2, (B.z + foot.z) / 2), foot);
-      return pts.slice(1).map((to, j) => ({ from: pts[j], to, width }));
+      /* the shade inside the bunch: dark under the heads, where no light gets past the blooms, easing off toward the tie
+         (t: the segment's middle from the head, 0, to the tie, 1); the tail below the tie is in the open */
+      return pts.slice(1).map((to, j) => ({ from: pts[j], to, width, shade: j < upper ? 1 - ((j + .5) / upper) ** 5 : 0 }));
     });
   }
 
@@ -377,7 +405,59 @@
     for (let i = 1; i < BED_RINGS; i++) for (let j = 0; j < BED_SECTORS; j++) {
       idx.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
     }
-    return [{ positions: new Float32Array(pos), indices: new Uint32Array(idx) }];
+    /* look 2: planar uvs, the leaf picture repeating every half a head or so */
+    const uvs = P.bedTex ? new Float32Array(pos.flatMap((c, i) => (i % 3 === 1 ? [] : [c / (meanSize * 1.6)]))) : undefined;
+    return [{ positions: new Float32Array(pos), indices: new Uint32Array(idx), uvs }];
+  }
+
+  /* look 1: what a rose really has under its bloom: five sepals bending out and down from the cup, and two leaves on the
+     stem a little lower, each a flat diamond, a shade of green of its own (colors). In the gaps they show as leaves in light
+     and shade, not as bare sticks */
+  const SEPALS = 5, SEPAL_LEN = .42, SEPAL_W = .1, SEPAL_DROP = .55;
+  const LEAVES = [[.75, .55, .22, 0], [1.05, .62, .25, 2.4]];   // [down the stem × size, length × size, width × size, turn]
+  /* sRGB greens; the stage's vertex colours are linear, so they go in squared-ish (^2.2) */
+  const LEAF_GREENS = [[.17, .29, .11], [.22, .35, .14], [.13, .23, .09], [.26, .38, .16]].map(c => c.map(x => x ** 2.2));
+  function spiralSpikeLeaves(heads, R) {
+    const flowers = heads.filter(h => !h.filler && typeof HEAD_SHAPES !== 'undefined' && HEAD_SHAPES[h.kind]);
+    if (!P.leaves || !flowers.length) return [];
+    const pos = [], col = [], idx = [];
+    const rnd = (id, k) => { const t = Math.sin(id * 12.9898 + k * 78.233) * 43758.5453; return t - Math.floor(t); };
+    /* a diamond from `at` along `dir`, `len` long, `w` wide across `side`; its tip dips by `dip` × len */
+    const diamond = (at, dir, side, len, w, green, dip) => {
+      const tip = v(at.x + dir.x * len, at.y + dir.y * len - dip * len, at.z + dir.z * len);
+      const mid = t => v(at.x + dir.x * len * t, at.y + dir.y * len * t - dip * len * t * t, at.z + dir.z * len * t);
+      const m = mid(.4), base = pos.length / 3;
+      [at, v(m.x + side.x * w, m.y + side.y * w, m.z + side.z * w), tip, v(m.x - side.x * w, m.y - side.y * w, m.z - side.z * w)]
+        .forEach(p => { pos.push(p.x, p.y, p.z); col.push(...green); });
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    flowers.forEach(h => {
+      const s = HEAD_SHAPES[h.kind], k = h.size / s.width * WIDEN(), d = unit(h.dir);
+      const f = bloomFloor(h.kind) * k - .15 * h.size, cup = v(h.head.x + d.x * f, h.head.y + d.y * f, h.head.z + d.z * f);
+      /* two axes across the head's own axis */
+      const a0 = Math.abs(d.y) < .9 ? v(0, 1, 0) : v(1, 0, 0);
+      const e1 = unit(v(a0.y * d.z - a0.z * d.y, a0.z * d.x - a0.x * d.z, a0.x * d.y - a0.y * d.x));
+      const e2 = v(d.y * e1.z - d.z * e1.y, d.z * e1.x - d.x * e1.z, d.x * e1.y - d.y * e1.x);
+      const turn0 = rnd(h.id, 7) * 2 * Math.PI;
+      for (let i = 0; i < SEPALS; i++) {
+        const t = turn0 + i / SEPALS * 2 * Math.PI, c = Math.cos(t), sn = Math.sin(t);
+        const out = v(e1.x * c + e2.x * sn, e1.y * c + e2.y * sn, e1.z * c + e2.z * sn);
+        const dir = unit(v(out.x - d.x * SEPAL_DROP, out.y - d.y * SEPAL_DROP, out.z - d.z * SEPAL_DROP));
+        const side = v(-e1.x * sn + e2.x * c, -e1.y * sn + e2.y * c, -e1.z * sn + e2.z * c);
+        diamond(cup, dir, side, SEPAL_LEN * h.size * (.85 + .3 * rnd(h.id, 10 + i)), SEPAL_W * h.size, LEAF_GREENS[(h.id + i) % 4], .3);
+      }
+      /* the leaves: down the stem (toward the tie), sticking out from it, sideways to the head's outward look */
+      const B = v(0, P.tie * R, 0), stem = unit(v(B.x - cup.x, B.y - cup.y, B.z - cup.z));
+      LEAVES.forEach(([down, len, w, turn], j) => {
+        const at = v(cup.x + stem.x * down * h.size, cup.y + stem.y * down * h.size, cup.z + stem.z * down * h.size);
+        const t = turn0 + turn, c = Math.cos(t), sn = Math.sin(t);
+        const out = v(e1.x * c + e2.x * sn, e1.y * c + e2.y * sn, e1.z * c + e2.z * sn);
+        const dir = unit(v(out.x - stem.x * .4, out.y - stem.y * .4 + .25, out.z - stem.z * .4));
+        const side = unit(v(dir.y * stem.z - dir.z * stem.y, dir.z * stem.x - dir.x * stem.z, dir.x * stem.y - dir.y * stem.x));
+        diamond(at, dir, side, len * h.size, w * h.size, LEAF_GREENS[(h.id + j + 2) % 4], .25);
+      });
+    });
+    return [{ positions: new Float32Array(pos), indices: new Uint32Array(idx), colors: new Float32Array(col) }];
   }
 
   /* called after head-pose.js, before scene3d.js captures the globals */
@@ -391,11 +471,20 @@
     root.headPoseApply = (heads, seed) => pose(heads, seed).map((h, i) => ({ ...h, head: heads[i].head, ...(P.twist ? {} : { twist: 0 }) }));
     root.wrapGeomStems = spiralStems;
     root.spiralSpikeBed = spiralSpikeBed;
+    root.spiralSpikeLeaves = spiralSpikeLeaves;
     root.spiralSpikePaper = spiralSpikePaper;
   };
 
   /* the trial's panel: before / after and the knobs; a change reloads the page with them in the address */
   function panel() {
+    if (P.look) {
+      const badge = document.createElement('div');
+      badge.style.cssText = 'position:fixed;left:12px;top:64px;z-index:9999;background:rgba(20,20,20,.88);color:#fff;font:600 15px/1 system-ui;padding:9px 13px;border-radius:10px';
+      badge.textContent = `Вариант ${P.look}`;
+      document.body.appendChild(badge);
+      document.title = `${P.look} · ${document.title}`;
+      return;
+    }
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;right:8px;bottom:90px;z-index:9999;background:rgba(20,20,20,.88);color:#fff;font:12px/1.35 system-ui;padding:10px 12px;border-radius:10px;max-width:260px';
     const knobs = [
