@@ -111,7 +111,7 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     let swaps = 0;
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
       const a = P[i], b = P[j];
-      if (a.s.kind === b.s.kind || a.fixed || b.fixed || (sameSize && a.a !== b.a)) continue;
+      if (a.s.kind === b.s.kind || a.fixed || b.fixed || (sameSize && a.k !== b.k)) continue;
       const ka = byKind.get(a.s.kind), kb = byKind.get(b.s.kind);
       const now = crowdAt(ka, az, az[i], i) + crowdAt(kb, az, az[j], j);
       const then = crowdAt(ka, az, az[j], i) + crowdAt(kb, az, az[i], j);
@@ -128,15 +128,21 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     const P = bodies.map(b => ({ ...b }));
     const reach = P.map((a, i) => P.map((b, j) => (j > i ? reachOf(a, b) : null)));
     const start = DOME_PACK_ROUNDS - rounds;
+    const apart = () => {
+      for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) pushApart(P[i], P[j], j, reach[i][j]);
+      P.forEach(p => { if (!p.fixed) p.u = capAt(p.u, p.cap); });
+    };
     for (let round = start; round < DOME_PACK_ROUNDS + DOME_PACK_RELAX; round++) {
       const g = round < DOME_PACK_ROUNDS ? DOME_PACK_GRAVITY * (1 - round / DOME_PACK_ROUNDS * .5) : 0;
       if (g) P.forEach(p => { if (!p.fixed) p.u = slide(p.u, UP, Math.min(g, tiltOf(p.u) * RAD)); });
       if (mix && round < DOME_PACK_ROUNDS * SWAP_UNTIL && round % SWAP_EVERY === 0) mixSwaps(P, false);
-      for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) pushApart(P[i], P[j], j, reach[i][j]);
-      P.forEach(p => { if (!p.fixed) p.u = capAt(p.u, p.cap); });
+      apart();
     }
-    /* heads of one size trade places without moving anyone: the last of the mixing */
-    for (let pass = 0; mix && pass < SWAP_FINAL && mixSwaps(P, true); pass++);
+    /* heads of one kind-size trade places without moving anyone: the last of the mixing. Their own sizes may differ
+       (scaleOf), so after a trade the relax rounds part any that now overlap more than PEN */
+    let traded = 0;
+    for (let pass = 0, n = 1; mix && pass < SWAP_FINAL && n; pass++) { n = mixSwaps(P, true); traded += n; }
+    if (traded) for (let round = 0; round < DOME_PACK_RELAX; round++) apart();
     return P;
   }
 
@@ -334,7 +340,7 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     const R = radiusOf(flowers.map(sizeOf));
     const prev = previousGreenery(opts.from, kinds), radius = s => sizeOf(s) / 2 / R;
     const cap = fresh ? DOME_PACK_CAP : capUnderCollar(prev);
-    const body = s => ({ s, a: sizeOf(s) / 2 / R, m: sizeOf(s) ** 2, fixed: fixed.has(s.id), cap });
+    const body = s => ({ s, a: sizeOf(s) / 2 / R, k: headSize(kinds[s.kind]) / 2 / R, m: sizeOf(s) ** 2, fixed: fixed.has(s.id), cap });
     const sprigs = stems.filter(s => prev.has(s.id) && prev.get(s.id).inGap).map(s => ({ u: prev.get(s.id).u, a: radius(s) }));
     const packedRaw = packFlowers(startBodies(flowers, body, opts, sprigs), fresh ? DOME_PACK_ROUNDS : 0, fresh);
     /* centring may tip a rim head past the cap, where it is held back onto others: the relax rounds part them again */
