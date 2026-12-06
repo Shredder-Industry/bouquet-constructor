@@ -613,6 +613,17 @@
     return laid.map(h => ({ ...h, head: v(h.head.x - c.x, h.head.y, h.head.z - c.z) }));
   }
 
+  /* the owner's paper for peonies, shown by dragging its edge (?shape=1, stand 4 «Мишка и пионы», 2026-12-06): the mean
+     of their eight points, × R — the edge a little higher (dy) and narrower (dr) than the cone fitted round the balls
+     (js/wrap-geom.js wrapGeomConeShape). The balls stay where they lie and fill the paper's mouth, the outer ones
+     bulging a little over its edge, as the owner showed; pressed in to fit the cone instead they stood in a clump in
+     the middle, the paper empty round them. Only when every flower is such a kind */
+  const OWNER_PAPER = { peony: { dy: .091, dr: -.21 } };
+  root.SPIRAL_SPIKE_PAPER_TRIM = flowers => {
+    const trims = flowers.map(h => OWNER_PAPER[typeOf(h)]);
+    return trims.length && trims.every(t => t === trims[0]) && trims[0] ? trims[0] : null;
+  };
+
   /* a stalk's own green (js/stem.js STEM_COLORS, by type, else by the kind's first word), each copy a touch lighter or
      darker; none outside the page */
   const STALK_SPREAD = .1;

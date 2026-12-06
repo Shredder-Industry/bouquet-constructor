@@ -9,6 +9,7 @@ import { createWorld } from './world.js';
 import { createHeads } from './heads.js';
 import { createWrap } from './wrap.js';
 import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
+import { createPaperHandles, paperHandlesWanted } from './paper-handles.js';
 import { TWEEN, tweenPlan, tweenShown, tweenSeen, tweenEase, tweenSway, tweenPoseOf, tweenDrawn } from './tween.js';
 import { relayoutNeeded, relayoutWrapped } from './relayout.js';
 
@@ -79,6 +80,15 @@ export function createStage3d(opts) {
   const heads = createHeads({ base, kinds, onChange: () => { renderer.shadowMap.needsUpdate = true; markDirty(); } });
   scene.add(wrap.group, heads.group);
   heads.setLevel(quality.level);
+  /* SPIKE (?shape=1): points round the paper's edge the owner drags to show the paper they want; the paper is rebuilt
+     as they move (js/stage3d/paper-handles.js) */
+  const paperHandles = paperHandlesWanted() ? createPaperHandles({ scene, onChange: () => {
+    if (!layout.heads.length) return;
+    wrap.set(layout.heads, layout.R, footY());
+    paperHandles.place(layout.heads, layout.R);
+    renderer.shadowMap.needsUpdate = true;
+    markDirty();
+  } }) : null;
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 100);
   const target = new THREE.Vector3();
@@ -194,6 +204,7 @@ export function createStage3d(opts) {
   const pointers = new Set();
   let drag = null;   // {id, pointerId, x0, y0, moved, far, radius}
   let press = null;  // a press on the background: {pointerId, x0, y0, moved}
+  let handleDrag = null;   // ?shape=1: the pointer dragging a point of the paper's edge
 
   function rayAt(e) {
     const r = canvas.getBoundingClientRect();
@@ -208,6 +219,16 @@ export function createStage3d(opts) {
     pointers.add(e.pointerId);
     // a second finger belongs to OrbitControls (pinch); only a lone first press may pick a head
     if (pointers.size > 1 || drag || fly) { press = null; return; }
+    if (paperHandles) {
+      const k = paperHandles.pick(rayAt(e));
+      if (k >= 0) {
+        controls.enabled = false;
+        canvas.setPointerCapture(e.pointerId);
+        paperHandles.begin(k, camera);
+        handleDrag = e.pointerId;
+        return;
+      }
+    }
     const hit = heads.pick(rayAt(e));
     if (!hit) { press = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false }; return; }
     const h = layout.heads.find(s => s.id === hit.id);
@@ -230,6 +251,7 @@ export function createStage3d(opts) {
   }
 
   function onMove(e) {
+    if (handleDrag === e.pointerId) { paperHandles.drag(rayAt(e)); return; }
     if (press && e.pointerId === press.pointerId && moved(press, e)) press.moved = true;
     if (!drag || e.pointerId !== drag.pointerId) return;
     if (!drag.moved && !moved(drag, e)) return;
@@ -251,8 +273,20 @@ export function createStage3d(opts) {
     if (fitPending) fitCamera();
   }
 
+  /* a point of the paper's edge let go (?shape=1) */
+  function endHandleDrag(e) {
+    if (handleDrag !== e.pointerId) return false;
+    handleDrag = null;
+    paperHandles.end();
+    controls.enabled = !fly;
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    markDirty();
+    return true;
+  }
+
   function onUp(e) {
     pointers.delete(e.pointerId);
+    if (endHandleDrag(e)) return;
     if (drag && e.pointerId === drag.pointerId) { endDrag(e, true); return; }
     if (press && e.pointerId === press.pointerId) {
       const tap = !press.moved && !moved(press, e);
@@ -264,6 +298,7 @@ export function createStage3d(opts) {
   /* a cancelled drag (the system took the touch) still lets the neighbours settle where the bud was left */
   function onCancel(e) {
     pointers.delete(e.pointerId);
+    if (endHandleDrag(e)) return;
     if (drag && e.pointerId === drag.pointerId) endDrag(e, true);
     if (press && e.pointerId === press.pointerId) press = null;
   }
@@ -385,6 +420,7 @@ export function createStage3d(opts) {
     /* the stems end where the floor is: a small change (a bud dragged a little) keeps the last fitted foot. The paper and
        bow are built once, for the new bouquet; while heads move only the stems follow them (stepMotion) */
     wrap.set(layout.heads, layout.R, footY());
+    if (paperHandles) paperHandles.place(layout.heads, layout.R);
     if (tracks.size) drawMotion(performance.now());
     else { heads.set(layout.heads, id => rots.get(id), selectedId); renderer.shadowMap.needsUpdate = true; }
   }
@@ -518,6 +554,7 @@ export function createStage3d(opts) {
     observer.disconnect();
     controls.dispose();
     wrap.dispose();
+    if (paperHandles) paperHandles.dispose();
     heads.dispose();
     world.dispose();
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => canvas.removeEventListener(t, [onDown, onMove, onUp, onCancel][i]));

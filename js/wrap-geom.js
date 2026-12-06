@@ -220,7 +220,31 @@ function wrapGeomEdgeRing(flowers, flowerPts, lv, R) {
  *   paper's side). A bouquet of greenery only wraps its sprigs below the edge, their edge following them */
 function wrapGeomPaperShape(heads, R) {
   const { shape } = wrapGeomShapeOf(heads, R);
-  return { ...shape };
+  /* SPIKE (?shape=1): the owner's own edge, set by dragging points round it (js/stage3d/paper-handles.js) */
+  const handles = typeof WRAP_GEOM_HANDLES !== 'undefined' ? WRAP_GEOM_HANDLES : null;
+  return handles ? wrapGeomWithHandles(shape, handles, R) : { ...shape };
+}
+
+/* SPIKE (?shape=1): the owner shows the paper they want by dragging points spread evenly round its edge (point k at angle
+   k/n × 2π, a = atan2(z, x)). Each moves the edge up (dy) and out (dr), × R, at its angle; between two points the change
+   eases from one to the other. The side stays a straight line from the tie to the moved edge; under the tie nothing moves */
+const WRAP_GEOM_HANDLE_MIN_RISE = .05;   // × R: an edge dragged down stays this far over the tie
+function wrapGeomHandleAt(handles, a, key) {
+  const n = handles.length, t = ((a / (2 * Math.PI)) % 1 + 1) % 1 * n, i = Math.floor(t) % n, f = t - Math.floor(t);
+  const s = f * f * (3 - 2 * f);
+  return handles[i][key] * (1 - s) + handles[(i + 1) % n][key] * s;
+}
+/** @param {{radiusAt: Function, edgeAt: Function, tieY: number}} shape @param {{dy: number, dr: number}[]} handles
+ * @param {number} R @returns {{radiusAt: Function, edgeAt: Function, tieY: number}} the shape with its edge moved */
+function wrapGeomWithHandles(shape, handles, R) {
+  const yt = shape.tieY;
+  const edgeAt = a => Math.max(yt + WRAP_GEOM_HANDLE_MIN_RISE * R, shape.edgeAt(a) + wrapGeomHandleAt(handles, a, 'dy') * R);
+  const radiusAt = (y, a) => {
+    if (y <= yt) return shape.radiusAt(y, a);
+    const rt = shape.radiusAt(yt, a), rim = shape.radiusAt(shape.edgeAt(a), a) + wrapGeomHandleAt(handles, a, 'dr') * R;
+    return rt + (rim - rt) * Math.min(1, (y - yt) / (edgeAt(a) - yt));
+  };
+  return { ...shape, edgeAt, radiusAt };
 }
 
 /* the last shape built: layout3d seats the greenery with it and wrapGeomPaper then asks for the same one (drag relayouts
@@ -237,7 +261,11 @@ function wrapGeomShapeOf(heads, R) {
   const pts = wrapGeomHeadPoints(outline);
   const lv = wrapGeomLevels(pts, R);
   if (typeof SPIRAL_SPIKE_ROUND !== 'undefined' && flowers.length) {
-    wrapGeomShapeMemo = { R, outline, shape: wrapGeomConeShape(flowers, lv, R), top: pts.reduce((t, p) => Math.max(t, p.y), -Infinity) };
+    const cone = wrapGeomConeShape(flowers, lv, R);
+    /* the owner's edge for a kind, round the whole bouquet (js/spiral-spike.js SPIRAL_SPIKE_PAPER_TRIM: the peony) */
+    const trim = typeof SPIRAL_SPIKE_PAPER_TRIM === 'function' ? SPIRAL_SPIKE_PAPER_TRIM(flowers) : null;
+    const shape = trim ? wrapGeomWithHandles(cone, [trim], R) : cone;
+    wrapGeomShapeMemo = { R, outline, shape, top: pts.reduce((t, p) => Math.max(t, p.y), -Infinity) };
     return wrapGeomShapeMemo;
   }
   const edgeRing = wrapGeomEdgeRing(flowers, pts, lv, R);
@@ -458,6 +486,6 @@ function wrapGeomBow(R) {
   return [band, ...sides, knotBand];
 }
 
-if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomPaperShape, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow,
+if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomPaperShape, wrapGeomWithHandles, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow,
   wrapGeomSeatGreens, WRAP_GEOM, WRAP_GEOM_STEM_SEGS, WRAP_GEOM_AIR, WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_BINS, WRAP_GEOM_RING_MAX, WRAP_GEOM_GREEN_SINK,
   WRAP_GEOM_SEAT_MIN };
