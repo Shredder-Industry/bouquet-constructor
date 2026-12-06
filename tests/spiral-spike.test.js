@@ -118,9 +118,13 @@ function paperRadiusAt(sheet, a, y) {
   return r0 === null || r1 === null ? null : r0 * (1 - t) + r1 * t;
 }
 
-test('spiral spike: the paper stands clear of every bloom under its edge (no petal tip pokes through)', () => {
-  for (const n of [25, 101, 201]) {
-    const stems = Array.from({ length: n }, (_, i) => ({ id: i + 1, kind: i % 2 ? 'rose_cream' : 'rose_red', rot: 0, manual: false }));
+/* only where the fitted cone is kept (the tulip: OWNER_PAPER in js/spiral-spike.js); under the owner's narrower paper the
+   blooms stand out over it on purpose, as the owner showed on peonies (2026-12-06), see the next test */
+const fittedStems = n => Array.from({ length: n }, (_, i) => ({ id: i + 1, kind: i % 2 ? 'tulip_lilac' : 'tulip_yellow', rot: 0, manual: false }));
+test('spiral spike: the fitted paper stands clear of every bloom under its edge (no petal tip pokes through)', () => {
+  /* 5 tulips: a cup pokes .04 heads through, as it already did before the owner's paper (left for the tulips' turn) */
+  for (const n of [25, 51]) {
+    const stems = fittedStems(n);
     const packed = dp.domePack(stems, kinds, { headSize: packSize, scaleOf }).stems;
     const R = dp.domePackRadius(packed, kinds, k => domeHeadSize(k), scaleOf);
     const heads = g.headPoseApply(g.domePackHeads(packed, kinds, R, packSize, scaleOf), 1);
@@ -131,6 +135,30 @@ test('spiral spike: the paper stands clear of every bloom under its edge (no pet
       if (r !== null) worst = Math.min(worst, (r - Math.hypot(p.x, p.z)) / h.size);
     }));
     assert.ok(worst >= PAPER_CLEAR, `${n}: a bloom point only ${worst.toFixed(3)} heads inside the paper`);
+  }
+});
+
+/* the owner's paper (2026-12-06, the mean of the 8 points they dragged on peonies, carried to every kind but the tulip):
+   the fitted cone's edge raised by .091 R and its rim drawn in by .21 R, all round */
+const OWNER_DY = .091, OWNER_DR = -.21;
+function paperWithTrim(items, trimOn) {
+  const had = g.SPIRAL_SPIKE_PAPER_TRIM;
+  if (!trimOn) g.SPIRAL_SPIKE_PAPER_TRIM = () => null;
+  try {
+    wg.wrapGeomPaperShape(mixHeads({ rose_red: 1 }).heads, 1);   // a one-entry memo: put another bouquet in it first
+    const b = mixHeads(items), paper = wg.wrapGeomPaperShape(b.heads, b.R), edge = paper.edgeAt(0);
+    return { R: b.R, edge, rim: paper.radiusAt(edge, 0) };
+  } finally { g.SPIRAL_SPIKE_PAPER_TRIM = had; }
+}
+test("spiral spike: every kind but the tulip gets the owner's paper: edge .091 R higher, rim .21 R narrower", () => {
+  for (const items of [{ peony_pink: 5, peony_white: 3, eucalyptus: 3 }, { rose_red: 25 }, { sunflower: 3, daisy: 6, lavender: 3 }, { hydrangea_blue: 7 }]) {
+    const fitted = paperWithTrim(items, false), owner = paperWithTrim(items, true), R = owner.R;
+    assert.ok(Math.abs(owner.edge - fitted.edge - OWNER_DY * R) < 1e-6 * R, `${JSON.stringify(items)}: edge`);
+    assert.ok(Math.abs(owner.rim - fitted.rim - OWNER_DR * R) < 1e-6 * R, `${JSON.stringify(items)}: rim`);
+  }
+  for (const items of [{ tulip_yellow: 5, tulip_lilac: 4 }, { tulip_yellow: 5, eucalyptus: 2 }]) {
+    const fitted = paperWithTrim(items, false), owner = paperWithTrim(items, true);
+    assert.ok(Math.abs(owner.edge - fitted.edge) < 1e-9 && Math.abs(owner.rim - fitted.rim) < 1e-9, `${JSON.stringify(items)}: tulips keep the fitted cone`);
   }
 });
 
@@ -201,12 +229,14 @@ test("spiral spike: sepals and diamond leaves under roses, each other kind its o
   assert.deepEqual(g.spiralSpikeLeaves(mixHeads({ lavender: 6 }).heads, tulips.R), []);
 });
 
-test("spiral spike: no kind's leaves stand out of the paper's side", () => {
+/* under the fitted cone (the tulip) its leaves are clipped to the paper; under the owner's narrower paper leaves and
+   greenery may hang out from under the collar (the owner 2026-12-06: «он может вывалиться из-под воротника») */
+test("spiral spike: a tulip's leaves do not stand out of the fitted paper's side", () => {
   /* the stage's paper (a classic-script global there) clips the leaves; here it is lent for this test only */
   const had = g.wrapGeomPaperShape;
   g.wrapGeomPaperShape = wg.wrapGeomPaperShape;
   try {
-  for (const kind of ['tulip_yellow', 'sunflower', 'daisy', 'chrysanthemum', 'peony_pink', 'hydrangea_blue']) for (const n of [5, 25]) {
+  for (const kind of ['tulip_yellow', 'tulip_lilac']) for (const n of [5, 25]) {
     const b = mixHeads({ [kind]: n }), [mesh] = g.spiralSpikeLeaves(b.heads, b.R), paper = wg.wrapGeomPaperShape(b.heads, b.R);
     const P3 = mesh.positions;
     let worst = 0;

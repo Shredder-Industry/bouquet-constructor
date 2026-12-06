@@ -613,15 +613,19 @@
     return laid.map(h => ({ ...h, head: v(h.head.x - c.x, h.head.y, h.head.z - c.z) }));
   }
 
-  /* the owner's paper for peonies, shown by dragging its edge (?shape=1, stand 4 «Мишка и пионы», 2026-12-06): the mean
-     of their eight points, × R — the edge a little higher (dy) and narrower (dr) than the cone fitted round the balls
-     (js/wrap-geom.js wrapGeomConeShape). The balls stay where they lie and fill the paper's mouth, the outer ones
-     bulging a little over its edge, as the owner showed; pressed in to fit the cone instead they stood in a clump in
-     the middle, the paper empty round them. Only when every flower is such a kind */
-  const OWNER_PAPER = { peony: { dy: .091, dr: -.21 } };
+  /* the owner's paper, shown by dragging its edge on the peonies (?shape=1, stand 4 «Мишка и пионы», 2026-12-06): the
+     mean of their eight points, × R — the edge a little higher (dy) and narrower (dr) than the cone fitted round the
+     heads (js/wrap-geom.js wrapGeomConeShape). The heads stay where they lie and fill the paper's mouth, the outer ones
+     bulging a little over its edge; pressed in to fit the cone instead they stood in a clump in the middle, the paper
+     empty round them. The owner had it carried to every kind (2026-12-06); OWNER_PAPER keeps a kind's own (null: the
+     fitted cone). The tulip keeps the fitted cone: its tall cups stand deep under the edge (docs/research/
+     2026-12-06-flower-kinds.md: the cups sunk half a cup in a high cone) and the narrower paper cut through them, pieces
+     of cup standing out of its side. A bouquet whose kinds ask for different papers keeps the fitted cone */
+  const OWNER_PAPER_ALL = { dy: .091, dr: -.21 };
+  const OWNER_PAPER = { tulip: null };
   root.SPIRAL_SPIKE_PAPER_TRIM = flowers => {
-    const trims = flowers.map(h => OWNER_PAPER[typeOf(h)]);
-    return trims.length && trims.every(t => t === trims[0]) && trims[0] ? trims[0] : null;
+    const trims = flowers.map(h => (typeOf(h) in OWNER_PAPER ? OWNER_PAPER[typeOf(h)] : OWNER_PAPER_ALL));
+    return trims.length && trims.every(t => t === trims[0]) ? trims[0] : null;
   };
 
   /* a stalk's own green (js/stem.js STEM_COLORS, by type, else by the kind's first word), each copy a touch lighter or
@@ -987,6 +991,7 @@
   }
   root.spiralSpikeShadeFrom = spiralSpikeShadeFrom;
 
+  const SEAT_SHOW = .4;   // × its size: how far over the owner's edge a seated sprig's top stands at least
   const SEAT_IN = .94, SEAT_IN_STEPS = 26;   // a sprig moves in by this share of its distance off the axis a step
   const SEAT_TURNS = [0, .12, -.12, .25, -.25, .4, -.4];   // radians round the axis tried at each step, nearest first
   const SEAT_LEAN = [1, .6, .3];   // the share of its lean off the vertical a moved sprig keeps, tried in turn
@@ -1033,13 +1038,24 @@
          from the tie to its head and must pass over the edge, not through the paper's side */
       const beyond = s => {
         const a = Math.atan2(s.head.z, s.head.x), edge = shape.edgeAt(a), r = Math.hypot(s.head.x, s.head.z);
+        if (shape.hang && s.head.y >= edge - shape.hang) return false;   // tumbling out from under the collar
         if (s.head.y <= edge) return r > shape.radiusAt(s.head.y, a) * PAPER_HAIR;
         return r * (edge - shape.tieY) / (s.head.y - shape.tieY) > shape.radiusAt(edge, a) * PAPER_HAIR;
       };
-      const placed = heads.map(h => {
-        if (!h.filler) return h;
-        const out = wrapGeomSideDepth(h, shape, R) > 0 || beyond(h);
-        if (!out && !cutsBlooms(h, blooms)) return h;
+      /* the owner's narrower paper (SPIRAL_SPIKE_PAPER_TRIM): a sprig first follows its edge in and up (js/wrap-geom.js
+         wrapGeomFollowEdge) and looks for its place from there. Searched from where the fitted cone left it, it went in
+         and down till clear, under the flowers, and the eucalyptus was gone from the bouquet */
+      const follow = h => (shape.follow && typeof wrapGeomFollowEdge === 'function' ? wrapGeomFollowEdge(h, shape, R) : h);
+      /* under the owner's paper a place where the sprig's top stays under the edge hides it in the paper: the search went
+         on in at its height till clear and the roses' eucalyptus stood wholly inside the cone */
+      const sunk = s => shape.follow && Math.max(...wrapGeomHeadPoints([s]).map(p => p.y))
+        < shape.edgeAt(Math.atan2(s.head.z, s.head.x)) + SEAT_SHOW * s.size;
+      const placed = heads.map(h0 => {
+        if (!h0.filler) return h0;
+        const outAt = s => wrapGeomSideDepth(s, shape, R) > 0 || beyond(s);
+        const h = outAt(h0) ? follow(h0) : h0;
+        const out = outAt(h);
+        if (!out && !cutsBlooms(h, blooms) && !sunk(h)) return h;
         /* one out of the paper moves in; one in a gap that cuts a bloom moves either way, the nearest place first */
         const r0 = Math.hypot(h.head.x, h.head.z), a0 = Math.atan2(h.head.z, h.head.x);
         const steps = out ? [...Array(SEAT_IN_STEPS)].map((_, k) => SEAT_IN ** (k + 1))
@@ -1051,7 +1067,7 @@
           const r = r0 * f, a = a0 + da, d = unit(v(h.dir.x * keep, h.dir.y + (1 - keep), h.dir.z * keep));
           const s = { ...h, dir: d, head: v(Math.cos(a) * r, h.head.y - drop * h.size, Math.sin(a) * r) };
           const depth = wrapGeomSideDepth(s, shape, R);
-          if (beyond(s) || cutsBlooms(s, blooms)) continue;
+          if (beyond(s) || cutsBlooms(s, blooms) || sunk(s)) continue;
           if (!(depth > 0)) return s;
           if (depth < best.depth) best = { s, depth };
         }

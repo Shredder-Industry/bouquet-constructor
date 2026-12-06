@@ -264,7 +264,7 @@ function wrapGeomShapeOf(heads, R) {
     const cone = wrapGeomConeShape(flowers, lv, R);
     /* the owner's edge for a kind, round the whole bouquet (js/spiral-spike.js SPIRAL_SPIKE_PAPER_TRIM: the peony) */
     const trim = typeof SPIRAL_SPIKE_PAPER_TRIM === 'function' ? SPIRAL_SPIKE_PAPER_TRIM(flowers) : null;
-    const shape = trim ? wrapGeomWithHandles(cone, [trim], R) : cone;
+    const shape = trim ? { ...wrapGeomWithHandles(cone, [trim], R), follow: { in: Math.max(0, -trim.dr) * R, up: Math.max(0, trim.dy) * R }, hang: WRAP_GEOM_GREEN_HANG * R } : cone;
     wrapGeomShapeMemo = { R, outline, shape, top: pts.reduce((t, p) => Math.max(t, p.y), -Infinity) };
     return wrapGeomShapeMemo;
   }
@@ -328,18 +328,40 @@ function wrapGeomConeShape(flowers, lv, R) {
 }
 
 /* how far a sprig's points outside the paper reach below GREEN_SINK under its edge (≤ 0: none does) */
+/* under the owner's paper (shape.hang) a sprig may tumble out from under its collar (the owner 2026-12-06: «он может
+   вывалиться из-под воротника»): its branch hangs out of the paper anywhere under the edge, its head no deeper than
+   WRAP_GEOM_GREEN_HANG under it (js/spiral-spike.js beyond). Held in the narrower paper, a long eucalyptus branch only
+   fitted in the middle, under the roses */
+const WRAP_GEOM_GREEN_HANG = .5;   // × R
 function wrapGeomSideDepth(h, shape, R) {
+  if (shape.hang) return -Infinity;
+  const sink = WRAP_GEOM_GREEN_SINK * R;
   return wrapGeomHeadPoints([h]).reduce((most, p) => {
     const a = Math.atan2(p.z, p.x);
-    return Math.hypot(p.x, p.z) > shape.radiusAt(p.y, a) ? Math.max(most, shape.edgeAt(a) - WRAP_GEOM_GREEN_SINK * R - p.y) : most;
+    return Math.hypot(p.x, p.z) > shape.radiusAt(p.y, a) ? Math.max(most, shape.edgeAt(a) - sink - p.y) : most;
   }, -Infinity);
 }
 
 /* one sprig seated: lifted straight up (dir and twist kept) by its depth, so it comes out from behind the edge, but never
    so far that its top passes the flowers' top (top: their highest model point); if points still poke, it shrinks by
    SEAT_STEP steps, never below SEAT_MIN of its own size */
-function wrapGeomSeatOne(h, shape, R, top) {
-  const depth = wrapGeomSideDepth(h, shape, R);
+/* a sprig out of a narrowed paper's side (the owner's edge, js/spiral-spike.js SPIRAL_SPIKE_PAPER_TRIM: shape.follow)
+   first follows the edge: in toward the axis as far as the paper narrowed and up as far as its edge rose. It stood where
+   the fitted cone left it room; lifted and shrunk instead it came out a third of its size, gone among the flowers, and
+   moved only in it sank under the edge, hidden in the paper */
+const WRAP_GEOM_FOLLOW_MAX = 2, WRAP_GEOM_FOLLOW_STEPS = 8;   // follows in up to twice the narrowing, in steps, while it still stands out
+function wrapGeomFollowEdge(h, shape, R) {
+  const f = shape.follow, r = Math.hypot(h.head.x, h.head.z);
+  if (!f || r < 1e-6) return h;
+  const at = t => { const k = Math.max(0, r - f.in * t) / r; return { ...h, head: { x: h.head.x * k, y: h.head.y + f.up, z: h.head.z * k } }; };
+  let moved = at(1);
+  for (let i = 1; i <= WRAP_GEOM_FOLLOW_STEPS && wrapGeomSideDepth(moved, shape, R) > 0; i++)
+    moved = at(1 + (WRAP_GEOM_FOLLOW_MAX - 1) * i / WRAP_GEOM_FOLLOW_STEPS);
+  return moved;
+}
+function wrapGeomSeatOne(h0, shape, R, top) {
+  if (!(wrapGeomSideDepth(h0, shape, R) > 0)) return h0;
+  const h = wrapGeomFollowEdge(h0, shape, R), depth = wrapGeomSideDepth(h, shape, R);
   if (!(depth > 0)) return h;
   const room = Math.max(0, top - Math.max(...wrapGeomHeadPoints([h]).map(p => p.y)));
   let seated = { ...h, head: { ...h.head, y: h.head.y + Math.min(depth, room) } };
@@ -488,4 +510,4 @@ function wrapGeomBow(R) {
 
 if (typeof module !== 'undefined') module.exports = { wrapGeomPaper, wrapGeomPaperShape, wrapGeomWithHandles, wrapGeomHeadPoints, wrapGeomStems, wrapGeomBow,
   wrapGeomSeatGreens, WRAP_GEOM, WRAP_GEOM_STEM_SEGS, WRAP_GEOM_AIR, WRAP_GEOM_NU, WRAP_GEOM_NV, WRAP_GEOM_BINS, WRAP_GEOM_RING_MAX, WRAP_GEOM_GREEN_SINK,
-  WRAP_GEOM_SEAT_MIN };
+  WRAP_GEOM_SEAT_MIN, wrapGeomShapeOf, wrapGeomSideDepth, wrapGeomFollowEdge };
