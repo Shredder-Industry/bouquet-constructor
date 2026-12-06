@@ -278,12 +278,20 @@ function wrapGeomSeatGreens(heads, R) {
 }
 
 /* the paper's radius at (y, a) round some points: their hull, each row smoothed round the bouquet */
+/* SPIKE: the circle's room past the farthest head, × its radius: the drawn mesh's petal tips between the sampled points
+   reach a little further (the oval it replaced kept the same room with its soft max) */
+const WRAP_GEOM_CIRCLE_ROOM = .015;
 function wrapGeomRadiusOf(pts, lv, R, air) {
   const hull = wrapGeomHull(pts, lv);
   const radius = lv.ys.map((_, j) => wrapGeomRingMean(wrapGeomRingMax(hull.map(h => h.r[j]), WRAP_GEOM_RING_MAX), WRAP_GEOM_RING_MEAN));
-  /* SPIKE (?spiral=1): each row pulled toward its widest, so the paper reads round, not a blob */
+  /* SPIKE (?spiral=1): each row pulled toward a circle on the axis round its farthest head: the paper is round from above,
+     only its size follows the bouquet (the owner 2026-12-06: «бумага всегда должна иметь круглую форму»). The heads are
+     laid round and centred on the tie (js/spiral-spike.js roundPlan), so the circle stays tight */
   const roundK = typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? SPIRAL_SPIKE_ROUND : 0;
-  if (roundK > 0) radius.forEach((row, j) => { const top = Math.max(...row); radius[j] = row.map(r => r + (top - r) * roundK); });
+  if (roundK > 0) radius.forEach((row, j) => {
+    const circle = Math.max(...row) * (1 + WRAP_GEOM_CIRCLE_ROOM);
+    radius[j] = row.map(r => r + (circle - r) * roundK);
+  });
   return wrapGeomRadiusFn(radius, lv, R, air);
 }
 

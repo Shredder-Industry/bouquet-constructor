@@ -42,7 +42,12 @@
   /* a stand page (tools/spiral-checks/stand.html): ?stand=N shows ready bouquet N, laid from a fixed seed, the stage
      filling the window, and never touches the visitor's saved bouquet */
   const STAND_QUERY = new URLSearchParams(location.search);
-  const STAND = STAND_QUERY.has('stand') ? PRESETS[Number(STAND_QUERY.get('stand'))] || null : null;
+  /* ?stand=x&items=peony_pink:25,peony_white:10&wrap=…: a monobouquet of any kind on the same stand */
+  const standItems = q => Object.fromEntries((q.get('items') || '').split(',').map(p => p.split(':'))
+    .filter(([k, n]) => KINDS[k] && Number(n) > 0).map(([k, n]) => [k, Math.min(Number(n), 201)]));
+  const STAND = !STAND_QUERY.has('stand') ? null
+    : STAND_QUERY.has('items') ? { items: standItems(STAND_QUERY), wrap: STAND_QUERY.get('wrap') || PRESETS[0]?.wrap, ribbon: STAND_QUERY.get('ribbon') || PRESETS[0]?.ribbon }
+    : PRESETS[Number(STAND_QUERY.get('stand'))] || null;
   function save() {
     if (STAND) return;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* not persisted in this browser */ }
@@ -617,7 +622,7 @@
   $('cardPrice').textContent = '+' + rub(CARD.price);
 
   if (STAND) {
-    const r = rng(Number(STAND_QUERY.get('stand')) + 1), view = STAND_QUERY.get('view') === 'top' ? 'top' : 'side';
+    const r = rng((Number(STAND_QUERY.get('stand')) || 0) + 1), view = STAND_QUERY.get('view') === 'top' ? 'top' : 'side';
     const stems = Object.entries(STAND.items).flatMap(([kind, n]) => Array.from({length:n}, () => newStem(kind, r)));
     document.body.classList.add('stand');
     document.body.append($('stageBox'));   // the stage alone: css/app.css hides the rest of the page

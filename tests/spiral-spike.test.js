@@ -185,11 +185,72 @@ function mixHeads(items) {
   return { heads: g.headPoseApply(g.domePackHeads(packed, kinds, R, packSize, scaleOf), 1), R };
 }
 
-test('spiral spike: sepals and leaves only under roses', () => {
-  const { heads, R } = mixHeads({ tulip_yellow: 4, tulip_lilac: 3, rose_red: 2, gypsophila: 2 });
-  const [mesh] = g.spiralSpikeLeaves(heads, R);
-  assert.equal(mesh.positions.length / 3, 2 * 7 * 4, 'the two roses only');
-  assert.deepEqual(g.spiralSpikeLeaves(mixHeads({ tulip_yellow: 5 }).heads, R), []);
+test("spiral spike: sepals and diamond leaves under roses, each other kind its own leaves, none under greenery", () => {
+  const roses = mixHeads({ rose_red: 2, gypsophila: 2 }), [roseMesh] = g.spiralSpikeLeaves(roses.heads, roses.R);
+  assert.equal(roseMesh.positions.length / 3, 2 * 7 * 4, 'five sepals and two leaves per rose, four corners each');
+  const tulips = mixHeads({ tulip_yellow: 5 }), [tulipMesh] = g.spiralSpikeLeaves(tulips.heads, tulips.R);
+  assert.ok(tulipMesh.positions.length > 0, 'a tulip bunch shows its leaves');
+  assert.equal(tulipMesh.positions.length / 3 % 3, 0, 'tulip leaves are straps of three points a row');
+  for (const kind of ['sunflower', 'daisy', 'chrysanthemum', 'peony_pink', 'hydrangea_blue']) {
+    const b = mixHeads({ [kind]: 9 }), [mesh] = g.spiralSpikeLeaves(b.heads, b.R);
+    assert.ok(mesh && mesh.positions.length > 0, `${kind}: its own leaves`);
+  }
+  assert.deepEqual(g.spiralSpikeLeaves(mixHeads({ lavender: 6 }).heads, tulips.R), []);
+});
+
+test("spiral spike: no kind's leaves stand out of the paper's side", () => {
+  /* the stage's paper (a classic-script global there) clips the leaves; here it is lent for this test only */
+  const had = g.wrapGeomPaperShape;
+  g.wrapGeomPaperShape = wg.wrapGeomPaperShape;
+  try {
+  for (const kind of ['tulip_yellow', 'sunflower', 'daisy', 'chrysanthemum', 'peony_pink', 'hydrangea_blue']) for (const n of [5, 25]) {
+    const b = mixHeads({ [kind]: n }), [mesh] = g.spiralSpikeLeaves(b.heads, b.R), paper = wg.wrapGeomPaperShape(b.heads, b.R);
+    const P3 = mesh.positions;
+    let worst = 0;
+    for (let i = 0; i < P3.length; i += 3) {
+      const x = P3[i], y = P3[i + 1], z = P3[i + 2], a = Math.atan2(z, x);
+      if (y < paper.edgeAt(a)) worst = Math.max(worst, Math.hypot(x, z) / paper.radiusAt(y, a));
+    }
+    assert.ok(worst <= 1, `${kind} × ${n}: a leaf point at ${worst.toFixed(3)} of the paper's radius`);
+  }
+  } finally { g.wrapGeomPaperShape = had; }
+});
+
+/* the owner 2026-12-06: «бумага всегда должна иметь круглую форму, но лишь изменяться в размерах в соответствии с
+   количеством цветов». From above the paper is a circle on the tie at every height, and the flowers fill it all round */
+const ROUND_CASES = [{ peony_pink: 5, peony_white: 3, eucalyptus: 3 }, { peony_pink: 9 }, { rose_red: 25 }, { hydrangea_blue: 7 },
+  { sunflower: 3, daisy: 6, lavender: 3 }, { tulip_yellow: 5, tulip_lilac: 4 }, { chrysanthemum: 51 }, { rose_red: 201 }];
+test('spiral spike: the paper is a circle on the tie from above, for every kind and count', () => {
+  for (const items of ROUND_CASES) {
+    const b = mixHeads(items), paper = wg.wrapGeomPaperShape(b.heads, b.R);
+    const edge = paper.edgeAt(0), rs = [...Array(36)].map((_, i) => paper.radiusAt(edge, i / 36 * 2 * Math.PI));
+    const es = [...Array(36)].map((_, i) => paper.edgeAt(i / 36 * 2 * Math.PI));
+    assert.ok(Math.max(...rs) - Math.min(...rs) < 1e-6 * b.R, `${JSON.stringify(items)}: radius ${Math.min(...rs).toFixed(1)}..${Math.max(...rs).toFixed(1)}`);
+    assert.ok(Math.max(...es) - Math.min(...es) < 1e-6 * b.R, `${JSON.stringify(items)}: the edge is not level`);
+  }
+});
+
+/* and the bouquet stands in its middle: in each eighth round the tie the flowers reach most of the way to the paper (a
+   bunch to one side left the paper empty on the other) */
+const ROUND_FILL = .7;
+test('spiral spike: the flowers fill the round paper on every side', () => {
+  for (const items of ROUND_CASES.filter(c => !c.sunflower)) {
+    const b = mixHeads(items), paper = wg.wrapGeomPaperShape(b.heads, b.R), circle = paper.radiusAt(paper.edgeAt(0), 0);
+    const reach = new Array(8).fill(0);
+    wg.wrapGeomHeadPoints(b.heads.filter(h => !h.filler)).forEach(p => {
+      const k = Math.floor(((Math.atan2(p.z, p.x) / (2 * Math.PI)) % 1 + 1) % 1 * 8);
+      reach[k] = Math.max(reach[k], Math.hypot(p.x, p.z) / circle);
+    });
+    assert.ok(Math.min(...reach) >= ROUND_FILL, `${JSON.stringify(items)}: reach by eighths ${reach.map(r => r.toFixed(2)).join(' ')}`);
+  }
+});
+
+test("spiral spike: a peony bunch domes higher than a rose bunch of the same count", () => {
+  const rise = items => {
+    const f = mixHeads(items).heads.filter(h => !h.filler), mean = f.reduce((t, h) => t + h.size, 0) / f.length;
+    return (Math.max(...f.map(h => h.head.y)) - Math.min(...f.map(h => h.head.y))) / mean;
+  };
+  assert.ok(rise({ peony_pink: 25 }) > rise({ rose_red: 25 }) * 1.5, `peony ${rise({ peony_pink: 25 }).toFixed(2)}, rose ${rise({ rose_red: 25 }).toFixed(2)}`);
 });
 
 test('spiral spike: every bouquet sits in a collar, roses too (the tall roomy cone read as a bowl on the stand)', () => {
@@ -197,7 +258,9 @@ test('spiral spike: every bouquet sits in a collar, roses too (the tall roomy co
   for (const items of [{ rose_cream: 7, rose_powder: 2, eucalyptus: 3 }, { rose_red: 15, gypsophila: 3 }, { tulip_yellow: 4, tulip_lilac: 3 }]) {
     const flowers = flowersOf(items), paper = g.spiralSpikePaper(flowers);
     const mean = flowers.reduce((t, h) => t + h.size, 0) / flowers.length;
-    assert.equal(paper.lift, 0, JSON.stringify(items));
+    /* never raised; a small tulip bunch's edge is lowered, since its looser, wider bunch lifts the edge (WRAP_GEOM_WAIST) */
+    if (items.tulip_yellow) assert.ok(paper.lift < 0, `${JSON.stringify(items)}: lift ${(paper.lift / mean).toFixed(2)} heads`);
+    else assert.equal(paper.lift, 0, JSON.stringify(items));
     assert.ok(paper.air <= .12 * mean + 1e-9, `${JSON.stringify(items)}: air ${(paper.air / mean).toFixed(2)} heads`);
   }
 });

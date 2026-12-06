@@ -5,7 +5,30 @@ import { lookOfWrap, lookOfRibbon } from './look-keys.js';
 import { createLooks, SHADE_FROM } from './looks.js';
 
 const STEM_COLOR = '#5f7a43';
-const STEM_SIDES = 6;
+const STEM_SIDES = 14;   // 6 read as a pencil's flats
+/* a stem's skin: fine lengthwise streaks, lighter and darker, round it (u) and the same all along it (v); a map and a faint
+   bump, so a stalk reads as a plant's, not a painted stick */
+const STEM_TEX_W = 256, STEM_TEX_H = 4, STEM_STREAKS = 90, STEM_BUMP = 1.2;
+function stemTexture() {
+  const c = document.createElement('canvas');
+  c.width = STEM_TEX_W; c.height = STEM_TEX_H;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgb(236,236,236)';
+  x.fillRect(0, 0, STEM_TEX_W, STEM_TEX_H);
+  let seed = 11;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < STEM_STREAKS; i++) {
+    const at = rnd() * STEM_TEX_W, w = 1 + rnd() * 2.5, v = Math.round(185 + rnd() * 70);
+    x.fillStyle = `rgb(${v},${v},${v})`;
+    x.fillRect(at, 0, w, STEM_TEX_H);
+    if (at + w > STEM_TEX_W) x.fillRect(at - STEM_TEX_W, 0, w, STEM_TEX_H);   // round the seam
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
 const UP = new THREE.Vector3(0, 1, 0);
 /* a stem deep in the bunch: STEM_COLOR times this tint is a deep shaded green (#24321c), dark but still green, not black */
 const STEM_SHADE = '#24321c', WHITE = new THREE.Color(1, 1, 1);
@@ -100,8 +123,12 @@ export function createWrap({ wraps, ribbons }) {
   const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75, side: THREE.DoubleSide });
   const { paperMaterial, ribbonMaterial, dispose: disposeLooks } = createLooks();
   /* SPIKE (?spiral=1): matte stems, no highlight lines in the shade between the heads */
-  const stemMat = new THREE.MeshStandardMaterial({ color: STEM_COLOR, roughness: typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? 1 : .7 });
+  const stemTex = stemTexture();
+  const stemMat = new THREE.MeshStandardMaterial({ color: STEM_COLOR, map: stemTex, bumpMap: stemTex, bumpScale: STEM_BUMP,
+    roughness: typeof SPIRAL_SPIKE_ROUND !== 'undefined' ? .85 : .7 });
   const stemGeo = new THREE.CylinderGeometry(1, 1, 1, STEM_SIDES, 1);
+  /* SPIKE (?spiral=1): each stem one tube of its own (js/spiral-spike.js spiralSpikeStemMesh), its colours in its vertices */
+  const tubeMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: stemTex, bumpMap: stemTex, bumpScale: STEM_BUMP, roughness: .8, side: THREE.DoubleSide });
   let bowR = null;
   let paperLook = lookOfWrap(Object.keys(wraps)[0], wraps), ribbonLook = lookOfRibbon(Object.keys(ribbons)[0], ribbons);
   /* the sheets are always built (hidden without a wrap), so a later wrap needs no rebuild: they wear the last paper chosen */
@@ -133,6 +160,11 @@ export function createWrap({ wraps, ribbons }) {
    * draw for every stem, its instance buffer reused while the count fits */
   function setStems(heads, R, footY) {
     const segs = wrapGeomStems(heads, R, footY);
+    if (typeof spiralSpikeStemMesh === 'function') {
+      clearGroup(stems, stemGeo);
+      addMeshes(stems, spiralSpikeStemMesh(segs), tubeMat);
+      return;
+    }
     let inst = stems.children[0];
     if (!inst || inst.instanceMatrix.count < segs.length) {
       clearGroup(stems, stemGeo);
@@ -191,6 +223,8 @@ export function createWrap({ wraps, ribbons }) {
     clearGroup(leaves);
     stemGeo.dispose();
     stemMat.dispose();
+    tubeMat.dispose();
+    stemTex.dispose();
     bedMat.dispose();
     bedTex?.dispose();
     leafMat.dispose();

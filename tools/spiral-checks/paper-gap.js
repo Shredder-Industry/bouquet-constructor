@@ -6,6 +6,8 @@ const path = require('path');
 const repo = process.cwd();
 const g = globalThis;
 const counts = (process.argv[2] || '9,25,51,101,201').split(',').map(Number);
+/* KIND=sunflower (or a,b,…): the kinds laid in turn; default roses */
+const KINDS = (process.env.KIND || 'rose_red,rose_cream').split(',');
 Object.assign(g, require(path.join(repo, 'js/head-shapes-data.js')), require(path.join(repo, 'js/head-shape.js')),
   require(path.join(repo, 'js/stage-size.js')), require(path.join(repo, 'js/head-pose.js')));
 g.location = { search: '?spiral=1' };
@@ -31,7 +33,7 @@ const floorOf = kind => {
 const deg = a => Math.round(((a * 180 / Math.PI) % 360 + 360) % 360);
 
 for (const n of counts) {
-  const st = Array.from({ length: n }, (_, i) => ({ id: i + 1, kind: i % 2 ? 'rose_cream' : 'rose_red', rot: 0, manual: false }));
+  const st = Array.from({ length: n }, (_, i) => ({ id: i + 1, kind: KINDS[i % KINDS.length], rot: 0, manual: false }));
   const size = k => domeHeadSize(k) * .75, scaleOf = s => g.headPoseScale(s.id);
   const packed = dp.domePack(st, kinds, { headSize: size, scaleOf }).stems;
   const R = dp.domePackRadius(packed, kinds, k => domeHeadSize(k), scaleOf);
@@ -59,5 +61,5 @@ for (const n of counts) {
   const front = rows.filter(r => Math.abs(deg(r.a) - 90) <= 30);
   const fm = k => (front.reduce((s, r) => s + r[k], 0) / front.length).toFixed(2);
   console.log(`n ${n}: edge under the rim blooms ${m('under')} heads (front ${fm('under')}, worst ${worst.under.toFixed(2)} at ${deg(worst.a)}°), ` +
-    `paper out past them ${m('out')} (front ${fm('out')})`);
+    `paper out past them ${m('out')} (front ${fm('out')}, from ${Math.min(...rows.map(r => r.out)).toFixed(2)} to ${Math.max(...rows.map(r => r.out)).toFixed(2)})`);
 }
