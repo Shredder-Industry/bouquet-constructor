@@ -52,7 +52,7 @@ Kind data: [2026-12-06-flower-kinds.md](2026-12-06-flower-kinds.md).
 | type | ready bouquets (stand N) | notes |
 |---|---|---|
 | tulip | 3, 5, 7 (stand=3,5,7) | done 2026-12-06, the owner will come back to it |
-| peony | 0, 4 | strong dome, tight, no leaves (none show in the snug paper) |
+| peony | 0, 4 | strong dome, tight; two leaves per rim ball fanned outward and a little down (`KIND_LEAVES.peony`, `fan`), filling the hollow between the ball's belly and the paper seen in an oblique view (stand 4) |
 | hydrangea | none — monobouquet only | own `type`, balls at one height, big leaves at 1–3 |
 | sunflower | 1 | tight since 2026-12-06, packed by the disc (its leaf ring under the neighbours) |
 | daisy (camomile) | 1, 7 | tight since 2026-12-06 |

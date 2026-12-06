@@ -840,7 +840,7 @@
     /* peonies stand tight: only low leaves under the balls, so the odd gap between them is green, not a bare stem */
     peony: {
       leaf: { down: .45, len: .75, width: .26, out: 1.1, rise: .6, keel: .04, segs: 6 },
-      rim: { down: .35, len: .7, out: .9 },
+      rim: { down: .5, len: 1, out: 3, rise: -.2 }, fan: .7,
       sheath: { down: .6, len: .6, out: .7, width: .26 },
       greens: lin([[.16, .28, .11], [.2, .32, .13], [.14, .25, .1], [.22, .34, .15]]), shape: 'oval', count: 'every',
     },
@@ -874,12 +874,16 @@
     const cups = tulips.map(h => {
       const k = h.size / HEAD_SHAPES[h.kind].width * WIDEN(), d = unit(h.dir), sol = solidOf(h.kind);
       const r = sol.rMax * k;
-      /* the bloom, and under it the cup's middle: an open cup shows what passes under its petals near its axis */
-      return { c: h.head, d, lo: sol.y0 * k, floor: bloomFloor(h.kind) * k, hi: sol.y1 * k, r2: (r * .9) ** 2, under2: (r * .5) ** 2 };
+      /* the bloom, and under it the cup's middle: an open cup shows what passes under its petals near its axis. A ball
+         with no cup (BLOOM_BASE: the peony) has nothing open under it, and its own leaves grow there, from its stem: for
+         them only its bloom counts (its wide under-cylinder cut 16 of a peony bunch's 20 leaves at the root) */
+      return { h, d, lo: sol.y0 * k, floor: bloomFloor(h.kind) * k, hi: sol.y1 * k, r2: (r * .9) ** 2, under2: (r * .5) ** 2,
+        ball: typeOf(h) in BLOOM_BASE };
     });
-    const inCup = p => cups.some(({ c, d, lo, floor, hi, r2, under2 }) => {
-      const wx = p.x - c.x, wy = p.y - c.y, wz = p.z - c.z, along = wx * d.x + wy * d.y + wz * d.z;
+    const inCup = (p, own) => cups.some(({ h, d, lo, floor, hi, r2, under2, ball }) => {
+      const c = h.head, wx = p.x - c.x, wy = p.y - c.y, wz = p.z - c.z, along = wx * d.x + wy * d.y + wz * d.z;
       if (along < lo || along > hi) return false;
+      if (along < floor && ball && h === own) return false;
       return wx * wx + wy * wy + wz * wz - along * along < (along >= floor ? r2 : under2);
     });
     /* the strap's middle line: it parts from the stem steeply, so it clears its own cup, then turns up */
@@ -903,16 +907,16 @@
     });
     /* the longest leaf (in steps of a segment) that stays out of every cup, and whose edges too stay inside the paper
        (its middle alone inside let a wide leaf's edge stand through the paper's side); it keeps its pointed tip */
-    const fitted = (base, up, out, side, len, lean, size, width) => {
+    const fitted = (own, base, up, out, side, len, lean, size, width) => {
       for (let n = L.segs; n >= 2; n--) {
         const l = len * n / L.segs, pts = spine(base, up, out, l, lean), rows = rowsOf(pts, out, side, size, width);
-        if (!rows.slice(1).flat().some(p => outsidePaper(paper, p)) && !pts.slice(2).some(inCup)) return rows;
+        if (!rows.slice(1).flat().some(p => outsidePaper(paper, p)) && !pts.slice(2).some(p => inCup(p, own))) return rows;
       }
       return null;
     };
-    const strap = (base, up, out, size, green, len, lean = L.out, width = L.width) => {
+    const strap = (own, base, up, out, size, green, len, lean = L.out, width = L.width) => {
       /* in its own plane, so its width stays across it */
-      const side = unit(cross(up, out)), rows = fitted(base, up, out, side, len, lean, size, width);
+      const side = unit(cross(up, out)), rows = fitted(own, base, up, out, side, len, lean, size, width);
       if (!rows) return;
       const first = pos.length / 3;
       rows.forEach((row, i) => {
@@ -937,18 +941,21 @@
       if (SH) [ts, ts + Math.PI * (.8 + .4 * rnd(h.id, 28))].forEach((t, j) => {
         const out = unit(add(v(e1.x * Math.cos(t), e1.y * Math.cos(t), e1.z * Math.cos(t)), e2, Math.sin(t)));
         const base = add(cup, stem, SH.down * h.size * (.85 + .3 * rnd(h.id, 29 + j)));
-        strap(base, up, out, h.size, GREENS[(h.id + j + 1) % 4], SH.len * h.size, SH.out, SH.width);
+        strap(h, base, up, out, h.size, GREENS[(h.id + j + 1) % 4], SH.len * h.size, SH.out, SH.width);
       });
       if (!two && !outer) return;
-      /* a rim tulip's first leaf leans out of the bunch, an inner one's any way; the second across from the first */
+      /* a rim tulip's first leaf leans out of the bunch, an inner one's any way; the second across from the first.
+         `fan`: a rim head's two leaves both lean out, this far (radians) either side of straight out — the peony's, so
+         they fill the hollow between its ball's belly and the paper that an oblique view sees, not the middle */
       const t0 = outer ? (rnd(h.id, 21) - .5) * 1.2 : rnd(h.id, 21) * 2 * Math.PI;
-      const turns = two ? [t0, t0 + Math.PI * (.75 + .5 * rnd(h.id, 22))] : [t0];
+      const fan = outer && two && style.fan;
+      const turns = fan ? [t0 - style.fan, t0 + style.fan] : two ? [t0, t0 + Math.PI * (.75 + .5 * rnd(h.id, 22))] : [t0];
       turns.forEach((t, j) => {
         const out = unit(add(v(e1.x * Math.cos(t), e1.y * Math.cos(t), e1.z * Math.cos(t)), e2, Math.sin(t)));
         /* the first leaf of a rim tulip is the rim one; the rest grow low between the cups */
-        const g = outer && !j ? { ...L, ...style.rim } : L;
+        const g = outer && (!j || fan) ? { ...L, ...style.rim } : L;
         const base = add(cup, stem, g.down * h.size * (.85 + .3 * rnd(h.id, 23 + j)));
-        strap(base, up, out, h.size, GREENS[(h.id + j) % 4], g.len * h.size * (.85 + .3 * rnd(h.id, 25 + j)), g.out);
+        strap(h, base, up, out, h.size, GREENS[(h.id + j) % 4], g.len * h.size * (.85 + .3 * rnd(h.id, 25 + j)), g.out);
       });
     });
   }
