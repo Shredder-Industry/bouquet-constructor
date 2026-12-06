@@ -236,6 +236,10 @@ function wrapGeomShapeOf(heads, R) {
   if (m && m.R === R && wrapGeomSameHeads(m.outline, outline)) return m;
   const pts = wrapGeomHeadPoints(outline);
   const lv = wrapGeomLevels(pts, R);
+  if (typeof SPIRAL_SPIKE_ROUND !== 'undefined' && flowers.length) {
+    wrapGeomShapeMemo = { R, outline, shape: wrapGeomConeShape(flowers, lv, R), top: pts.reduce((t, p) => Math.max(t, p.y), -Infinity) };
+    return wrapGeomShapeMemo;
+  }
   const edgeRing = wrapGeomEdgeRing(flowers, pts, lv, R);
   const edgeAt = a => wrapGeomRingAt(edgeRing, a);
   const held = flowers.length ? pts : pts.filter(p => p.y < edgeAt(Math.atan2(p.z, p.x)));
@@ -244,6 +248,55 @@ function wrapGeomShapeOf(heads, R) {
   const shape = { radiusAt: wrapGeomRadiusOf(held, lv, R, air), edgeAt, tieY: lv.yt };
   wrapGeomShapeMemo = { R, outline, shape, top: pts.reduce((t, p) => Math.max(t, p.y), -Infinity) };
   return wrapGeomShapeMemo;
+}
+
+/* SPIKE (?spiral=1, the page's default): the paper as the owner set it 2026-12-06 — a straight cone from the tie to a
+   level round edge just under the heads, snug against the rim heads' undersides like a jacket of the right size (the
+   flowers are packed tight to fit it, the paper never bends round them). The edge: at the lowest bloom's base (the edge
+   under the lowest model point left the stems bare between the paper and the heads: a head's sepals hang low and a rim
+   head leaning out drops its inner side). Its radius: to the outer heads' petals */
+const WRAP_GEOM_CONE_SEPAL = .6;                              // a head's sepals and cup, its model's bottom share (the spike's P.sepal)
+const WRAP_GEOM_CONE_BELOW = .15;                             // × the mean flower's size: the points under the edge the cone holds
+const WRAP_GEOM_CONE_CLEAR = .06;                             // × the mean flower's size: a held point's room (the drawn petal between sample points reaches further)
+const WRAP_GEOM_CONE_ROOM = .02;                              // × R: room between the cone and the heads
+function wrapGeomConeShape(flowers, lv, R) {
+  const { yt, rt } = lv, bottom = WRAP_GEOM_PAPER_BOTTOM * R;
+  const each = flowers.map(h => wrapGeomHeadPoints([h]));
+  /* a bloom's base: where its petals start. Along its own axis the bottom share of a head's model is the sepals and the
+     green cup (js/spiral-spike.js SPIRAL_SPIKE_BLOOM_BASE; a peony's ball has none, its base is the ball's bottom); an
+     edge under them left that green standing bare over the paper like stems (the chrysanthemums' cups) */
+  const sepal = typeof SPIRAL_SPIKE_BLOOM_BASE === 'function' ? SPIRAL_SPIKE_BLOOM_BASE : () => WRAP_GEOM_CONE_SEPAL;
+  const base = Math.min(...flowers.map((h, i) => {
+    const t = each[i].map(p => (p.x - h.head.x) * h.dir.x + (p.y - h.head.y) * h.dir.y + (p.z - h.head.z) * h.dir.z);
+    const t0 = Math.min(...t), cut = t0 + (Math.max(...t) - t0) * sepal(h);
+    return Math.min(...each[i].filter((_, k) => t[k] >= cut).map(p => p.y));
+  }));
+  /* how wide: to the outer heads' petals, each head's centre plus half its size (the catalogue's head width: the bloom).
+     The model points reached further: a sunflower's model carries its own leaves round the disc, so paper fitted to them
+     stood a third of a disc out */
+  const petal = typeof SPIRAL_SPIKE_PETAL === 'function' ? SPIRAL_SPIKE_PETAL : () => 1;
+  const discs = flowers.reduce((m, h) => Math.max(m, Math.hypot(h.head.x, h.head.z) + h.size / 2 * petal(h)), rt);
+  /* and wide enough that no flower point just under the edge (a rim head's cup leaning out) pokes through the cone: the
+     points down to CONE_BELOW heads under it, each pulled out to the edge along the cone. Deeper points stay near the axis
+     and only blew the cone up (one low point stretched up to the edge). Only a head's own bloom is held, its points within
+     its petals' circle from above, for the kinds whose model carries a ring of its own leaves past it (the hydrangea's under
+     the ball, the sunflower's round the disc): greenery the owner lets hang over the edge, and held it set the paper a
+     ball wide. A rose's sepals reach past its petals' circle too, but they are its drawn head and are held */
+  const ring = typeof SPIRAL_SPIKE_LEAF_RING === 'function' ? SPIRAL_SPIKE_LEAF_RING : () => false;
+  const mean = flowers.reduce((t, h) => t + h.size, 0) / flowers.length;
+  const held = flowers.flatMap((h, i) => {
+    const own = ring(h) ? h.size / 2 * petal(h) : Infinity;
+    return each[i].filter(p => p.y > yt && Math.hypot(p.x - h.head.x, p.z - h.head.z) <= own)
+      .map(p => ({ y: p.y, r: Math.hypot(p.x, p.z) + WRAP_GEOM_CONE_CLEAR * mean }));
+  });
+  const edge = Math.max(yt + WRAP_GEOM_MIN_EDGE * R, base);
+  const rim = held.reduce((m, p) => (p.y >= edge || p.y < edge - WRAP_GEOM_CONE_BELOW * mean ? m
+    : Math.max(m, rt + (p.r - rt) * (edge - yt) / (p.y - yt))), discs) + WRAP_GEOM_CONE_ROOM * R;
+  const radiusAt = y => {
+    if (y <= yt) return rt * (1 + WRAP_GEOM_SKIRT_FLARE * (yt - y) / (yt - bottom + 1e-6));
+    return rt + (rim - rt) * Math.min(1, (y - yt) / (edge - yt));
+  };
+  return { radiusAt, edgeAt: () => edge, tieY: yt };
 }
 
 /* how far a sprig's points outside the paper reach below GREEN_SINK under its edge (≤ 0: none does) */

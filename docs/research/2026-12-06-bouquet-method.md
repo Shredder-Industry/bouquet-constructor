@@ -12,7 +12,24 @@ Kind data: [2026-12-06-flower-kinds.md](2026-12-06-flower-kinds.md).
    flowers of a mixed bouquet in the middle, and the posed bouquet is centred on the tie
    (`roundPlan`, `spiralHeads` in js/spiral-spike.js; the circle in `wrapGeomRadiusOf`).
 2. **Paper tight and harmonious, set by the count.** The bouquet must not look empty in a wide cone; the paper hugs
-   the flowers closely, small bouquets a tall cone, big ones a collar.
+   the flowers closely, small bouquets a tall cone, big ones a collar. Settled with the owner 2026-12-06 («куртка
+   нужного размера»):
+   - a **straight cone** from the tie to a **level round edge just under the heads**: the flowers stand wholly above
+     the paper, which hugs them from below like a collar; no bumps or dents, only light folds;
+   - **snug**: the circle is fitted to the packed heads (`wrapGeomConeShape` in js/wrap-geom.js) — to each rim head's
+     bloom (`SPIRAL_SPIKE_PETAL`, the bloom's share of the head size) and to the points just under the edge, with a hair
+     of clearance; if the flowers don't fit, **squeeze the flowers, never the paper**;
+   - **every kind packed tight**, petals touching (`dens 1`, `jit 0` in `KIND_PROFILE`), sunflowers, daisies and tulips
+     too; the dome stays per kind and count;
+   - a kind whose model carries a ring of its own leaves (hydrangea under the ball, sunflower round the disc) is packed
+     and held by its bloom only (`PACK_SHARE`): the ring slides under the neighbours and may hang over the edge;
+   - greenery may stick out and hang over the edge, but never cuts a flower or the paper;
+   - the edge sits at the lowest bloom's base. For a rose that is above its cup and sepals (the model's bottom .6); a
+     peony's ball has no cup, so its base is a quarter up the ball (`BLOOM_BASE`): above that the paper had to hold the
+     ball's belly and stood a third of a head clear, lower the stems showed between the balls;
+   - mixed bouquets: sizes over 2.2× apart (a sunflower is three daisies on the stage) are laid big heads round the
+     middle and the small ones in rings against them (`mixedPlan`), and a small head never hides under a big bloom
+     (`hiddenUnder`); nearer sizes (peony and rose) keep the one plan sorted by size, rounder.
 3. **No bare stems inside.** Wherever stems show between heads, the kind's own greenery covers them (roses: sepals and
    leaves; tulips: long strap leaves and sheaths). Kinds that stand tight show no gap and need nothing.
 4. **Nothing cuts through the paper** — leaves, sprigs, heads.
@@ -35,10 +52,10 @@ Kind data: [2026-12-06-flower-kinds.md](2026-12-06-flower-kinds.md).
 | type | ready bouquets (stand N) | notes |
 |---|---|---|
 | tulip | 3, 5, 7 (stand=3,5,7) | done 2026-12-06, the owner will come back to it |
-| peony | 0, 4 | strong dome, tight, no leaves |
+| peony | 0, 4 | strong dome, tight, no leaves (none show in the snug paper) |
 | hydrangea | none — monobouquet only | own `type`, balls at one height, big leaves at 1–3 |
-| sunflower | 1 | loose, leaves between discs, paper edge lower |
-| daisy (camomile) | 1, 7 | cloud, stems and small leaves show |
+| sunflower | 1 | tight since 2026-12-06, packed by the disc (its leaf ring under the neighbours) |
+| daisy (camomile) | 1, 7 | tight since 2026-12-06 |
 | daisy (chrysanthemum) | none | like roses, dome a little fuller |
 | fillers | all | rim and gaps, .1–.3 head over the dome, never in a bloom |
 

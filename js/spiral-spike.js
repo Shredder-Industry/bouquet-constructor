@@ -72,37 +72,40 @@
   /* rise: the share of the height scatter that lifts a head (the rest sinks it); .5 keeps the dome's height, more lifts
      heads over it (tulips: a lifted rim head stood over the centre in a loose bunch of sunflowers, a bowl) */
   const ROSE_LOOK = { dome: 1, dens: 1, jit: 0, lean: 1, normal: 1, sway: 0, paper: 0, rise: .5 };
+  /* dens 1 and no height scatter (jit 0) for every kind (the owner 2026-12-06: «все вплотную», petals touching and a
+     little pressed, as the roses): the loose sunflower, camomile and tulip bunches and the looser peony and hydrangea
+     balls were dropped; a head scattered lower pinned the snug paper's edge under the others' stems */
   const KIND_PROFILE = {
     /* 9–25: a loose bunch, cups at uneven heights standing straighter than a dome, their sides touching so the green
        shows between them; the photos sank them half a cup in a tall cone, but on the stage a higher edge hid the cups
        (the bowl again). The looser bunch is wider and the edge rises with its width (js/wrap-geom.js WRAP_GEOM_WAIST),
        so paper is lowered to keep the cups' tops out as far as the roses'; 51–101: a low dome like the roses', its top uneven */
     tulip: {
-      small: { dome: .6, dens: 1.05 / .87, jit: .5, lean: .5, normal: .4, sway: 7, paper: -.3, rise: .7 },
-      big: { dome: 1, dens: 1, jit: .2, lean: 1, normal: 1, sway: 3, paper: 0, rise: .7 },
+      small: { dome: .6, dens: 1, jit: 0, lean: .5, normal: .4, sway: 7, paper: -.3, rise: .7 },
+      big: { dome: 1, dens: 1, jit: 0, lean: 1, normal: 1, sway: 3, paper: 0, rise: .7 },
     },
     /* a strong dome, at 15–25 near a half ball (the rose's dome ×1.6 read as flat on the stage), balls touching; the
        paper's edge at the rim peonies' equator */
     peony: {
-      small: { dome: 2.6, dens: .9 / .87, jit: 0, lean: 1, normal: 1, sway: 0, paper: 0, rise: .5 },
-      big: { dome: 2.2, dens: .9 / .87, jit: 0, lean: 1, normal: 1, sway: 0, paper: 0, rise: .5 },
+      small: { dome: 2.6, dens: 1, jit: 0, lean: 1, normal: 1, sway: 0, paper: 0, rise: .5 },
+      big: { dome: 2.2, dens: 1, jit: 0, lean: 1, normal: 1, sway: 0, paper: 0, rise: .5 },
     },
     /* 1–3 balls side by side at one height, 5–7 a flat cap */
     hydrangea: {
-      small: { dome: .5, dens: .95 / .87, jit: 0, lean: .6, normal: .6, sway: 0, paper: .1, rise: .5 },
-      big: { dome: .6, dens: .95 / .87, jit: 0, lean: .8, normal: .8, sway: 0, paper: 0, rise: .5 },
+      small: { dome: .5, dens: 1, jit: 0, lean: .6, normal: .6, sway: 0, paper: .1, rise: .5 },
+      big: { dome: .6, dens: 1, jit: 0, lean: .8, normal: .8, sway: 0, paper: 0, rise: .5 },
     },
     /* a loose bunch, discs a third of a disc apart at uneven heights, looking forward and up. The photos keep the edge half a
        disc under them, but on the stage an edge that low read as an empty cone, and from the top view (the camera not
        straight down) the discs slid off the paper: the edge as close under them as the roses' */
     sunflower: {
-      small: { dome: .8, dens: 1.2 / .87, jit: .35, lean: .5, normal: .5, sway: 6, paper: .05, rise: .5 },
-      big: { dome: .9, dens: 1.15 / .87, jit: .3, lean: .8, normal: .8, sway: 3, paper: .05, rise: .5 },
+      small: { dome: .8, dens: 1, jit: 0, lean: .5, normal: .5, sway: 6, paper: .05, rise: .5 },
+      big: { dome: .9, dens: 1, jit: 0, lean: .8, normal: .8, sway: 3, paper: .05, rise: .5 },
     },
     /* camomile: a loose cloud of small heads over the edge */
     daisy: {
-      small: { dome: .8, dens: 1.15 / .87, jit: .4, lean: .6, normal: .6, sway: 6, paper: .05, rise: .5 },
-      big: { dome: .9, dens: 1.05 / .87, jit: .3, lean: .8, normal: .8, sway: 4, paper: .05, rise: .5 },
+      small: { dome: .8, dens: 1, jit: 0, lean: .6, normal: .6, sway: 6, paper: .05, rise: .5 },
+      big: { dome: .9, dens: 1, jit: 0, lean: .8, normal: .8, sway: 4, paper: .05, rise: .5 },
     },
     /* single-headed: as the roses, the dome a little fuller */
     chrysanthemum: {
@@ -113,6 +116,27 @@
   /* hydrangea and chrysanthemum share a catalogue type with peony and daisy, but are bunched their own way */
   const OWN_TYPE = { hydrangea: 'hydrangea', chrysanthemum: 'chrysanthemum' };
   const typeOf = h => { const k = String(h.kind || '').split('_')[0]; return OWN_TYPE[k] || h.type || k; };
+  /* the share of a head's size its bloom fills from above, against a rose's: the snug paper (js/wrap-geom.js) is fitted
+     to these circles, and fitted to the full size it stood clear of the smaller blooms (hydrangea balls, chrysanthemums).
+     The bloom's reach is the model's widest point above its sepals (HEAD_SHAPES), over the rose's; a sunflower's model
+     carries a ring of its own leaves round the disc, so its share is measured on the stage's top view */
+  const PETAL_SHARE = { sunflower: .75, hydrangea: .74, chrysanthemum: .76, peony: .86, daisy: .87, tulip: .87 };
+  root.SPIRAL_SPIKE_PETAL = h => PETAL_SHARE[typeOf(h)] || 1;
+  /* kinds whose model carries a ring of its own leaves round the bloom (under the hydrangea's ball, round the sunflower's
+     disc): the snug paper holds only their petals' circle and lets that ring hang over the edge (js/wrap-geom.js) */
+  const PACK_SHARE = { sunflower: .95, hydrangea: .74 };
+  root.SPIRAL_SPIKE_LEAF_RING = h => typeOf(h) in PACK_SHARE;
+  /* how much of a head's model reach is its bloom, for packing: such a ring lies under the neighbours' petals, so the
+     heads stand bloom to bloom (the owner 2026-12-06: «все вплотную»); packed by the ring, 15 sunflowers stood with
+     paper showing between the discs. A sunflower's petals reach past its paper share (.75): packed by that, a disc hid
+     under its neighbours' petals */
+  const packShare = h => PACK_SHARE[typeOf(h)] || 1;
+  /* where the snug paper's edge takes a kind's bloom to start (its model's bottom share, along its axis): a rose's bottom
+     .6 is its cup and the sepals hanging from it, but a peony's is the lower half of the ball itself, widest just there:
+     an edge over it had to hold the ball's belly under it and stood a third of a head clear of the blooms. The edge at
+     the ball's bottom: the peony wholly over the paper, hugged from below (the owner 2026-12-06) */
+  const BLOOM_BASE = { peony: .35 };
+  root.SPIRAL_SPIKE_BLOOM_BASE = h => BLOOM_BASE[typeOf(h)] ?? P.sepal;
   const smallOf = n => (n <= SMALL_N ? 1 : n >= BIG_N ? 0 : Math.log(BIG_N / n) / Math.log(BIG_N / SMALL_N));
   /* a head's look for a bouquet of n flowers */
   function lookOf(h, n) {
@@ -176,7 +200,7 @@
     const prof = profileOf(p.h.kind);
     if (!prof || p.h.filler) return p.h.size * WIDEN() / 2 * (p.h.filler ? .45 : 1);
     const phi = a + p.twist, b = ((Math.floor((phi / (2 * Math.PI) + 1000) * BINS) % BINS) + BINS) % BINS;
-    return prof.r[b] * p.h.size / prof.width * WIDEN();
+    return prof.r[b] * p.h.size / prof.width * WIDEN() * packShare(p.h);
   }
 
   /* the dome's depth: a small bouquet a gentle cap, a big one nearly half a ball (the florists' 51-rose domes) */
@@ -213,7 +237,7 @@
   const GOLDEN = Math.PI * (3 - Math.sqrt(5)), MIXED_SIZES = 1.3;
   function seedSpiral(flowers, sprigs) {
     if (flowers.length < 3) return;
-    const meanReach = flowers.reduce((t, p) => t + p.h.size * WIDEN() / 2, 0) / flowers.length;
+    const meanReach = flowers.reduce((t, p) => t + p.h.size * WIDEN() / 2 * packShare(p.h), 0) / flowers.length;
     const d = 2 * meanReach * P.dens * bunchLook(flowers.map(p => p.h)).dens, c = d * Math.sqrt(Math.sqrt(3) / (2 * Math.PI));
     const r0 = Math.max(1e-6, ...flowers.map(p => Math.hypot(p.x, p.z)));
     const r1 = c * Math.sqrt(flowers.length);
@@ -224,6 +248,11 @@
        the small ones ring them, as florists set the focal flowers; laid by place alone, the big ones on the rim set a
        wide circle that the small ones left half empty */
     const sizes = flowers.map(p => p.h.size), mixed = Math.max(...sizes) > MIXED_SIZES * Math.min(...sizes);
+    if (Math.max(...sizes) > MIXED_PLAN_SIZES * Math.min(...sizes)) {
+      mixedPlan(flowers, P.dens * bunchLook(flowers.map(p => p.h)).dens);
+      sprigs.forEach(p => { p.x *= r1 / r0; p.z *= r1 / r0; });
+      return;
+    }
     if (mixed) {
       [...flowers].sort((a, b) => b.h.size - a.h.size).forEach((p, k) => { p.x = slots[k].x; p.z = slots[k].z; });
       sprigs.forEach(p => { p.x *= r1 / r0; p.z *= r1 / r0; });
@@ -240,6 +269,44 @@
     });
     sprigs.forEach(p => { p.x *= r1 / r0; p.z *= r1 / r0; });
   }
+  /* a mixed bouquet's plan: the big heads round the middle at their own spacing, the small ones in rings round them at
+     theirs. On one plan at the mean spacing three sunflowers in the middle of six daisies stood on each other, the hand's
+     push then threw two of them to the rim, and the daisies sank under their petals (Солнечный) */
+  const reachOfHead = h => h.size * WIDEN() / 2 * packShare(h);
+  /* sizes this far apart get their own plan (on the stage a sunflower is three daisies); nearer (a peony is 1.8 roses)
+     the one plan sorted by size stays rounder: round a pair of peonies the roses made an oval half a head wider */
+  const MIXED_PLAN_SIZES = 2.2;
+  function mixedPlan(flowers, dens) {
+    const sizes = flowers.map(p => p.h.size), cut = (Math.max(...sizes) + Math.min(...sizes)) / 2;
+    const big = flowers.filter(p => p.h.size >= cut).sort((a, b) => b.h.size - a.h.size);
+    const small = flowers.filter(p => p.h.size < cut).sort((a, b) => b.h.size - a.h.size);
+    const meanOf = list => list.reduce((t, p) => t + reachOfHead(p.h), 0) / list.length;
+    const bigReach = meanOf(big), slots = roundPlan(big.length, 2 * bigReach * dens);
+    big.forEach((p, k) => { p.x = slots[k].x; p.z = slots[k].z; });
+    if (!small.length) return;
+    /* the small ones' rings: the first against the big ones, each small head as near the axis along its own direction as
+       clears every big one (round a pair of peonies that is an oval, not a circle round the pair's widest); each next ring
+       HEX_STEP spacings further out, each as full as it holds, the last spread evenly all round */
+    const smallReach = meanOf(small), d = 2 * smallReach * dens, clear = (bigReach + smallReach) * dens;
+    const against = t => {
+      const ux = Math.cos(t), uz = Math.sin(t);
+      return slots.reduce((m, q) => {
+        const along = q.x * ux + q.z * uz, off2 = q.x * q.x + q.z * q.z - along * along;
+        return off2 >= clear * clear ? m : Math.max(m, along + Math.sqrt(clear * clear - off2));
+      }, 0);
+    };
+    const mean = [...Array(TURN_SAMPLES)].reduce((t, _, j) => t + against(j * 2 * Math.PI / TURN_SAMPLES), 0) / TURN_SAMPLES;
+    let left = small.length, i = 0, ring = 0;
+    while (left > 0) {
+      const out = ring * HEX_STEP * d, k = Math.min(left, Math.max(1, Math.floor(2 * Math.PI * (mean + out) / d)));
+      for (let j = 0; j < k; j++, i++) {
+        const t = ring * GOLDEN + j * 2 * Math.PI / k, r = against(t) + out;
+        small[i].x = r * Math.cos(t); small[i].z = r * Math.sin(t);
+      }
+      left -= k; ring++;
+    }
+  }
+  const TURN_SAMPLES = 36;
   /* the plan of n heads d apart, round from above (the owner 2026-12-06: the paper is always a circle, only its size
      changes, so the heads must fill a circle): rings round the axis, as a florist turns the bunch. The middle is one
      head or a small ring of 2–5; each next ring stands HEX_STEP·d further out and holds as many as fit round it; the
@@ -291,7 +358,7 @@
     const reachMax = pts.map(p => {
       const prof = profileOf(p.h.kind);
       if (!prof || p.h.filler) return reachOf(p, 0);
-      return Math.max(...prof.r) * p.h.size / prof.width * WIDEN();
+      return Math.max(...prof.r) * p.h.size / prof.width * WIDEN() * packShare(p.h);
     });
     for (let k = 0; k < pull + RELAX; k++) {
       const rim = Math.max(1, ...flowersOnly.map(p => Math.hypot(p.x, p.z)));
@@ -343,9 +410,13 @@
     for (let i = 1; i < s.points.length; i += 3) { y0 = Math.min(y0, s.points[i]); y1 = Math.max(y1, s.points[i]); }
     const r = Array.from({ length: BANDS }, () => new Array(BINS).fill(0));
     const floor = bloomFloor(kind);
+    /* a kind with a ring of its own leaves round the bloom: the solid is the bloom inside its petals' circle, so the ring
+       slides under a neighbour's petals instead of pushing the heads apart (packShare) */
+    const ringCap = packShare({ kind }) < 1 ? s.width / 2 * packShare({ kind }) / WIDEN() : Infinity;
+    const inBloom = i => s.points[i * 3 + 1] >= floor && Math.hypot(s.points[i * 3], s.points[i * 3 + 2]) <= ringCap;
     for (let i = 0; i < s.points.length; i += 3) {
       const x = s.points[i], y = s.points[i + 1], z = s.points[i + 2];
-      if (y < floor) continue;
+      if (!inBloom(i / 3)) continue;
       const b = Math.min(BANDS - 1, Math.floor((y - y0) / (y1 - y0) * BANDS));
       const sec = ((Math.floor((Math.atan2(z, x) / (2 * Math.PI) + 1) * BINS) % BINS) + BINS) % BINS;
       r[b][sec] = Math.max(r[b][sec], Math.hypot(x, z));
@@ -354,7 +425,7 @@
     const rMax = Math.max(0, ...r.map(band => Math.max(...band)));
     /* the bloom's own points (model point indices), so a head's sepals are skipped without a look */
     const bloom = [];
-    for (let i = 0; i < s.points.length / 3; i++) if (s.points[i * 3 + 1] >= floor) bloom.push(i);
+    for (let i = 0; i < s.points.length / 3; i++) if (inBloom(i)) bloom.push(i);
     const solid = { y0, y1, r, width: s.width, rMax, bloom };
     solids.set(kind, solid);
     return solid;
@@ -401,6 +472,16 @@
   /* squeeze: a share of each head's plan place per round toward the axis. On a flat dome the plan distance is the 3D one,
      so a harder squeeze (.006) pressed 201 heads into each other faster than the settle rounds part them */
   const CUT_TOL = P.tol, CUT_ROUNDS = 90, CUT_SQUEEZE = .004, CUT_SETTLE = 50;
+  /* how far a small head stands under a much bigger one's bloom, seen from above: a daisy sunk a little lower (tops flush)
+     never cut a sunflower's solid, so the closing hand slid it under the petals where it hid (Солнечный). A small head
+     keeps its head out: its centre at least HIDE_SHOW of its own reach past the big one's bloom */
+  const HIDE_SHOW = 1;
+  function hiddenUnder(a, b) {
+    const [big, small] = a.size >= b.size ? [a, b] : [b, a];
+    if (big.size < MIXED_PLAN_SIZES * small.size) return 0;
+    const plan = Math.hypot(a.head.x - b.head.x, a.head.z - b.head.z);
+    return Math.max(0, reachOfHead(big) + HIDE_SHOW * reachOfHead(small) - plan);
+  }
   function unCut(heads, poseAt) {
     if (typeof HEAD_SHAPES === 'undefined') return heads;
     let list = heads.filter(h => HEAD_SHAPES[h.kind]);
@@ -418,7 +499,7 @@
         const hx = a.head.x - b.head.x, hy = a.head.y - b.head.y, hz = a.head.z - b.head.z, near = (a.size + b.size) * WIDEN() * .6;
         if (hx > near || -hx > near || hy > near || -hy > near || hz > near || -hz > near) continue;
         if (Math.hypot(hx, hy, hz) > near) continue;
-        const d = Math.max(depthInto(a, b, ptsOf(i)), depthInto(b, a, ptsOf(j)));
+        const d = Math.max(depthInto(a, b, ptsOf(i)), depthInto(b, a, ptsOf(j)), hiddenUnder(a, b));
         if (d <= CUT_TOL * Math.min(a.size, b.size)) continue;
         any = true;
         const dx = a.plan.x - b.plan.x, dz = a.plan.z - b.plan.z, plan = Math.hypot(dx, dz) || 1e-6;
@@ -515,12 +596,20 @@
 
   /* the paper is a circle round the axis (js/wrap-geom.js), so the bouquet must stand in its middle: posed heads lean out
      and the uncut pass pushes them apart, which left a few flowers to one side and the paper empty on the other. All the
-     heads move so the smallest circle round the flowers' drawn points is centred on the tie */
+     heads move so the smallest circle round the flowers' petals is centred on the tie */
   function spiralHeads(base0, R) {
     const laid = spiralHeadsLaid(base0, R), flowers = laid.filter(h => !h.filler);
-    if (!flowers.length || typeof wrapGeomHeadPoints !== 'function') return laid;
-    const pts = wrapGeomHeadPoints(flowers);
-    const c = enclosingCentre(pts.map(p => p.x), pts.map(p => p.z), pts.map(() => 0));
+    if (!flowers.length) return laid;
+    /* centred on what the snug paper must hold (js/wrap-geom.js wrapGeomConeShape): each head's drawn points, a leaf-ring
+       kind's within its bloom only (its ring may hang over). By the petal circles alone, a rim head leaning further out
+       than the rest set the paper's width on its side and left a strip of empty paper on the other (Мишка и пионы) */
+    const pts = typeof wrapGeomHeadPoints !== 'function'
+      ? flowers.map(h => ({ x: h.head.x, z: h.head.z, r: h.size / 2 * root.SPIRAL_SPIKE_PETAL(h) }))
+      : flowers.flatMap(h => {
+        const own = root.SPIRAL_SPIKE_LEAF_RING(h) ? h.size / 2 * root.SPIRAL_SPIKE_PETAL(h) : Infinity;
+        return wrapGeomHeadPoints([h]).filter(p => Math.hypot(p.x - h.head.x, p.z - h.head.z) <= own).map(p => ({ x: p.x, z: p.z, r: 0 }));
+      });
+    const c = enclosingCentre(pts.map(p => p.x), pts.map(p => p.z), pts.map(p => p.r));
     return laid.map(h => ({ ...h, head: v(h.head.x - c.x, h.head.y, h.head.z - c.z) }));
   }
 
@@ -750,10 +839,10 @@
     },
     /* peonies stand tight: only low leaves under the balls, so the odd gap between them is green, not a bare stem */
     peony: {
-      leaf: { down: .45, len: .6, width: .24, out: 1.1, rise: 0, keel: .04, segs: 6 },
-      rim: { down: .35, len: .55, out: .8 },
+      leaf: { down: .45, len: .75, width: .26, out: 1.1, rise: .6, keel: .04, segs: 6 },
+      rim: { down: .35, len: .7, out: .9 },
       sheath: { down: .6, len: .6, out: .7, width: .26 },
-      greens: lin([[.16, .28, .11], [.2, .32, .13], [.14, .25, .1], [.22, .34, .15]]), shape: 'oval', count: 'rim',
+      greens: lin([[.16, .28, .11], [.2, .32, .13], [.14, .25, .1], [.22, .34, .15]]), shape: 'oval', count: 'every',
     },
     /* one to three big leaves at a ball's base */
     hydrangea: {
@@ -922,9 +1011,12 @@
       const blooms = bloomSolids(heads.filter(h => !h.filler));
       /* a sprig's head past the paper's rim: its stem, straight to the tie, runs down outside the paper's side (a
          lavender sprig moved off the blooms hung its stem over the kraft) */
+      /* a sprig may stand out past the paper and hang over its edge (the owner 2026-12-06), but its stem runs straight
+         from the tie to its head and must pass over the edge, not through the paper's side */
       const beyond = s => {
-        const a = Math.atan2(s.head.z, s.head.x);
-        return Math.hypot(s.head.x, s.head.z) > shape.radiusAt(shape.edgeAt(a), a) * PAPER_HAIR;
+        const a = Math.atan2(s.head.z, s.head.x), edge = shape.edgeAt(a), r = Math.hypot(s.head.x, s.head.z);
+        if (s.head.y <= edge) return r > shape.radiusAt(s.head.y, a) * PAPER_HAIR;
+        return r * (edge - shape.tieY) / (s.head.y - shape.tieY) > shape.radiusAt(edge, a) * PAPER_HAIR;
       };
       const placed = heads.map(h => {
         if (!h.filler) return h;

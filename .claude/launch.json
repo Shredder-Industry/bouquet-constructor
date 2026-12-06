@@ -2,6 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "static-nocache",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "tools/nocache-server.py",
+        "8001"
+      ],
+      "port": 8001
+    },
+    {
       "name": "static",
       "runtimeExecutable": "python3",
       "runtimeArgs": [

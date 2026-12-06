@@ -55,13 +55,15 @@ test('spiral spike: kinds stay mixed, no kind has more than half its heads in on
   }
 });
 
-test("spiral spike: each kind's heads centre on the axis (off it by ≤ .15 R)", () => {
+/* measured from the bouquet's own middle: the snug paper's circle is centred on the tie (its rim heads set it), so the
+   heads' middle may stand a little off the axis; a kind gathered on one side shows against that middle */
+test("spiral spike: each kind's heads centre on the bouquet's middle (off it by ≤ .15 R)", () => {
+  const mean = (list, k) => list.reduce((s, h) => s + h.head[k], 0) / list.length;
   for (const [nRed, nCream] of MIXES) {
     const { heads, R } = spikeHeads(nRed, nCream);
     for (const kind of ['rose_red', 'rose_cream']) {
       const own = heads.filter(h => h.kind === kind);
-      const x = own.reduce((s, h) => s + h.head.x, 0) / own.length, z = own.reduce((s, h) => s + h.head.z, 0) / own.length;
-      const off = Math.hypot(x, z) / R;
+      const off = Math.hypot(mean(own, 'x') - mean(heads, 'x'), mean(own, 'z') - mean(heads, 'z')) / R;
       assert.ok(off <= MASS_OFF, `${nRed}+${nCream}: ${kind} off the axis by ${off.toFixed(2)} R`);
     }
   }
@@ -191,7 +193,8 @@ test("spiral spike: sepals and diamond leaves under roses, each other kind its o
   const tulips = mixHeads({ tulip_yellow: 5 }), [tulipMesh] = g.spiralSpikeLeaves(tulips.heads, tulips.R);
   assert.ok(tulipMesh.positions.length > 0, 'a tulip bunch shows its leaves');
   assert.equal(tulipMesh.positions.length / 3 % 3, 0, 'tulip leaves are straps of three points a row');
-  for (const kind of ['sunflower', 'daisy', 'chrysanthemum', 'peony_pink', 'hydrangea_blue']) {
+  /* peonies stand tight in the snug paper (the owner 2026-12-06): no gap shows a stem, so they need no leaves */
+  for (const kind of ['sunflower', 'daisy', 'chrysanthemum', 'hydrangea_blue']) {
     const b = mixHeads({ [kind]: 9 }), [mesh] = g.spiralSpikeLeaves(b.heads, b.R);
     assert.ok(mesh && mesh.positions.length > 0, `${kind}: its own leaves`);
   }
