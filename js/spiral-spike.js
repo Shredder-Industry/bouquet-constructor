@@ -208,6 +208,17 @@
     const phi = a + p.twist, b = ((Math.floor((phi / (2 * Math.PI) + 1000) * BINS) % BINS) + BINS) % BINS;
     return prof.r[b] * p.h.size / prof.width * WIDEN() * packShare(p.h);
   }
+  /* reachOf with a point's kind looked up once (the pair loop asks it ~10⁵ times a layout): the same sums, in the same
+     order, so the layout comes out bit for bit the same */
+  function reacher(p) {
+    const prof = profileOf(p.h.kind);
+    if (!prof || p.h.filler) { const r = reachOf(p, 0); return () => r; }
+    const { r } = prof, size = p.h.size, width = prof.width, widen = WIDEN(), share = packShare(p.h), twist = p.twist;
+    return a => {
+      const b = ((Math.floor(((a + twist) / (2 * Math.PI) + 1000) * BINS) % BINS) + BINS) % BINS;
+      return r[b] * size / width * widen * share;
+    };
+  }
 
   /* the dome's depth: a small bouquet a gentle cap, a big one nearly half a ball (the florists' 51-rose domes) */
   /* the dome's depth (rim drop ÷ rim radius) by the number of flowers, from side photos of 9…201-rose bouquets
@@ -260,7 +271,7 @@
       return;
     }
     if (mixed) {
-      [...flowers].sort((a, b) => b.h.size - a.h.size).forEach((p, k) => { p.x = slots[k].x; p.z = slots[k].z; });
+      seatByRings([...flowers].sort((a, b) => b.h.size - a.h.size), slots);
       sprigs.forEach(p => { p.x *= r1 / r0; p.z *= r1 / r0; });
       return;
     }
@@ -288,7 +299,7 @@
     const small = flowers.filter(p => p.h.size < cut).sort((a, b) => b.h.size - a.h.size);
     const meanOf = list => list.reduce((t, p) => t + reachOfHead(p.h), 0) / list.length;
     const bigReach = meanOf(big), slots = roundPlan(big.length, 2 * bigReach * dens);
-    big.forEach((p, k) => { p.x = slots[k].x; p.z = slots[k].z; });
+    seatByRings(big, slots);
     if (!small.length) return;
     /* the small ones' rings: the first against the big ones, each small head as near the axis along its own direction as
        clears every big one (round a pair of peonies that is an oval, not a circle round the pair's widest); each next ring
@@ -302,15 +313,17 @@
       }, 0);
     };
     const mean = [...Array(TURN_SAMPLES)].reduce((t, _, j) => t + against(j * 2 * Math.PI / TURN_SAMPLES), 0) / TURN_SAMPLES;
-    let left = small.length, i = 0, ring = 0;
+    let left = small.length, ring = 0;
+    const smallSlots = [];
     while (left > 0) {
       const out = ring * HEX_STEP * d, k = Math.min(left, Math.max(1, Math.floor(2 * Math.PI * (mean + out) / d)));
-      for (let j = 0; j < k; j++, i++) {
+      for (let j = 0; j < k; j++) {
         const t = ring * GOLDEN + j * 2 * Math.PI / k, r = against(t) + out;
-        small[i].x = r * Math.cos(t); small[i].z = r * Math.sin(t);
+        smallSlots.push({ x: r * Math.cos(t), z: r * Math.sin(t), ring });
       }
       left -= k; ring++;
     }
+    seatByRings(small, smallSlots);
   }
   const TURN_SAMPLES = 36;
   /* the plan of n heads d apart, round from above (the owner 2026-12-06: the paper is always a circle, only its size
@@ -349,8 +362,29 @@
     /* each ring turned its own way (golden angle), so the heads of two rings never line up in spokes */
     return best.flatMap((g, i) => [...Array(g.k)].map((_, j) => {
       const t = i * GOLDEN + j * 2 * Math.PI / g.k;
-      return { x: g.r * Math.cos(t), z: g.r * Math.sin(t) };
+      return { x: g.r * Math.cos(t), z: g.r * Math.sin(t), ring: i };
     }));
+  }
+  /* flowers ranked (biggest first) onto slots ranked (inner ring first): each ring takes the next of the ranked flowers,
+     as many as it holds, and round the ring each slot takes the flower whose packed place lies nearest its direction.
+     The pack turns with the seed (js/dome-pack.js shift), so «Перемешать» moves the flowers round their rings; by rank
+     alone each stem's own size, which no seed changes, set its place and the button did nothing */
+  const turnApart = (a, b) => Math.abs(((a - b) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
+  function seatByRings(ranked, slots) {
+    const az = new Map(ranked.map(p => [p, Math.atan2(p.z, p.x)]));
+    let at = 0;
+    while (at < slots.length && at < ranked.length) {
+      let end = at;
+      while (end < slots.length && slots[end].ring === slots[at].ring) end++;
+      const left = ranked.slice(at, end);
+      slots.slice(at, end).forEach(slot => {
+        const t = Math.atan2(slot.z, slot.x);
+        const best = left.reduce((b, p, i) => (turnApart(az.get(p), t) < turnApart(az.get(left[b]), t) ? i : b), 0);
+        const [p] = left.splice(best, 1);
+        p.x = slot.x; p.z = slot.z;
+      });
+      at = end;
+    }
   }
   function gather(items, R, dome) {
     const pts = items.map(h => ({ h, x: h.head.x, z: h.head.z, twist: twistOf(h) }));
@@ -366,23 +400,26 @@
       if (!prof || p.h.filler) return reachOf(p, 0);
       return Math.max(...prof.r) * p.h.size / prof.width * WIDEN() * packShare(p.h);
     });
+    const reach = pts.map(reacher), n = pts.length;
     for (let k = 0; k < pull + RELAX; k++) {
       const rim = Math.max(1, ...flowersOnly.map(p => Math.hypot(p.x, p.z)));
-      const y = p => R - dome * (p.x * p.x + p.z * p.z) / rim;
       if (k < pull) pts.forEach(p => { p.x *= 1 - GATHER; p.z *= 1 - GATHER; });
-      for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
-        const a = pts[i], b = pts[j];
-        const dens = (densOf[i] + densOf[j]) / 2;
-        const dx = a.x - b.x, dz = a.z - b.z, far = (reachMax[i] + reachMax[j]) * dens;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], densA = densOf[i], maxA = reachMax[i];
+        for (let j = i + 1; j < n; j++) {
+        const b = pts[j];
+        const dens = (densA + densOf[j]) / 2;
+        const dx = a.x - b.x, dz = a.z - b.z, far = (maxA + reachMax[j]) * dens;
         if (dx > far || -dx > far || dz > far || -dz > far) continue;
-        const dy = y(a) - y(b);
+        const dy = (R - dome * (a.x * a.x + a.z * a.z) / rim) - (R - dome * (b.x * b.x + b.z * b.z) / rim);
         if (dy > far || -dy > far) continue;
         const ang = Math.atan2(dz, dx);   // from b toward a
-        const d = Math.hypot(dx, dy, dz), need = (reachOf(a, ang + Math.PI) + reachOf(b, ang)) * dens;
+        const d = Math.hypot(dx, dy, dz), need = (reach[i](ang + Math.PI) + reach[j](ang)) * dens;
         if (d >= need) continue;
         const plan = Math.hypot(dx, dz) || 1e-6, push = (need - d) / 2;
         const ux = plan > 1e-6 ? dx / plan : Math.cos(i + j), uz = plan > 1e-6 ? dz / plan : Math.sin(i + j);
         a.x += ux * push; a.z += uz * push; b.x -= ux * push; b.z -= uz * push;
+        }
       }
     }
     /* the bunch round the tie: a few flowers on the sunflower spiral lean to one side, and the paper, centred on the tie,
@@ -393,18 +430,31 @@
   /* the centre of the smallest circle round discs (x, z, r), near enough: step toward the farthest disc's edge by a
      shrinking share (Bădoiu–Clarkson); none: the axis */
   const CENTRE_ROUNDS = 300;
-  function enclosingCentre(xs, zs, rs) {
+  function enclosingCentre(xs, zs, rs, only = null) {
     if (!xs.length) return { x: 0, z: 0 };
     let cx = xs.reduce((t, x) => t + x, 0) / xs.length, cz = zs.reduce((t, z) => t + z, 0) / zs.length;
+    const look = only || xs.map((_, i) => i);
     for (let k = 1; k <= CENTRE_ROUNDS; k++) {
       let far = 0, fx = cx, fz = cz;
-      xs.forEach((x, i) => {
-        const dx = x - cx, dz = zs[i] - cz, d = Math.hypot(dx, dz) || 1e-9, reach = d + rs[i];
+      for (const i of look) {
+        const dx = xs[i] - cx, dz = zs[i] - cz, d = Math.hypot(dx, dz) || 1e-9, reach = d + rs[i];
         if (reach > far) { far = reach; fx = cx + dx / d * reach; fz = cz + dz / d * reach; }
-      });
+      }
       cx += (fx - cx) / (k + 1); cz += (fz - cz) / (k + 1);
     }
     return { x: cx, z: cz };
+  }
+  /* the points on the outline round a set (indices, in their own order): from any centre the farthest point is one of
+     them, so the centring rounds look at a few dozen points, not the thousands of every head's petals */
+  function hullOf(xs, zs) {
+    const order = xs.map((_, i) => i).sort((a, b) => xs[a] - xs[b] || zs[a] - zs[b]);
+    const cross = (o, a, b) => (xs[a] - xs[o]) * (zs[b] - zs[o]) - (zs[a] - zs[o]) * (xs[b] - xs[o]);
+    const half = list => list.reduce((h, i) => {
+      while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], i) <= 0) h.pop();
+      h.push(i);
+      return h;
+    }, []);
+    return [...new Set([...half(order), ...half([...order].reverse())])].sort((a, b) => a - b);
   }
 
   /* a kind's solid, rough: per height band and angle sector of its own frame, the farthest model point (model units) */
@@ -443,10 +493,6 @@
     const m = Math.hypot(z, x, r);
     return { x: z / m, y: 0, z: -x / m, w: r / m };
   }
-  const rotate = (q, a) => {
-    const tx = 2 * (q.y * a[2] - q.z * a[1]), ty = 2 * (q.z * a[0] - q.x * a[2]), tz = 2 * (q.x * a[1] - q.y * a[0]);
-    return [a[0] + q.w * tx + q.y * tz - q.z * ty, a[1] + q.w * ty + q.z * tx - q.x * tz, a[2] + q.w * tz + q.x * ty - q.y * tx];
-  };
   /* how deep a's drawn points reach into b's solid, scene units (0: none does) */
   function depthInto(a, b, ptsA = headShapePoints(a, HEAD_SHAPES[a.kind])) {
     const solid = solidOf(b.kind), k = b.size / solid.width * WIDEN();
@@ -459,14 +505,17 @@
     const SLACK = 1e-6, lo = (Math.max(solid.y0, floorB) - SLACK) * k, hi = (solid.y1 + SLACK) * k;
     const reach2 = (solid.rMax * k * (1 + SLACK)) ** 2 + SLACK;
     let deepest = 0;
+    const bottom = Math.max(solid.y0, floorB), hx = b.head.x, hy = b.head.y, hz = b.head.z;
     for (const i of bloomA) {
-      const p = ptsA[i], wx = p.x - b.head.x, wy = p.y - b.head.y, wz = p.z - b.head.z;
+      const p = ptsA[i], wx = p.x - hx, wy = p.y - hy, wz = p.z - hz;
       const along = wx * ax + wy * ay + wz * az;
       if (along < lo || along > hi || wx * wx + wy * wy + wz * wz - along * along > reach2) continue;
-      const l = rotate(q, [wx, wy, wz]);
-      const my = l[1] / k;
-      if (my < Math.max(solid.y0, floorB) || my > solid.y1) continue;
-      const mx = (l[0] * c - l[2] * s) / k, mz = (l[0] * s + l[2] * c) / k;
+      /* rotate(q, [wx, wy, wz]) written out: no array per point */
+      const tx = 2 * (q.y * wz - q.z * wy), ty = 2 * (q.z * wx - q.x * wz), tz = 2 * (q.x * wy - q.y * wx);
+      const l0 = wx + q.w * tx + q.y * tz - q.z * ty, l1 = wy + q.w * ty + q.z * tx - q.x * tz, l2 = wz + q.w * tz + q.x * ty - q.y * tx;
+      const my = l1 / k;
+      if (my < bottom || my > solid.y1) continue;
+      const mx = (l0 * c - l2 * s) / k, mz = (l0 * s + l2 * c) / k;
       const band = Math.min(BANDS - 1, Math.floor((my - solid.y0) / (solid.y1 - solid.y0) * BANDS));
       const sec = ((Math.floor((Math.atan2(mz, mx) / (2 * Math.PI) + 1) * BINS) % BINS) + BINS) % BINS;
       deepest = Math.max(deepest, (solid.r[band][sec] - Math.hypot(mx, mz)) * k);
@@ -615,7 +664,8 @@
         const own = root.SPIRAL_SPIKE_LEAF_RING(h) ? h.size / 2 * root.SPIRAL_SPIKE_PETAL(h) : Infinity;
         return wrapGeomHeadPoints([h]).filter(p => Math.hypot(p.x - h.head.x, p.z - h.head.z) <= own).map(p => ({ x: p.x, z: p.z, r: 0 }));
       });
-    const c = enclosingCentre(pts.map(p => p.x), pts.map(p => p.z), pts.map(p => p.r));
+    const xs = pts.map(p => p.x), zs = pts.map(p => p.z), rs = pts.map(p => p.r);
+    const c = enclosingCentre(xs, zs, rs, rs.every(r => r === 0) ? hullOf(xs, zs) : null);
     return laid.map(h => ({ ...h, head: v(h.head.x - c.x, h.head.y, h.head.z - c.z) }));
   }
 

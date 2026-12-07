@@ -332,3 +332,22 @@ test("spiral spike: the paper's inside is lit from the blooms' base up (its row 
     if (heads.length > 200) assert.ok(got > .85, `201 roses: lit from ${got.toFixed(2)}`);
   }
 });
+
+/* «Перемешать» (js/app.js) packs the dome again with shift = seed − 1: a bouquet of different-sized kinds laid its heads
+   by each stem's own size alone, which the seed never touches, so the button left it as it was (the owner, 2026-12-07,
+   80 + 60 peonies with 61 hydrangeas) */
+function seededHeads(items, shift) {
+  let id = 0;
+  const stems = Object.entries(items).flatMap(([kind, n]) => Array.from({ length: n }, () => ({ id: ++id, kind, rot: 0, manual: false })));
+  const packed = dp.domePack(stems, kinds, { headSize: packSize, scaleOf, shift }).stems;
+  const R = dp.domePackRadius(packed, kinds, k => domeHeadSize(k), scaleOf);
+  return g.domePackHeads(packed, kinds, R, packSize, scaleOf).filter(h => !h.filler);
+}
+const placesOf = heads => heads.map(h => `${h.id}:${h.head.x.toFixed(3)},${h.head.z.toFixed(3)}`).sort().join(' ');
+
+test('spiral spike: a shuffle lays a mixed-size bouquet out anew, every seed its own layout', () => {
+  for (const items of [{ peony_pink: 80, peony_white: 60, hydrangea_blue: 61 }, { tulip_yellow: 15, rose_white: 9 }]) {
+    const layouts = new Set([0, 1, 2, 3].map(shift => placesOf(seededHeads(items, shift))));
+    assert.equal(layouts.size, 4, `${Object.keys(items).join('+')}: ${layouts.size} layouts for 4 seeds`);
+  }
+});
