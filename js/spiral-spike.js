@@ -992,6 +992,7 @@
   root.spiralSpikeShadeFrom = spiralSpikeShadeFrom;
 
   const SEAT_SHOW = .4;   // × its size: how far over the owner's edge a seated sprig's top stands at least
+  const HANG_BARE = new Set(['lavender']);   // sprigs on a bare stem: they never hang out from under the collar
   const SEAT_IN = .94, SEAT_IN_STEPS = 26;   // a sprig moves in by this share of its distance off the axis a step
   const SEAT_TURNS = [0, .12, -.12, .25, -.25, .4, -.4];   // radians round the axis tried at each step, nearest first
   const SEAT_LEAN = [1, .6, .3];   // the share of its lean off the vertical a moved sprig keeps, tried in turn
@@ -1038,7 +1039,9 @@
          from the tie to its head and must pass over the edge, not through the paper's side */
       const beyond = s => {
         const a = Math.atan2(s.head.z, s.head.x), edge = shape.edgeAt(a), r = Math.hypot(s.head.x, s.head.z);
-        if (shape.hang && s.head.y >= edge - shape.hang) return false;   // tumbling out from under the collar
+        /* tumbling out from under the collar: a leafy sprig only. A lavender's stem is bare, and run straight to the tie
+           from a spike out past the rim it lay across the kraft's face (Солнечный, 2026-12-07) */
+        if (shape.hang && !HANG_BARE.has(typeOf(s)) && s.head.y >= edge - shape.hang) return false;
         if (s.head.y <= edge) return r > shape.radiusAt(s.head.y, a) * PAPER_HAIR;
         return r * (edge - shape.tieY) / (s.head.y - shape.tieY) > shape.radiusAt(edge, a) * PAPER_HAIR;
       };
