@@ -107,3 +107,14 @@ test('countTarget: a fraction or a sign is cleaned; junk keeps the count', () =>
   assert.equal(countTarget('', { have: 3, total: 10, max: 201 }), 3);
   assert.equal(countTarget('abc', { have: 3, total: 10, max: 201 }), 3);
 });
+
+/* where a kind stands (the placement chips under a selected bud, js/app.js): only known kinds of the catalog that are
+   flowers, only known places; anything else from a link or storage is dropped */
+test('sanitizeBouquet keeps a known flower kind on a known place and drops the rest', () => {
+  const saved = { stems: [stem(1, 'rose_red')],
+    place: { rose_red: 'centre', eucalyptus: 'edge', tulip_ghost: 'ring', __proto__x: 'side' } };
+  assert.deepEqual(sanitizeBouquet(saved, catalog, limits).place, { rose_red: 'centre' });
+  assert.deepEqual(sanitizeBouquet({ stems: [], place: { rose_red: 'upside-down' } }, catalog, limits).place, {});
+  assert.deepEqual(sanitizeBouquet({ stems: [], place: 'centre' }, catalog, limits).place, {});
+  assert.deepEqual(sanitizeBouquet({ stems: [] }, catalog, limits).place, {});
+});

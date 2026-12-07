@@ -175,7 +175,7 @@
     function layout3d(stems, opts = {}) {
       const seed = Number.isFinite(opts.seed) ? opts.seed : 1;
       const list = stems.map(clean), R = domePackRadius(list, kinds, fullSize, scaleOf);
-      const posed = headPoseApply(domePackHeads(list, kinds, R, packSize, scaleOf), seed);
+      const posed = headPoseApply(domePackHeads(list, kinds, R, packSize, scaleOf, { place: opts.place }), seed);
       /* sphere: the packing sphere's radius, which turns a point under the finger into a stem's angles (js/pick.js) */
       const sphere = domePackSphere(list, kinds, packSize, scaleOf);
       if (opts.wrapped === false) return { R, sphere, heads: posed };

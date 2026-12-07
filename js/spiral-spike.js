@@ -265,6 +265,11 @@
        the small ones ring them, as florists set the focal flowers; laid by place alone, the big ones on the rim set a
        wide circle that the small ones left half empty */
     const sizes = flowers.map(p => p.h.size), mixed = Math.max(...sizes) > MIXED_SIZES * Math.min(...sizes);
+    if (flowers.some(p => PLACED.includes(p.h.place))) {
+      placeByTemplate(flowers, slots, mixed);
+      sprigs.forEach(p => { p.x *= r1 / r0; p.z *= r1 / r0; });
+      return;
+    }
     if (Math.max(...sizes) > MIXED_PLAN_SIZES * Math.min(...sizes)) {
       mixedPlan(flowers, P.dens * bunchLook(flowers.map(p => p.h)).dens);
       sprigs.forEach(p => { p.x *= r1 / r0; p.z *= r1 / r0; });
@@ -293,6 +298,41 @@
   /* sizes this far apart get their own plan (on the stage a sunflower is three daisies); nearer (a peony is 1.8 roses)
      the one plan sorted by size stays rounder: round a pair of peonies the roses made an oval half a head wider */
   const MIXED_PLAN_SIZES = 2.2;
+  /* the customer's places for the kinds (js/bouquet.js BOUQUET_PLACES, the chips under a selected bud): the flowers are
+     ranked middle to rim and seated ring by ring (seatByRings), so a shuffle still turns them round their rings.
+     side: the kind takes the slots nearest the side it was packed toward, a wedge from the middle to the rim; of the rest,
+     centre the first ranks, edge the last, ring a block about RING_AT of the way out, mix spread evenly through what is
+     left, and the kinds with no place fill the gaps in the bouquet's own order (by size when sizes differ, else by how far
+     out they were packed). The big-and-small plan (mixedPlan) gives way to these: the customer's word wins */
+  const PLACED = ['centre', 'ring', 'edge', 'mix', 'side'], RING_AT = .5;
+  function placeByTemplate(flowers, slots, bySize) {
+    const ownOrder = list => [...list].sort(bySize ? (a, b) => b.h.size - a.h.size : (a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+    const of = zone => ownOrder(flowers.filter(p => p.h.place === zone));
+    const angle = q => Math.atan2(q.z, q.x);
+    let free = slots.map((_, i) => i);
+    const side = of('side');
+    if (side.length) {
+      const c = side.reduce((t, p) => ({ x: t.x + p.x, z: t.z + p.z }), { x: 0, z: 0 }), toward = Math.atan2(c.z, c.x);
+      const wedge = [...free].sort((i, j) => turnApart(angle(slots[i]), toward) - turnApart(angle(slots[j]), toward)
+        || Math.hypot(slots[i].x, slots[i].z) - Math.hypot(slots[j].x, slots[j].z)).slice(0, side.length);
+      seatByRings(side, wedge.sort((i, j) => i - j).map(i => ({ ...slots[i], ring: 0 })));
+      free = free.filter(i => !wedge.includes(i));
+    }
+    const m = free.length, ranks = new Array(m).fill(null);
+    const put = (p, at) => { ranks[at] = p; };
+    of('centre').forEach((p, k) => put(p, k));
+    const edge = of('edge');
+    edge.forEach((p, k) => put(p, m - edge.length + k));
+    const ring = of('ring'), centreN = of('centre').length;
+    const ringAt = Math.max(centreN, Math.min(m - edge.length - ring.length, Math.round(RING_AT * m - ring.length / 2)));
+    ring.forEach((p, k) => put(p, ringAt + k));
+    const open = () => ranks.map((p, k) => (p ? -1 : k)).filter(k => k >= 0);
+    const mix = of('mix'), gaps = open();
+    mix.forEach((p, k) => put(p, gaps[Math.floor((k + .5) * gaps.length / mix.length)]));
+    const rest = ownOrder(flowers.filter(p => !PLACED.includes(p.h.place)));
+    open().forEach((at, k) => put(rest[k], at));
+    seatByRings(ranks, free.map(i => slots[i]));
+  }
   function mixedPlan(flowers, dens) {
     const sizes = flowers.map(p => p.h.size), cut = (Math.max(...sizes) + Math.min(...sizes)) / 2;
     const big = flowers.filter(p => p.h.size >= cut).sort((a, b) => b.h.size - a.h.size);
@@ -1080,8 +1120,9 @@
   root.spiralSpikePatch = function () {
     if (!on) return;
     const pack = root.domePackHeads;
-    root.domePackHeads = (stems, kinds, R, headSize, scaleOf) =>
-      spiralHeads(pack(stems, kinds, R, headSize, scaleOf).map(h => ({ ...h, type: kinds[h.kind]?.type })), R);
+    /* opts.place: where each kind stands (js/bouquet.js BOUQUET_PLACES), read by seedSpiral */
+    root.domePackHeads = (stems, kinds, R, headSize, scaleOf, opts = {}) =>
+      spiralHeads(pack(stems, kinds, R, headSize, scaleOf).map(h => ({ ...h, type: kinds[h.kind]?.type, place: opts.place?.[h.kind] })), R);
     /* a sprig that would stand out of the paper's side looks for the nearest place inside it that cuts no bloom: moved
        in toward the axis a step at a time, a little round it either way (it keeps its lean and size, the spiral's look).
        Where there is none it is seated the app's way, lifted then drawn shorter. The tight paper (a circle round the heads) left

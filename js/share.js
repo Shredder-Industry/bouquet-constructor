@@ -68,7 +68,7 @@ function encodeBouquet(state) {
   const is3d = state.stems.length > 0 && state.stems.every(isStem3d);
   const card = state.card && state.card.on ? state.card.text : null;
   const head = { w: state.wrap, r: state.ribbon, e: state.seed, l: state.layout };
-  const tail = { g: state.gifts || {}, c: card };
+  const tail = { g: state.gifts || {}, c: card, ...(state.place && Object.keys(state.place).length ? { p: state.place } : {}) };
   if (is3d) {
     const { kinds, code } = packStems(state.stems);
     return toBase64Url(JSON.stringify({ v: BOUQUET_CODE_VERSION_PACKED, ...head, k: kinds, s: code, ...tail }));
@@ -108,6 +108,7 @@ function decodeBouquet(code) {
     stems,
     gifts: isPlainObject(data.g) ? data.g : {},
     card: typeof data.c === 'string' ? { on: true, text: data.c } : { on: false, text: '' },
+    place: isPlainObject(data.p) ? data.p : {},   // checked against the catalog by sanitizeBouquet (js/bouquet.js)
   };
 }
 

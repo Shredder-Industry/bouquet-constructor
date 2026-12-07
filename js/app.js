@@ -26,7 +26,7 @@
   /* ---------- state ---------- */
   const MAX_STEMS = 201;
   const CARD = {price: SHOP.cardPrice, maxLength:200};
-  let state = {stems:[], gifts:{}, card:{on:false, text:''}, wrap: Object.keys(WRAPS)[0], ribbon: Object.keys(RIBBONS)[0], seed:1, nextId:1, view:'side', layout: SCENE.LAYOUT_VERSION};
+  let state = {stems:[], gifts:{}, card:{on:false, text:''}, wrap: Object.keys(WRAPS)[0], ribbon: Object.keys(RIBBONS)[0], seed:1, nextId:1, view:'side', layout: SCENE.LAYOUT_VERSION, place:{}};
   let selected = null;
 
   /* the one gate for any outside bouquet, from localStorage or from a link anyone could send (js/bouquet.js) */
@@ -127,7 +127,7 @@
   function applyPreset(p) {
     const r = rng(Date.now() & 0xffff);
     const stems = Object.entries(p.items).flatMap(([kind, n]) => Array.from({length:n}, () => newStem(kind, r)));
-    replaceWithUndo({stems, gifts: {...(p.gifts || {})}, wrap:p.wrap, ribbon:p.ribbon, seed: Math.floor(r() * 1e6)},
+    replaceWithUndo({stems, gifts: {...(p.gifts || {})}, wrap:p.wrap, ribbon:p.ribbon, seed: Math.floor(r() * 1e6), place: {}},
       `Собрали «${p.name}»`);
   }
 
@@ -185,7 +185,7 @@
     render();   // «Показать вживую» needs the stage's picture: render() keeps it off while webgl is null
   }
   /* the layout's options, read from the state as it is when called (state is reassigned) */
-  const stageOpts = () => ({seed: state.seed, wrapped: state.wrap !== 'none'});
+  const stageOpts = () => ({seed: state.seed, wrapped: state.wrap !== 'none', place: state.place});
   function startStage() {
     const canvas = document.getElementById('stage3dCanvas');
     document.getElementById('stageError').hidden = true;
@@ -393,7 +393,7 @@
     realPhoto.setEnabled(all > 0 && Boolean(webgl));   // the WebGL stage gives the picture
     const sel = selected && state.stems.find(s => s.id === selected);
     $('selBar').hidden = !sel;
-    if (sel) $('selName').textContent = KINDS[sel.kind].name;
+    if (sel) renderSelBar(sel);
     $('tabFlowersN').textContent = all || '';
     $('tabGiftsN').textContent = giftCount() || '';
   }
@@ -406,14 +406,16 @@
      changes how it looks against the paper, not the flowers the florist cuts */
   const SIZE_SCENE = WEBGL_HEAD_SCALE === 1 ? SCENE
     : createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW});
-  /* the last measure, kept while the stems, seed and wrap are the same: a tap that only selects a bud re-rendered the pill,
-     and the whole layout behind it (the spiral's gather: ≈ 250 ms for 101 roses on a laptop) ran again for nothing */
+  /* the last measure, kept while the same flowers stand in the same wrap: the pill is a florist's rough size («≈»), and a
+     shuffle, a drag or a swap moves the same flowers about without changing it. Measured anew on each, the whole layout
+     behind it ran a second time after the stage's own (≈ 340 ms for 201 peonies and hydrangeas on a laptop) */
   let sizeMemo = null;
+  const flowersKey = stems => stems.map(s => `${s.id}:${s.kind}`).sort().join(',');
   function stagedSize(pad) {
-    const opts = stageOpts();
-    if (sizeMemo && sizeMemo.stems === state.stems && sizeMemo.seed === opts.seed && sizeMemo.wrapped === opts.wrapped && sizeMemo.pad === pad) return sizeMemo.staged;
+    const opts = stageOpts(), key = flowersKey(state.stems);
+    if (sizeMemo && sizeMemo.key === key && sizeMemo.wrapped === opts.wrapped && sizeMemo.pad === pad) return sizeMemo.staged;
     const staged = stageSizeOf(SIZE_SCENE.layout3d(state.stems, opts), KINDS, pad);
-    sizeMemo = {stems: state.stems, seed: opts.seed, wrapped: opts.wrapped, pad, staged};
+    sizeMemo = {key, wrapped: opts.wrapped, pad, staged};
     return staged;
   }
   function renderSizePill() {
@@ -580,6 +582,42 @@
     update({view: b.dataset.view}, {rearrange:false});   // renderStage turns the WebGL camera
   });
 
+  /* the selected bud's card: its kind, how many of it, «Убрать» one or all of the kind, and where the kind stands
+     (js/bouquet.js BOUQUET_PLACES, laid out by js/spiral-spike.js). The places show for a flower in a bouquet of two
+     kinds of flower or more: in a monobouquet every bud is the same, and greenery keeps its collar */
+  const PLACES = [['centre', 'В центре'], ['ring', 'Кольцом'], ['edge', 'По краю'], ['mix', 'Вперемешку'], ['side', 'Сбоку']];
+  const flowerKinds = () => new Set(state.stems.filter(s => !KINDS[s.kind].filler).map(s => s.kind));
+  function renderSelBar(sel) {
+    const n = countOf(sel.kind);
+    $('selName').textContent = n > 1 ? `${KINDS[sel.kind].name} · ${n}` : KINDS[sel.kind].name;
+    $('removeKind').hidden = n < 2;
+    $('removeKindN').textContent = n;
+    $('removeKind').setAttribute('aria-label', `Убрать все: ${KINDS[sel.kind].name}, ${n}`);
+    const placeable = !KINDS[sel.kind].filler && flowerKinds().size > 1;
+    $('selPlace').hidden = !placeable;
+    if (!placeable) return;
+    const on = state.place[sel.kind];
+    $('placeChips').innerHTML = PLACES.map(([key, label]) =>
+      `<button type="button" data-place="${key}" aria-pressed="${on === key}">${label}</button>`).join('');
+  }
+  /* a chip puts the selected bud's kind there; the chip already on takes it off (the bouquet's own order again). The
+     stems are handed over as a new list so the stage lays them out again (js/stage3d/relayout.js), where they stand */
+  $('placeChips').addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-place]');
+    const sel = selected && state.stems.find(s => s.id === selected);
+    if (!b || !sel) return;
+    const {[sel.kind]: was, ...others} = state.place;
+    const place = was === b.dataset.place ? others : {...others, [sel.kind]: b.dataset.place};
+    update({place, stems: [...state.stems]}, {rearrange: false});
+  });
+  /* all of the selected bud's kind out at once (61 hydrangeas were 61 taps on «−»), with the undo toast */
+  $('removeKind').addEventListener('click', () => {
+    const sel = selected && state.stems.find(s => s.id === selected);
+    if (!sel) return;
+    const {[sel.kind]: _gone, ...place} = state.place;
+    replaceWithUndo({stems: state.stems.filter(s => s.kind !== sel.kind), place}, `Убраны все: ${KINDS[sel.kind].name.toLowerCase()}`);
+  });
+
   const removeSelected = () => { if (selected) update({stems: SCENE.remove(state.stems, selected)}, {rearrange:false}); };
   $('removeSel').addEventListener('click', removeSelected);
   const NUDGE = {ArrowLeft:[-1, 0], ArrowRight:[1, 0], ArrowUp:[0, -1], ArrowDown:[0, 1]};
@@ -606,7 +644,7 @@
   });
   $('shuffle').addEventListener('click', () =>
     update({seed: state.seed + 1, stems: state.stems.map(s => ({...s, manual:false}))}));
-  $('clear').addEventListener('click', () => replaceWithUndo({stems: [], gifts: {}}, 'Букет очищен'));
+  $('clear').addEventListener('click', () => replaceWithUndo({stems: [], gifts: {}, place: {}}, 'Букет очищен'));
 
   const COPIED_MS = 1800;
   $('copy').addEventListener('click', () => {
