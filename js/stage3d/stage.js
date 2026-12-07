@@ -596,15 +596,17 @@ export function createStage3d(opts) {
         renderer.setPixelRatio(1);
         renderer.setSize(w, h, false);
         renderer.setClearColor('#ffffff');
+        world.setStudio(false);   // the AI photo gets the bouquet on plain white, without the studio sweep or blob
         renderer.render(scene, shotCamera(sz));
         const png = canvas.toDataURL('image/png');
+        world.setStudio(true);
         renderer.setClearColor(world.background);
         renderer.setPixelRatio(ratio);
         renderer.setSize(was.x, was.y, false);
         renderer.render(scene, camera);
         markDirty();
         resolve(png.slice(png.indexOf(',') + 1));
-      } catch (err) { reject(err); }
+      } catch (err) { world.setStudio(true); reject(err); }
     });
   }
 
