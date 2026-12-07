@@ -390,6 +390,8 @@ body.ordering .shop,body.ordering .builder{display:none}
   html.sheet-dragging body .panel{transition:none}
   body:not(.ordering) .tabs{position:static;flex:none;touch-action:pan-x}
   body:not(.ordering) .tabpanel{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:var(--s-4)}
+  /* the list scrolls as a whole: a sideways row (the filter chips) must not shrink to nothing inside the column */
+  body:not(.ordering) .tabpanel > *{flex-shrink:0}
   body:not(.ordering) .sheet-handle{display:grid;place-items:center;flex:none;width:100%;height:20px;padding:0;border:0;background:transparent;touch-action:none;cursor:grab}
   .sheet-handle span{width:36px;height:4px;border-radius:2px;background:var(--line-strong)}
   .expand{display:none!important}

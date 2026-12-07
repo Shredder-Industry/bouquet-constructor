@@ -75,7 +75,7 @@ export function createStage3d(opts) {
   const base = opts.base ? new URL(opts.base, document.baseURI) : new URL('../../', import.meta.url);
 
   let quality = qualityState(qualityStart(readSavedLevel()), performance.now());
-  const world = createWorld(canvas, quality.level);
+  const world = createWorld(canvas, quality.level, { transparent: Boolean(opts.transparent) });
   const { renderer, scene } = world;
   const wrap = createWrap({ wraps: opts.wraps, ribbons: opts.ribbons });
   /* the stage draws only when something changed (a phone's battery): every change below calls markDirty */
@@ -661,7 +661,7 @@ export function createStage3d(opts) {
         renderer.render(scene, shotCamera(sz));
         const png = canvas.toDataURL('image/png');
         world.setStudio(true);
-        renderer.setClearColor(world.background);
+        renderer.setClearColor(world.clear.color, world.clear.alpha);   // a transparent stage stays transparent
         renderer.setPixelRatio(ratio);
         renderer.setSize(was.x, was.y, false);
         renderer.render(scene, camera);

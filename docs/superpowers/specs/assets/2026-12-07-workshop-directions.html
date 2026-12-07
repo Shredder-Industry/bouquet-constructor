@@ -1,0 +1,176 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Mr+Dafoe&family=Cormorant+Garamond:wght@500;600&display=swap');
+.dirs{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:18px}
+.phone{position:relative;width:100%;max-width:300px;aspect-ratio:9/19.5;margin:0 auto;border-radius:34px;overflow:hidden;
+  box-shadow:0 0 0 7px #1d1416,0 24px 50px -20px rgba(0,0,0,.5);font-family:system-ui,-apple-system,sans-serif;color:#3B2D2F;background:#F5F0EB}
+.sky{position:absolute;inset:0;background:url(../../../../assets/splash/vverx/sky-tall.webp) center/cover}
+.script{font-family:'Mr Dafoe',cursive;background:linear-gradient(100deg,#7a3f16,#c98a55 45%,#f0c79a 55%,#99531F);-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1}
+.caps{font:500 7px/1 system-ui;letter-spacing:.5em;text-indent:.5em;color:#99531F}
+.top{position:absolute;top:0;left:0;right:0;padding:16px 14px 0;text-align:center;z-index:3}
+.top .script{font-size:34px}
+.bq{position:absolute;left:50%;translate:-50% 0;width:150px;height:170px}
+.bq img{position:absolute;width:62px;filter:drop-shadow(0 4px 6px rgba(60,20,10,.25))}
+.wrapc{position:absolute;left:50%;bottom:0;translate:-50% 0;width:0;height:0;border-left:52px solid transparent;border-right:52px solid transparent;border-top:96px solid #f3dccf;filter:drop-shadow(0 6px 8px rgba(80,40,20,.25))}
+.bow{position:absolute;left:50%;bottom:-4px;translate:-50% 0;width:34px;height:12px;border-radius:6px;background:#99531F}
+.petal{position:absolute;width:7px;height:9px;border-radius:60% 40% 60% 40%;background:#fff3ec;opacity:.8}
+.sheet{position:absolute;left:0;right:0;bottom:0;border-radius:22px 22px 0 0;z-index:4}
+.glass{background:rgba(255,250,246,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 -10px 30px -12px rgba(80,40,20,.3)}
+.grab{width:34px;height:4px;border-radius:2px;background:#d8c3b4;margin:8px auto 6px}
+.pay{display:flex;align-items:center;justify-content:space-between;padding:10px 14px 16px}
+.sum{font:600 17px/1 'Cormorant Garamond',Georgia,serif;color:#2B0B1D}
+.sum small{display:block;font:400 8px/1.4 system-ui;color:#7D6B66}
+.wa{background:#075E54;color:#fff;border-radius:99px;padding:9px 14px;font:600 10px/1 system-ui}
+.chips{display:flex;gap:5px;padding:2px 12px 8px;overflow:hidden}
+.chip{flex:none;border-radius:99px;padding:5px 9px;font:500 8.5px/1 system-ui;border:1px solid #e3d3c6;background:rgba(255,255,255,.6)}
+.chip.on{background:#99531F;color:#fff;border-color:#99531F}
+.lbl{font:500 7px/1 system-ui;letter-spacing:.3em;color:#9b8478;padding:4px 14px 6px}
+/* A */
+.bloomrow{display:flex;gap:9px;padding:0 12px 6px}
+.bloom{flex:none;width:58px;text-align:center;font:500 7.5px/1.2 system-ui}
+.bloom .c{position:relative;width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:inset 0 0 0 1px #ead9cc;display:grid;place-items:center;margin-bottom:4px}
+.bloom .c img{width:46px}
+.bloom .n{position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;border-radius:9px;background:#99531F;color:#fff;font:600 8px/16px system-ui}
+.bloom.on .c{box-shadow:inset 0 0 0 1.5px #99531F}
+/* B */
+.shelf{display:flex;gap:8px;padding:0 12px 4px;align-items:flex-end}
+.bucket{flex:none;width:72px;text-align:center}
+.bucket .stack{position:relative;height:86px}
+.bucket .stack img{position:absolute;left:50%;bottom:16px;width:54px;translate:-50% 0}
+.bucket .stack img:nth-child(2){translate:-80% 6px rotate(-12deg)}
+.bucket .stack img:nth-child(3){translate:-20% 6px rotate(12deg)}
+.bucket .pail{position:absolute;left:8px;right:8px;bottom:0;height:24px;border-radius:3px 3px 10px 10px;background:linear-gradient(#e9d6c7,#d7bba6)}
+.bucket b{display:block;font:600 8px/1.2 system-ui;margin-top:4px}
+.bucket i{font:normal 7.5px/1 system-ui;color:#7D6B66}
+.badge{position:absolute;top:2px;right:4px;z-index:2;min-width:18px;height:18px;border-radius:9px;background:#99531F;color:#fff;font:600 8.5px/18px system-ui}
+.hint{position:absolute;z-index:5;font:500 8px/1 system-ui;color:#99531F;background:#fff8f2;border-radius:99px;padding:5px 8px;box-shadow:0 4px 12px -4px rgba(80,40,20,.3)}
+.drag{position:absolute;z-index:5;width:40px;opacity:.9;filter:drop-shadow(0 8px 8px rgba(60,20,10,.35))}
+.arc{position:absolute;z-index:4;border:1.5px dashed #99531F;border-color:#99531F transparent transparent transparent;border-radius:50%;opacity:.6}
+/* C */
+.steps{display:flex;justify-content:center;gap:6px;padding:0 0 8px}
+.steps span{width:22px;height:3px;border-radius:2px;background:#e0cfc2}
+.steps span.on{background:#99531F}
+.q{font:600 18px/1.1 'Cormorant Garamond',Georgia,serif;color:#2B0B1D;text-align:center;padding:2px 16px 10px}
+.occ{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:0 12px 10px}
+.occ div{border-radius:14px;background:rgba(255,255,255,.7);box-shadow:inset 0 0 0 1px #ead9cc;padding:9px 8px;font:600 8.5px/1.2 system-ui;display:flex;align-items:center;gap:6px}
+.occ div img{width:26px}
+.occ div.on{box-shadow:inset 0 0 0 1.5px #99531F;background:#fff7f0}
+.next{margin:0 12px 16px;text-align:center;background:#99531F;color:#fff;border-radius:99px;padding:10px;font:600 10px/1 system-ui}
+.tag{display:inline-block;font:600 10px/1 system-ui;letter-spacing:.08em;color:#99531F;margin-bottom:6px}
+.card-body p{margin:4px 0}
+</style>
+
+<h2>Три направления: как сделать сборку букета удовольствием</h2>
+<p class="subtitle">Экран телефона сразу после заставки. Нажмите на то, что ближе, и напишите в чате, что нравится или нет. Можно смешивать.</p>
+
+<div class="dirs">
+
+<div class="card" data-choice="a" onclick="toggleSelect(this)">
+ <div class="card-image" style="background:none;padding:10px 0">
+  <div class="phone">
+   <div class="sky"></div>
+   <div class="petal" style="left:30px;top:150px"></div><div class="petal" style="left:240px;top:110px;opacity:.5"></div><div class="petal" style="left:200px;top:260px"></div>
+   <div class="top"><div class="caps">ВВЕРХ</div><div class="script">Vverx</div></div>
+   <div class="bq" style="top:120px">
+     <div class="wrapc"></div>
+     <img src="../../../../assets/flowers/eucalyptus.png" style="left:6px;top:4px;rotate:-20deg">
+     <img src="../../../../assets/flowers/rose_cream.png" style="left:22px;top:24px">
+     <img src="../../../../assets/flowers/peony_pink.png" style="left:48px;top:10px">
+     <img src="../../../../assets/flowers/rose_powder.png" style="left:74px;top:26px">
+     <img src="../../../../assets/flowers/eucalyptus.png" style="left:92px;top:2px;rotate:20deg">
+     <div class="bow"></div>
+   </div>
+   <div class="sheet glass">
+     <div class="grab"></div>
+     <div class="chips"><span class="chip">Готовые</span><span class="chip on">Цветы</span><span class="chip">Подарки</span><span class="chip">Упаковка</span></div>
+     <div class="bloomrow">
+       <div class="bloom on"><div class="c"><img src="../../../../assets/flowers/rose_cream.png"><span class="n">7</span></div>Роза кремовая</div>
+       <div class="bloom on"><div class="c"><img src="../../../../assets/flowers/peony_pink.png"><span class="n">3</span></div>Пион</div>
+       <div class="bloom"><div class="c"><img src="../../../../assets/flowers/rose_powder.png"></div>Роза пудровая</div>
+       <div class="bloom"><div class="c"><img src="../../../../assets/flowers/eustoma.png"></div>Эустома</div>
+     </div>
+     <div class="pay"><div class="sum">18 450 ₸<small>7 роз · 3 пиона · эвкалипт</small></div><div class="wa">Заказать</div></div>
+   </div>
+  </div>
+ </div>
+ <div class="card-body">
+  <span class="tag">A · НЕБО ОСТАЁТСЯ</span>
+  <h3>Заставка не заканчивается</h3>
+  <p>Небо, лепестки и медная «Vverx» остаются на экране, букет парит прямо в нём. Внизу стеклянная шторка с цветами-кружками, счётчик прямо на цветке.</p>
+  <p><b>Меняем:</b> прозрачную 3D-сцену, шапку, вид списка. Логика та же.</p>
+  <p><b>Риск:</b> мало нового в самом процессе: красивее, но всё ещё «список».</p>
+ </div>
+</div>
+
+<div class="card" data-choice="b" onclick="toggleSelect(this)">
+ <div class="card-image" style="background:none;padding:10px 0">
+  <div class="phone">
+   <div class="sky"></div>
+   <div class="top" style="padding-top:12px"><div class="script" style="font-size:26px">Vverx</div></div>
+   <div class="bq" style="top:86px">
+     <div class="wrapc"></div>
+     <img src="../../../../assets/flowers/eucalyptus.png" style="left:6px;top:4px;rotate:-20deg">
+     <img src="../../../../assets/flowers/rose_red.png" style="left:24px;top:22px">
+     <img src="../../../../assets/flowers/rose_red.png" style="left:50px;top:10px">
+     <img src="../../../../assets/flowers/rose_red.png" style="left:74px;top:24px">
+     <img src="../../../../assets/flowers/eucalyptus.png" style="left:92px;top:2px;rotate:20deg">
+     <div class="bow"></div>
+   </div>
+   <div class="arc" style="left:120px;top:250px;width:110px;height:120px;rotate:-25deg"></div>
+   <img class="drag" src="../../../../assets/flowers/peony_white.png" style="left:176px;top:268px">
+   <div class="hint" style="left:160px;top:246px">перетащите в букет</div>
+   <div class="sheet" style="background:linear-gradient(rgba(245,236,228,.0),#efe3d8 22%)">
+     <div class="lbl" style="padding-top:22px">ВЕДРА ФЛОРИСТА</div>
+     <div class="shelf">
+       <div class="bucket"><div class="stack"><span class="badge">9</span><img src="../../../../assets/flowers/rose_red.png"><img src="../../../../assets/flowers/rose_red.png"><img src="../../../../assets/flowers/rose_red.png"><div class="pail"></div></div><b>Роза красная</b><i>900 ₸</i></div>
+       <div class="bucket"><div class="stack"><img src="../../../../assets/flowers/peony_white.png"><img src="../../../../assets/flowers/peony_white.png"><img src="../../../../assets/flowers/peony_white.png"><div class="pail"></div></div><b>Пион белый</b><i>1 500 ₸</i></div>
+       <div class="bucket"><div class="stack"><img src="../../../../assets/flowers/hydrangea_blue.png"><img src="../../../../assets/flowers/hydrangea_blue.png"><img src="../../../../assets/flowers/hydrangea_blue.png"><div class="pail"></div></div><b>Гортензия</b><i>2 200 ₸</i></div>
+     </div>
+     <div class="pay"><div class="sum">9 900 ₸<small>9 роз · эвкалипт</small></div><div class="wa">Заказать</div></div>
+   </div>
+  </div>
+ </div>
+ <div class="card-body">
+  <span class="tag">B · МАСТЕРСКАЯ ФЛОРИСТА</span>
+  <h3>Собираешь руками, как в салоне</h3>
+  <p>Внизу полка с вёдрами цветов. Тянешь цветок из ведра в букет (или нажимаешь), он влетает в букет с лёгким «вжух». Количество на ведре. Форм и списков нет.</p>
+  <p><b>Меняем:</b> небо как в A плюс новый способ выбирать цветы: полка, перетаскивание, анимация влёта.</p>
+  <p><b>Риск:</b> больше работы; перетаскивание надо делать аккуратно, чтобы не мешало крутить букет.</p>
+ </div>
+</div>
+
+<div class="card" data-choice="c" onclick="toggleSelect(this)">
+ <div class="card-image" style="background:none;padding:10px 0">
+  <div class="phone">
+   <div class="sky"></div>
+   <div class="top" style="padding-top:12px"><div class="script" style="font-size:26px">Vverx</div></div>
+   <div class="bq" style="top:78px;scale:.8">
+     <div class="wrapc" style="opacity:.55"></div>
+     <img src="../../../../assets/flowers/rose_cream.png" style="left:44px;top:22px;opacity:.9">
+     <div class="bow" style="opacity:.5"></div>
+   </div>
+   <div class="sheet glass">
+     <div class="grab"></div>
+     <div class="steps"><span class="on"></span><span></span><span></span><span></span></div>
+     <div class="q">Для кого букет?</div>
+     <div class="occ">
+       <div class="on"><img src="../../../../assets/flowers/rose_red.png">Любимой</div>
+       <div><img src="../../../../assets/flowers/peony_pink.png">Маме</div>
+       <div><img src="../../../../assets/flowers/tulip_red.png">Коллеге</div>
+       <div><img src="../../../../assets/flowers/eustoma.png">Просто так</div>
+     </div>
+     <div class="lbl" style="text-align:center">БЮДЖЕТ · 15–25 ТЫС ₸</div>
+     <div class="next">Дальше: цветы</div>
+   </div>
+  </div>
+ </div>
+ <div class="card-body">
+  <span class="tag">C · МАЛЕНЬКИЙ РИТУАЛ</span>
+  <h3>Флорист ведёт за руку</h3>
+  <p>4 шага: повод и бюджет → цветы → упаковка → открытка. На первом шаге сразу предлагаем букет под повод, дальше его можно менять. В конце «Ваш букет готов» с медной надписью.</p>
+  <p><b>Меняем:</b> весь порядок экранов, плюс небо как в A.</p>
+  <p><b>Риск:</b> тем, кто знает чего хочет, шаги мешают; дольше до первого результата.</p>
+ </div>
+</div>
+
+</div>
+<p class="subtitle" style="margin-top:22px">Моя рекомендация: <b>B на фоне неба из A</b>. Небо даёт связку с заставкой, а вёдра и перетаскивание дают то самое удовольствие от сборки руками. Повод из C можно добавить позже кнопкой «Подобрать по поводу».</p>
