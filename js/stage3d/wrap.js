@@ -138,10 +138,11 @@ export function createWrap({ wraps, ribbons }) {
   const liningMat = () => paperMaterial({ ...lastPaper, key: `${lastPaper.key}:lining`, color: LINING, lit: true });
 
   /** heads: layout3d's heads; R: the dome's radius; footY: where the stems end (js/stage-size.js). Paper and stems
-   * follow the heads; the bow only R */
-  function set(heads, R, footY) {
+   * follow the heads; the bow only R. paperHeads: the flowers the paper is built for, when they are drawn sunk into it
+   * (js/paper-sheets.js paperSheetsSink) */
+  function set(heads, R, footY, paperHeads = heads) {
     clearGroup(paper);
-    const sheets = wrapGeomPaper(heads, R);
+    const sheets = wrapGeomPaper(paperHeads, R);
     /* the sheet paper (js/paper-sheets.js, on with the spiral; ?sheets=0 off): the inner lining wears a light paper */
     addMeshes(paper, sheets.filter(s => !s.inner), paperMat());
     addMeshes(paper, sheets.filter(s => s.inner), liningMat());

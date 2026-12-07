@@ -178,7 +178,10 @@
       const posed = headPoseApply(domePackHeads(list, kinds, R, packSize, scaleOf), seed);
       /* sphere: the packing sphere's radius, which turns a point under the finger into a stem's angles (js/pick.js) */
       const sphere = domePackSphere(list, kinds, packSize, scaleOf);
-      return { R, sphere, heads: opts.wrapped === false ? posed : wrapGeomSeatGreens(posed, R) };
+      if (opts.wrapped === false) return { R, sphere, heads: posed };
+      /* the sheet paper (js/paper-sheets.js) is built for the flowers as seated (paperHeads); they are drawn sunk into it */
+      const seated = wrapGeomSeatGreens(posed, R), sink = root.paperSheetsSink;
+      return typeof sink === 'function' ? { R, sphere, heads: sink(seated, R), paperHeads: seated } : { R, sphere, heads: seated };
     }
 
     /* the wrap photo (js/wrap3d.js) for a bouquet in a wrap that has photos: its size follows the dome, kept while a bud is
