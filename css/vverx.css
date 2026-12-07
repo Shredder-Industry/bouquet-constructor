@@ -1,0 +1,60 @@
+/* Demo skin for Vverx Flowers, matched to vverx-flowers.kz: warm cream page, plum Georgia headings, caramel accent,
+   WhatsApp-green order button, pill buttons and soft rounded cards. Loaded last; only overrides boutique.css. */
+
+:root{
+  --brand:#99531F;                              /* caramel: their main "Заказать" button */
+  --plum:#2B0B1D;                               /* headings */
+  --wa:#075E54;                                 /* their WhatsApp pill */
+  --f-head:Georgia,"Times New Roman",serif;
+  --f-ui:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r-sm:12px; --r-md:16px; --r-lg:20px; --r-xl:24px;
+
+  --bg:#F5F0EB; --surface:#FFFCF9; --surface2:#EFE6DD; --stage:#EEE4DA;
+  --line:#E6DAD0; --line-strong:#D2C0B2; --text:#3B2D2F; --text2:#7D6B66;
+  --acc:var(--brand); --acc-ink:#FFFFFF; --acc-soft:color-mix(in oklab,var(--brand) 10%,#FFFCF9);
+  --cta:var(--wa); --cta-ink:#FFFFFF;
+  --sh-sm:0 1px 2px rgba(59,45,47,.05); --sh-md:0 14px 34px -16px rgba(80,45,30,.28);
+  --sh-bar:0 -10px 30px -14px rgba(80,45,30,.22);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#1A1214; --surface:#221719; --surface2:#2C1F21; --stage:#261A1C;
+  --line:#3A2B2D; --line-strong:#56423F; --text:#F3E9E2; --text2:#B9A69D;
+  --acc:#D69A6A; --acc-ink:#1A1214; --acc-soft:color-mix(in oklab,#D69A6A 16%,#221719);
+  --cta:#25A08F; --cta-ink:#FFFFFF; --plum:#F3E9E2;
+}}
+
+body{font:400 15px/23px var(--f-ui);letter-spacing:0}
+
+/* header: their wordmark — spaced capitals, then "Цветы с доставкой" in caramel serif */
+.shop h1{font:500 11px/1 var(--f-ui);letter-spacing:.32em;text-transform:uppercase;color:var(--text)}
+.tagline{font:400 19px/1.2 var(--f-head);letter-spacing:0;text-transform:none;color:var(--brand);margin-top:6px}
+.display,.tabpanel h2,.combo .cn,.row-text b,.empty-note b,.total b,.bar-sum b{color:var(--plum)}
+.display{font-weight:400;letter-spacing:-.01em}
+.display em{font-style:normal;color:var(--brand)}
+.eyebrow,.list-label,.tag{letter-spacing:.28em;font-weight:500}
+.steps b{border-color:color-mix(in oklab,var(--brand) 45%,transparent);color:var(--brand);font-family:var(--f-head)}
+
+/* buttons: soft pills in normal case, like the site */
+.btn,.btn.sm,.add,.seg button{text-transform:none;letter-spacing:0;font-weight:600;font-size:13px}
+.btn{border-radius:var(--r-pill)}
+.btn.ghost{border-color:color-mix(in oklab,var(--brand) 35%,var(--line))}
+.btn.cta{letter-spacing:0;font-size:15px;white-space:nowrap;box-shadow:0 10px 24px -10px color-mix(in oklab,var(--wa) 70%,transparent)}
+.bar .btn.cta{flex:none;padding:0 22px}
+.bar-sum{min-width:0}
+.add{border-color:color-mix(in oklab,var(--brand) 35%,var(--line))}
+.add:hover{background:var(--brand);color:#fff;border-color:var(--brand)}
+.stepper{background:var(--brand);color:#fff}
+.chips button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.tabs button::after{background:var(--brand)}
+
+/* cards: rounded, warm shadow */
+.row-item,.combo,.opt{border-radius:var(--r-md)}
+.row-item.on{border-color:color-mix(in oklab,var(--brand) 40%,transparent)}
+.combo:hover,.row-item:hover{box-shadow:var(--sh-md)}
+
+/* stage: one flat warm tone, the same the 3D scene clears to (BACKGROUND in js/stage3d/world.js), so no box shows round it */
+.stage{background:#F3EEE9}
+
+/* splash: their plum instead of wine */
+#splash{--wine:#2B0B1D;--f-mark:"Cormorant Garamond",Georgia,serif;--splash-floor:#B8805D}
+.sp-cta{background:rgba(153,83,31,.85)}

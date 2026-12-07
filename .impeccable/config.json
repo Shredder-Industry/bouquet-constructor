@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-07T17:23:03.563Z",
+        "reason": "demo/vverx copies the client's brand at the user's request: vverx-flowers.kz uses a cream #F5F0EB page"
+      },
+      {
+        "rule": "kicker-above-heading",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-07T17:23:03.598Z",
+        "reason": "demo/vverx copies the client's brand at the user's request: their header is a spaced VVERX FLOWERS wordmark over a serif line"
+      }
+    ]
+  }
+}
