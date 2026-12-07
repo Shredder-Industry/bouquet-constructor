@@ -84,3 +84,43 @@ for (const items of [{ eucalyptus: 5 }, { lavender: 9 }]) test(`a bunch of green
 });
 
 module.exports = { widestRimGap };
+
+/* the flowers sunk into the paper as the owner showed on ?tune=1 (2026-12-07): × R by the count, and no bloom then stands
+   through the sheets — the paper is the one built for the flowers before they sink */
+const OWNER_SINK = [[20, .15], [100, .06], [150, .08]];
+const SINK_BUNCHES = [{ rose_cream: 100, rose_powder: 50 }, { rose_cream: 50, rose_powder: 50 }, { rose_cream: 10, rose_powder: 10 },
+  { rose_red: 5 }, { rose_red: 41 }];
+
+test('the sink at the counts the owner set, straight between them', () => {
+  for (const [n, s] of OWNER_SINK) assert.ok(Math.abs(g.paperSheetsSinkFor(n) - s) < EPS, `${n}: ${g.paperSheetsSinkFor(n)}`);
+  assert.ok(Math.abs(g.paperSheetsSinkFor(60) - .105) < EPS);
+  assert.equal(g.paperSheetsSinkFor(5), .15);
+  assert.equal(g.paperSheetsSinkFor(300), .08);
+});
+
+test('sunk flowers stand no point through the paper under the sheets\' top', () => {
+  for (const items of [...SINK_BUNCHES, ...PRESETS.map(i => SHOP.presets[i].items)]) {
+    const { seated, R } = stageFor({ items });
+    const sunk = g.paperSheetsSink(seated, R);
+    for (const h of sunk.filter(f => !f.filler)) for (const p of pointsOf(h)) {
+      const a = Math.atan2(p.z, p.x);
+      if (p.y >= g.paperSheetsGeom.topAt(seated, R, a)) continue;
+      const r = Math.hypot(p.x, p.z), wall = g.paperSheetsGeom.wallAt(seated, R, p.y, a);
+      assert.ok(r <= wall + EPS, `${JSON.stringify(items)} ${h.kind}: point ${(r / R).toFixed(3)} R out, wall ${(wall / R).toFixed(3)} R`);
+    }
+  }
+});
+
+test('the sink lowers every flower by its share, leaves the greenery and the seated heads as they were', () => {
+  for (const items of [{ rose_cream: 50, rose_powder: 50 }, SHOP.presets[0].items]) {
+    const { seated, R } = stageFor({ items });
+    const before = JSON.stringify(seated);
+    const sunk = g.paperSheetsSink(seated, R);
+    const n = seated.filter(h => !h.filler).length, s = g.paperSheetsSinkFor(n) * R;
+    assert.equal(JSON.stringify(seated), before);
+    sunk.forEach((h, i) => {
+      if (h.filler) assert.equal(h, seated[i]);
+      else assert.ok(Math.abs(h.head.y - (seated[i].head.y - s)) < EPS);
+    });
+  }
+});

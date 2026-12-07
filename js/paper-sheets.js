@@ -219,6 +219,62 @@
     wallAt: (heads, R, y, a) => outerWall(geomOf(heads, R).shape, R, y, a),
   };
 
+  /* the flowers sit deeper in the paper, as the owner showed with the point on ?tune=1 (2026-12-07): × R by the count of
+     flowers, straight between the counts the owner set; the paper stays where it is built for the flowers before they sink */
+  const SINK_BY_COUNT = [[20, .15], [100, .06], [150, .08]];
+  function sinkFor(n) {
+    const pts = SINK_BY_COUNT;
+    if (n <= pts[0][0]) return pts[0][1];
+    for (let i = 1; i < pts.length; i++) if (n <= pts[i][0]) {
+      const [n0, s0] = pts[i - 1], [n1, s1] = pts[i];
+      return s0 + (s1 - s0) * (n - n0) / (n1 - n0);
+    }
+    return pts[pts.length - 1][1];
+  }
+  /* the lining's inner face (the innermost sheet, folds and curl left out) at a height and an angle */
+  function innerWall(shape, R, y, a) {
+    const edge = shape.edgeAt(a), up = Math.max(0, Math.min(1, (y - shape.tieY) / (edge - shape.tieY)));
+    return shape.radiusAt(Math.min(y, edge), a) + LAYERS.inner.out * R * Math.sqrt(up) + Math.max(0, y - edge) * LAYERS.inner.flare;
+  }
+  const SINK_CLEAR = .01;   // × R: a sunk bloom's points keep this far inside the lining
+  const SINK_PULLS = 4;     // passes pulling a bloom in (a point's angle and height change a little as it moves)
+  /* how far a bloom's points stand out of the paper (≤ 0: none): under the sheets' top, past the lining */
+  const TOP_BINS = 360;   // the sheets' top looked up round the bouquet, a degree a bin
+  function outOf(h, shape, R, tops) {
+    return wrapGeomHeadPoints([h]).reduce((most, p) => {
+      const a = Math.atan2(p.z, p.x), bin = Math.round((a / (2 * Math.PI) + 1) * TOP_BINS) % TOP_BINS;
+      if (p.y <= shape.tieY || p.y >= tops[bin]) return most;
+      return Math.max(most, Math.hypot(p.x, p.z) - innerWall(shape, R, p.y, a) + SINK_CLEAR * R);
+    }, -Infinity);
+  }
+  /* the flowers lowered into the paper built for them as they were: a bloom that would then stand through the sheets
+     (the narrower cone lower down, a rim rose leant out) moves in toward the axis until it is inside. Greenery stays
+     seated where it is. Not mutated: new objects for the flowers */
+  function sinkFlowers(heads, R) {
+    const flowers = heads.filter(h => !h.filler);
+    if (!flowers.length) return heads;
+    const { shape } = wrapGeomShapeOf(heads, R), m = meanSize(flowers, R), s = sinkFor(flowers.length) * R;
+    const tops = Array.from({ length: TOP_BINS }, (_, i) => paperTop(shape, m, i / TOP_BINS * 2 * Math.PI));
+    return heads.map(h => {
+      if (h.filler) return h;
+      let c = { ...h, head: { ...h.head, y: h.head.y - s } };
+      /* a bloom well inside (its points within a head's size of its centre, the lining narrowest under it) is not walked:
+         this runs on every frame of a drag */
+      const r0 = Math.hypot(c.head.x, c.head.z), low = Math.max(shape.tieY, c.head.y - h.size);
+      if (r0 + h.size + SINK_CLEAR * R < innerWall(shape, R, low, Math.atan2(c.head.z, c.head.x))) return c;
+      for (let i = 0; i < SINK_PULLS; i++) {
+        const over = outOf(c, shape, R, tops), r = Math.hypot(c.head.x, c.head.z);
+        if (!(over > 0) || r < 1e-6) break;
+        const k = Math.max(0, r - over) / r;
+        c = { ...c, head: { ...c.head, x: c.head.x * k, z: c.head.z * k } };
+      }
+      return c;
+    });
+  }
+  /* ?sink=0: the flowers as seated, not sunk (to compare) */
+  if (q.get('sink') !== '0') root.paperSheetsSink = sinkFlowers;
+  root.paperSheetsSinkFor = sinkFor;
+
   root.wrapGeomPaper = function (heads, R) {
     const flowers = heads.filter(h => !h.filler), m = meanSize(flowers, R);
     const shape = wrapGeomPaperShape(heads, R);   // the hugging cone (wrapGeomShapeOf above)

@@ -10,7 +10,6 @@ import { createHeads } from './heads.js';
 import { createWrap } from './wrap.js';
 import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
 import { createPaperHandles, paperHandlesWanted } from './paper-handles.js';
-import { createViewTune, viewTuneWanted } from './view-tune.js';
 import { TWEEN, tweenPlan, tweenShown, tweenSeen, tweenEase, tweenSway, tweenPoseOf, tweenDrawn } from './tween.js';
 import { relayoutNeeded, relayoutWrapped } from './relayout.js';
 
@@ -85,7 +84,7 @@ export function createStage3d(opts) {
      as they move (js/stage3d/paper-handles.js) */
   const paperHandles = paperHandlesWanted() ? createPaperHandles({ scene, onChange: () => {
     if (!layout.heads.length) return;
-    wrap.set(layout.heads, layout.R, footY());
+    wrap.set(layout.heads, layout.R, footY(), layout.paperHeads);
     paperHandles.place(layout.heads, layout.R);
     renderer.shadowMap.needsUpdate = true;
     markDirty();
@@ -133,7 +132,7 @@ export function createStage3d(opts) {
     const dir = flyingTo || (placed ? camera.position.clone().sub(target).normalize() : first);
     const was = placed ? camera.position.distanceTo(target) : 0;
     const f = framed();
-    target.set(0, (f ? (f.top + f.bottom) / 2 : TARGET_Y * R) + (viewTune ? viewTune.lift() : 0), 0);
+    target.set(0, f ? (f.top + f.bottom) / 2 : TARGET_Y * R, 0);
     // a customer who zoomed out (to see the whole stems) stays out; a closer camera steps back to the bouquet's size
     const dist = keep ?? (sameDome ? Math.max(fitDistance(), was) : fitDistance());
     camera.position.copy(target).addScaledVector(dir, dist);
@@ -195,21 +194,6 @@ export function createStage3d(opts) {
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onCancel);
   const controls = new OrbitControls(camera, canvas);
-  /* SPIKE (?tune=1): a point on the tie the owner drags down to show where the bouquet should stand in the frame
-     (js/stage3d/view-tune.js): the camera's target moves up by as much, so the bouquet goes down the frame */
-  const viewTune = viewTuneWanted() ? createViewTune({
-    R: () => R,
-    unitsPerPixel: () => 2 * camera.position.distanceTo(target) * Math.tan(FOV / 2 * Math.PI / 180) / canvas.clientHeight,
-    onLift: () => { if (R) fitCamera({ dist: camera.position.distanceTo(target) }); controls.update(); markDirty(); },
-  }) : null;
-  const tieOnScreen = new THREE.Vector3();
-  function placeTuneDot() {
-    if (!viewTune) return;
-    if (!R) { viewTune.place(0, 0, false); return; }
-    tieOnScreen.set(0, WRAP_GEOM.TIE_Y * R, 0).project(camera);
-    const box = canvas.getBoundingClientRect();
-    viewTune.place(box.left + (tieOnScreen.x + 1) / 2 * box.width, box.top + (1 - tieOnScreen.y) / 2 * box.height, tieOnScreen.z < 1);
-  }
   controls.enableDamping = true;
   controls.enablePan = false;
   controls.addEventListener('change', markDirty);
@@ -395,7 +379,7 @@ export function createStage3d(opts) {
     if (camGlide && !fly) stepCamGlide(now);
     if (tracks.size || budSway || tailSway) stepMotion(now);
     const drew = dirty;
-    if (dirty) { renderer.render(scene, camera); dirty = false; lastTriangles = renderer.info.render.triangles; overlay?.frame(now); placeTuneDot(); }
+    if (dirty) { renderer.render(scene, camera); dirty = false; lastTriangles = renderer.info.render.triangles; overlay?.frame(now); }
     measure(now, drew);
   }
 
@@ -435,7 +419,7 @@ export function createStage3d(opts) {
     }
     /* the stems end where the floor is: a small change (a bud dragged a little) keeps the last fitted foot. The paper and
        bow are built once, for the new bouquet; while heads move only the stems follow them (stepMotion) */
-    wrap.set(layout.heads, layout.R, footY());
+    wrap.set(layout.heads, layout.R, footY(), layout.paperHeads);
     if (paperHandles) paperHandles.place(layout.heads, layout.R);
     if (tracks.size) drawMotion(performance.now());
     else { heads.set(layout.heads, id => rots.get(id), selectedId); renderer.shadowMap.needsUpdate = true; }
@@ -571,7 +555,6 @@ export function createStage3d(opts) {
     controls.dispose();
     wrap.dispose();
     if (paperHandles) paperHandles.dispose();
-    if (viewTune) viewTune.dispose();
     heads.dispose();
     world.dispose();
     ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => canvas.removeEventListener(t, [onDown, onMove, onUp, onCancel][i]));
