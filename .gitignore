@@ -30,3 +30,6 @@ assets/flowers/mesh-src/
 # tulip bud sources (raw fal photos and their 4096 3D models); the site uses assets/flowers/mesh/
 assets/flowers/fal-tulip-bud/
 assets/flowers/mesh-src-bud/
+
+# brainstorming companion scratch
+.superpowers/
