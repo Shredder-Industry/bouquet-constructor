@@ -12,6 +12,7 @@ import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
 import { createPaperHandles, paperHandlesWanted } from './paper-handles.js';
 import { TWEEN, tweenPlan, tweenShown, tweenSeen, tweenEase, tweenSway, tweenPoseOf, tweenDrawn } from './tween.js';
 import { relayoutNeeded, relayoutWrapped } from './relayout.js';
+import { tiltTarget, tiltStep, tiltPhi } from './tilt.js';
 
 const QUALITY_KEY = 'bouquet-quality';
 const QUALITY_WINDOW_MS = 2000;   // qualityStep's window
@@ -44,7 +45,7 @@ const BUSY_SHARE = .9;
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
   const found = { pickDomeAngles: typeof pickDomeAngles, pickGrab: typeof pickGrab, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
-    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, stageSizeKeepZoom: typeof stageSizeKeepZoom, stageSizeRealScale: typeof stageSizeRealScale, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
+    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, stageSizeKeepZoom: typeof stageSizeKeepZoom, stageSizeMinDistance: typeof stageSizeMinDistance, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
     stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN,
     STAGE_SIZE_FILLER_WIDEN: typeof STAGE_SIZE_FILLER_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE, BLOOM_CUT_TIP: typeof BLOOM_CUT_TIP, photoTipOf: typeof photoTipOf };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
@@ -111,12 +112,13 @@ export function createStage3d(opts) {
   const fitDistance = () => {
     const byWidth = R * DIST * Math.max(1, DIST_ASPECT / camera.aspect), f = framed();
     const own = f ? Math.max(byWidth, (f.top - f.bottom) / 2 * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180)) : byWidth;
-    return own * stageSizeRealScale(R);   // a small bouquet looks small (js/stage-size.js)
+    return own;   // framed to its own size: docs/superpowers/specs/2026-12-07-stage-wow-design.md
   };
   /* the camera steps to the bouquet's size, keeping the way it looks (the first time, the trial's side view) */
   /* glide: the camera moves to its new frame over the flowers' own motion, instead of jumping (stage 3) */
   /* dist: a distance to keep (a resize keeps the customer's zoom) instead of the fitted one */
   function fitCamera({ glide = false, dist: keep = null } = {}) {
+    unsway();
     const fromTarget = target.clone(), fromPos = camera.position.clone();
     const sameDome = !refitTo || refitTo.R === R;   // a new radius (a new bouquet) frames afresh, whatever the zoom
     if (refitTo) {
@@ -143,7 +145,7 @@ export function createStage3d(opts) {
     camera.far = R * 30;
     camera.updateProjectionMatrix();
     controls.target.copy(target);
-    controls.minDistance = R * 2;
+    controls.minDistance = stageSizeMinDistance(R, size ? size.topY : null, target.y);   // a single tall bloom: not from inside it
     // zooming out reaches the whole honest height, stems and all
     // round the target (pan is off), which sits above the honest middle: the larger half decides
     const whole = size ? Math.max(size.topY - target.y, target.y - size.footY) * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180) : 0;
@@ -160,6 +162,7 @@ export function createStage3d(opts) {
   /* the glide jumps to its end: the camera's target and place are the new frame's before anything else moves it */
   function endCamGlide() {
     if (!camGlide) return;
+    unsway();   // before the camera is placed: taking the sway off later would put back the glide's middle
     target.copy(camGlide.toTarget);
     controls.target.copy(target);
     camera.position.copy(camGlide.toPos);
@@ -180,6 +183,7 @@ export function createStage3d(opts) {
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    unsway();        // the zoom and the glide's end work from the camera's own place
     endCamGlide();   // the zoom is measured from where the camera is going, not from the middle of a glide
     const placed = R && camera.position.lengthSq() > 0;
     const prevFit = placed ? fitDistance() : 0, was = placed ? camera.position.distanceTo(target) : 0;
@@ -342,11 +346,66 @@ export function createStage3d(opts) {
     if (press && e.pointerId === press.pointerId) press = null;
   }
 
+  /* ---------- tilt («оживить», js/stage3d/tilt.js) ---------- */
+  /* the sway is an offset on top of the camera OrbitControls places: taken off before controls.update(), put back after.
+     Taking it off puts back the place the camera had before it (not a turn back: a sway clipped at the floor or the pole
+     would not undo exactly). Code that places the camera itself (fitCamera, setView, resize, endCamGlide) takes it off
+     first, so it works from the camera's own place */
+  const DEG = Math.PI / 180, PHI_EDGE = .01;
+  const sway = { on: false, base: null, now: null, cur: { az: 0, el: 0 }, held: false, last: 0, unswayed: null };
+  function swayCamera(az, el) {
+    if (!az && !el) return;
+    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(target));
+    if (!s.radius) return;
+    sway.unswayed = camera.position.clone();
+    s.theta += az * DEG;
+    s.phi = tiltPhi(s.phi, el, PHI_EDGE, controls.maxPolarAngle);   // never under the owner's horizon
+    camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(s));
+    camera.lookAt(target);
+  }
+  function unsway() {
+    if (!sway.unswayed) return;
+    camera.position.copy(sway.unswayed);
+    camera.lookAt(target);
+    sway.unswayed = null;
+  }
+  function onOrientation(e) {
+    if (e.beta === null || e.gamma === null) return;
+    sway.now = { beta: e.beta, gamma: e.gamma };
+    if (!sway.base) sway.base = sway.now;   // the way the phone is held now is the bouquet's rest
+  }
+  /** @param {boolean} on listen to the phone's tilt; off eases the bouquet back to rest */
+  function setTilt(on) {
+    if (on === sway.on) return;
+    sway.on = on;
+    sway.base = null;
+    sway.now = null;
+    if (on) addEventListener('deviceorientation', onOrientation);
+    else removeEventListener('deviceorientation', onOrientation);
+    markDirty();
+  }
+  /* one frame: called after the camera is placed for this frame, sway taken off before */
+  function stepSway(now) {
+    const dt = sway.last ? now - sway.last : 0;
+    sway.last = now;
+    /* a finger on the stage, a view flight or a camera glide own the camera: the sway eases out under them */
+    const held = pointers.size > 0 || !!fly || !!camGlide;
+    if (sway.held && !held) sway.base = null;   // let go: the phone's tilt now is the new rest
+    sway.held = held;
+    const goal = sway.on && sway.base && sway.now ? tiltTarget(sway.now.beta, sway.now.gamma, sway.base) : { az: 0, el: 0 };
+    const { next, changed } = tiltStep(sway.cur, goal, dt, held);
+    sway.cur = next;
+    swayCamera(next.az, next.el);
+    if (changed) markDirty();
+  }
+
   /* ---------- views ---------- */
   /* a view asked for before the first bouquet has a size (a saved or linked top view) is kept and taken as the camera's
      first place when it fits, without a flight (a flight from nowhere would start at distance 0) */
   let viewBeforeFit = null;
   function setView(view) {
+    unsway();
+    if (view === 'top') setTilt(false);   // from straight above a sway only wobbles the plan
     applyPending();   // an undo brings the bouquet and its view together: fly to the new bouquet's frame, not the old one
     endCamGlide();    // a glide still running would land after the flight, back on the old view
     if (!R) { viewBeforeFit = view; return; }
@@ -414,8 +473,10 @@ export function createStage3d(opts) {
   function tick(now) {
     raf = requestAnimationFrame(tick);
     applyPending();
+    unsway();
     if (fly) stepFly(now); else controls.update();
     if (camGlide && !fly) stepCamGlide(now);
+    stepSway(now);
     if (tracks.size || budSway || tailSway) stepMotion(now);
     const drew = dirty;
     if (dirty) { renderer.render(scene, camera); dirty = false; lastTriangles = renderer.info.render.triangles; overlay?.frame(now); }
@@ -596,20 +657,23 @@ export function createStage3d(opts) {
         renderer.setPixelRatio(1);
         renderer.setSize(w, h, false);
         renderer.setClearColor('#ffffff');
+        world.setStudio(false);   // the AI photo gets the bouquet on plain white, without the studio sweep or blob
         renderer.render(scene, shotCamera(sz));
         const png = canvas.toDataURL('image/png');
+        world.setStudio(true);
         renderer.setClearColor(world.clear.color, world.clear.alpha);   // a transparent stage stays transparent
         renderer.setPixelRatio(ratio);
         renderer.setSize(was.x, was.y, false);
         renderer.render(scene, camera);
         markDirty();
         resolve(png.slice(png.indexOf(',') + 1));
-      } catch (err) { reject(err); }
+      } catch (err) { world.setStudio(true); reject(err); }
     });
   }
 
   function dispose() {
     cancelAnimationFrame(raf);
+    removeEventListener('deviceorientation', onOrientation);
     overlay?.dispose();
     observer.disconnect();
     controls.dispose();
@@ -621,5 +685,5 @@ export function createStage3d(opts) {
   }
 
   /* moving(): heads are still on their way (checks and tests; the app does not need it) */
-  return { update, setView, snapshot, level: () => heads.level(), moving: () => tracks.size > 0, dispose };
+  return { update, setView, setTilt, snapshot, level: () => heads.level(), moving: () => tracks.size > 0, dispose };
 }

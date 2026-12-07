@@ -102,11 +102,20 @@ const { stageSizeKeepZoom } = require('../js/stage-size.js');
 test('a zoom of half the fit stays half after a resize', () => assert.equal(stageSizeKeepZoom(400, 800, 1000), 500));
 test('no previous fit: the new fit', () => assert.equal(stageSizeKeepZoom(0, 0, 1000), 1000));
 
-test('the camera keeps real scale: a bouquet smaller than the 51-rose reference stands back by R, never past the floor', () => {
-  const { stageSizeRealScale, STAGE_SIZE_REF_R } = require('../js/stage-size.js');
-  assert.equal(stageSizeRealScale(STAGE_SIZE_REF_R), 1);
-  assert.equal(stageSizeRealScale(STAGE_SIZE_REF_R * 2), 1);            // 201 roses: framed whole, as before
-  assert.equal(stageSizeRealScale(STAGE_SIZE_REF_R / 2), 2);            // half the radius looks half as big
-  assert.equal(stageSizeRealScale(STAGE_SIZE_REF_R / 10), 1 / .4);      // one rose is never a speck
-  assert.equal(stageSizeRealScale(0), 1);
+/* review of feat/stage-wow: one rose framed to its own size, pinched in from above, put the camera inside its bloom
+   (R 60, target y −20.2, top of the heads 102.8: the old floor 2R = 120 left the camera at 99.8) */
+test('pinching in from above stops outside the top of the bloom, a near plane clear of it', () => {
+  const { stageSizeMinDistance } = require('../js/stage-size.js');
+  const R = 60, targetY = -20.2, topY = 102.8, near = R * .05;
+  const d = stageSizeMinDistance(R, topY, targetY);
+  assert.ok(targetY + d - near > topY, `camera at ${targetY + d}, near plane at ${targetY + d - near}, bloom top ${topY}`);
+  assert.equal(stageSizeMinDistance(R, -50, 0), R * 2);   // a low bouquet keeps the old floor
+  assert.equal(stageSizeMinDistance(R, null, 0), R * 2);  // no size yet
+});
+
+/* the bouquet is framed to its own size (docs/superpowers/specs/2026-12-07-stage-wow-design.md): real scale is gone */
+test('real scale is gone: no camera multiplier for a small bouquet', () => {
+  const sizes = require('../js/stage-size.js');
+  assert.equal(sizes.stageSizeRealScale, undefined);
+  assert.equal(sizes.STAGE_SIZE_REF_R, undefined);
 });

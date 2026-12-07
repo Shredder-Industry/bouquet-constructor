@@ -114,6 +114,16 @@
     update(next, {rearrange});
     if (!hadContent) return;
     undoState = prev;
+    document.getElementById('undo').hidden = false;
+    document.getElementById('toastText').textContent = message;
+    document.getElementById('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, TOAST_MS);
+  }
+  /** a message without «Вернуть», in the same toast */
+  function notice(message) {
+    undoState = null;
+    document.getElementById('undo').hidden = true;
     document.getElementById('toastText').textContent = message;
     document.getElementById('toast').hidden = false;
     clearTimeout(toastTimer);
@@ -170,6 +180,7 @@
     webgl.update(state.stems, selected, {wrap: state.wrap, ribbon: state.ribbon});
     // the camera follows the state's view, so «Отменить» turns it back too (the stage keeps a view asked before its first fit)
     if (state.view !== shownView) { webgl.setView(state.view); shownView = state.view; }
+    syncTilt();
   }
 
   /* the module's own events (js/stage3d/boot.js); a failed download rejects, so the error screen shows instead of an
@@ -201,6 +212,7 @@
         onEmpty: () => { selected = null; render(); },
       });
       shownView = null;   // the new stage opens on its side view: renderStage hands it the state's view
+      setTiltOn(false);   // and without the sway: the button says so too
       render();
     }).catch(showStageError);
   }
@@ -604,6 +616,52 @@
   $('cloneLink').addEventListener('click', () => { floristMode = false; $('backToBuilder').click(); });
 
   $('undo').addEventListener('click', undo);
+
+  /* «Оживить» (docs/superpowers/specs/2026-12-07-stage-wow-design.md): the bouquet sways with the phone's tilt. Off on
+     every visit; off by itself when the tab hides, the view turns to «Сверху», the order opens or no sensor answers */
+  const TILT_SILENT_MS = 1000;   // no orientation event this long after switching on: no sensor
+  const tiltMode = tiltAvailability({
+    hasEvent: typeof DeviceOrientationEvent !== 'undefined',
+    coarse: matchMedia('(pointer: coarse)').matches,
+    reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    needsPermission: typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function',
+  });
+  let tiltOn = false, tiltWatch = 0;
+  /* a browser without a sensor still sends one event, with null angles: only real angles count as an answer */
+  function heardTilt(e) {
+    if (e.beta === null || e.gamma === null) return;
+    clearTimeout(tiltWatch);
+    removeEventListener('deviceorientation', heardTilt);
+  }
+  function setTiltOn(on) {
+    tiltOn = on;
+    $('tiltBtn').setAttribute('aria-pressed', String(on));
+    clearTimeout(tiltWatch);
+    removeEventListener('deviceorientation', heardTilt);
+    webgl?.setTilt(on);
+    if (!on) return;
+    addEventListener('deviceorientation', heardTilt);
+    tiltWatch = setTimeout(() => { setTiltOn(false); notice('Датчик наклона не найден'); }, TILT_SILENT_MS);
+  }
+  /* the button shows on a touch phone with a sensor, in the side view, in the builder */
+  function syncTilt() {
+    const shown = tiltMode !== 'none' && state.view !== 'top' && !!webgl;
+    $('tiltBtn').hidden = !shown;
+    if (!shown && tiltOn) setTiltOn(false);
+  }
+  $('tiltBtn').addEventListener('click', async () => {
+    if (tiltOn) { setTiltOn(false); return; }
+    if (tiltMode === 'ask') {
+      /* iOS asks once per visit, and only inside a tap */
+      let answer = 'denied';
+      try { answer = await DeviceOrientationEvent.requestPermission(); } catch (err) { console.warn('tilt: the motion sensor request failed', err); }
+      if (answer !== 'granted') { notice('Без доступа к датчику движения букет не оживёт'); return; }
+    }
+    setTiltOn(true);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && tiltOn) setTiltOn(false); });
+  $('toOrder').addEventListener('click', () => { if (tiltOn) setTiltOn(false); });
+  $('toOrderSum').addEventListener('click', () => { if (tiltOn) setTiltOn(false); });
   $('views').addEventListener('click', ev => {
     const b = ev.target.closest('button[data-view]');
     if (!b) return;

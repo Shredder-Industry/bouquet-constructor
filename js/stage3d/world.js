@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { sunPosition } from './sun.js';
 import { BACKGROUND, stageClear } from './clear.js';
+import { STUDIO, studioGradient, contactPixels } from './studio.js';
 
 const FLOOR_DROP = 2;          // the floor sits just under the stems' feet (scene units)
 const FLOOR_SPAN = 8;          // × R: wide enough for the longest shadow
@@ -44,6 +45,31 @@ export function createWorld(canvas, level, { transparent = false } = {}) {
   floor.receiveShadow = true;
   scene.add(floor);
 
+  /* the studio (js/stage3d/studio.js): a screen-fixed sweep behind the bouquet and a baked contact shadow under it; both
+     cost one texture each and no shadow pass */
+  const sweep = new THREE.DataTexture(studioGradient(STUDIO.TOP, STUDIO.FLOOR), 1, STUDIO.ROWS);
+  sweep.flipY = true;            // row 0 is the top colour: the texture's v = 1 is the screen's top
+  sweep.colorSpace = THREE.SRGBColorSpace;
+  sweep.magFilter = THREE.LinearFilter;
+  sweep.needsUpdate = true;
+  /* a transparent stage shows the shop's own backdrop: no sweep over it, only the contact shadow */
+  const sweepOn = on => (on && !transparent ? sweep : null);
+  scene.background = sweepOn(true);
+  const blobTex = new THREE.DataTexture(contactPixels(), STUDIO.CONTACT_PX, STUDIO.CONTACT_PX);
+  blobTex.magFilter = THREE.LinearFilter;
+  blobTex.needsUpdate = true;
+  const contact = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({
+    color: STUDIO.CONTACT_COLOR, alphaMap: blobTex, transparent: true, opacity: STUDIO.CONTACT_OPACITY, depthWrite: false,
+  }));
+  contact.rotation.x = -Math.PI / 2;
+  contact.renderOrder = -1;
+  scene.add(contact);
+  /** @param {boolean} on the studio look; off for «Показать вживую», which sends the bouquet on plain white */
+  function setStudio(on) {
+    scene.background = sweepOn(on);
+    contact.visible = on;
+  }
+
   /* the sun, its shadow box and the floor follow the bouquet's size; footY: where the stems end (js/stage-size.js).
      With the bouquet's top and reach the shadow box is the bouquet's own box seen from the sun (an asymmetric fit):
      a square box big enough for honest long stems blurred the heads' and paper's shadows three times over */
@@ -59,6 +85,9 @@ export function createWorld(canvas, level, { transparent = false } = {}) {
     sun.shadow.camera.updateProjectionMatrix();
     floor.scale.set(R * FLOOR_SPAN, R * FLOOR_SPAN, 1);
     floor.position.y = footY - FLOOR_DROP;
+    const blob = STUDIO.CONTACT_REACH * (reach === null ? PAPER_REACH * R : reach);
+    contact.scale.set(blob, blob, 1);
+    contact.position.y = floor.position.y + STUDIO.CONTACT_LIFT;
     renderer.shadowMap.needsUpdate = true;
   }
 
@@ -90,10 +119,14 @@ export function createWorld(canvas, level, { transparent = false } = {}) {
     scene.environment?.dispose();
     floor.geometry.dispose();
     floor.material.dispose();
+    sweep.dispose();
+    blobTex.dispose();
+    contact.geometry.dispose();
+    contact.material.dispose();
     sun.shadow.map?.dispose();
     renderer.dispose();
   }
 
   setLevel(level);
-  return { renderer, scene, fit, setLevel, dispose, background: BACKGROUND, clear };
+  return { renderer, scene, fit, setLevel, setStudio, dispose, background: BACKGROUND, clear };
 }
