@@ -122,7 +122,8 @@ export function createLooks() {
       const mat = look.sheen
         ? new THREE.MeshPhysicalMaterial({ ...opts, sheen: look.sheen, sheenRoughness: .8, sheenColor: new THREE.Color(look.color).offsetHSL(0, -.1, .12) })
         : new THREE.MeshStandardMaterial(opts);
-      return SPIKE_ON() ? shadeInside(mat) : mat;
+      /* SPIKE (?sheets=1): the light lining is not darkened inside: between the rim flowers it read as a hole */
+      return SPIKE_ON() && !look.lit ? shadeInside(mat) : mat;
     });
   }
 

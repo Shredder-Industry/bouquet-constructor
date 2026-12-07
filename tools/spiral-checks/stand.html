@@ -23,17 +23,18 @@
 <script src="../../js/shop.js"></script>
 <script>
   const q = new URLSearchParams(location.search);
+  const extra = q.has('sheets') ? `&sheets=${q.get('sheets')}` : '';
   const view = q.get('view') === 'top' ? 'top' : 'side', spiral = q.get('spiral') !== '0';
   const link = (label, v, s) => {
     const on = v === view && s === spiral;
-    return `<a class="${on ? 'on' : ''}" href="?view=${v}&spiral=${s ? 1 : 0}">${label}</a>`;
+    return `<a class="${on ? 'on' : ''}" href="?view=${v}&spiral=${s ? 1 : 0}${extra}">${label}</a>`;
   };
   document.querySelector('header').innerHTML = '<b>Стенд</b>'
     + link('Проба сбоку', 'side', true) + link('Проба сверху', 'top', true)
     + link('Обычный сбоку', 'side', false) + link('Обычный сверху', 'top', false);
   document.querySelector('main').innerHTML = SHOP.presets.map((p, i) =>
     `<figure><figcaption>${i + 1}. ${p.name} · ${Object.values(p.items).reduce((a, b) => a + b, 0)} шт</figcaption>`
-    + `<iframe loading="lazy" src="../../index.html?engine=webgl&splash=0&stand=${i}&view=${view}${spiral ? '&spiral=1' : ''}"></iframe></figure>`).join('');
+    + `<iframe loading="lazy" src="../../index.html?engine=webgl&splash=0&stand=${i}&view=${view}${spiral ? '&spiral=1' : ''}${extra}"></iframe></figure>`).join('');
 </script>
 </body>
 </html>

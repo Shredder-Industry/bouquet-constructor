@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- Before / after: each ready bouquet with the spiral spike's paper (left) and with the sheets probe ?sheets=1 (right).
+     Open from the dev server: /tools/spiral-checks/compare.html (?view=top, ?only=0,2,5) -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Бумага: было / стало</title>
+<style>
+  body { margin: 0; font: 14px/1.3 system-ui, sans-serif; background: #e6e6e6; color: #222; }
+  header { display: flex; gap: 8px; align-items: center; padding: 6px 14px; position: sticky; top: 0; background: #e6e6e6; z-index: 1; }
+  header a { padding: 6px 12px; border-radius: 8px; background: #fff; color: inherit; text-decoration: none; border: 1px solid #ddd; }
+  header a.on { background: #222; color: #fff; border-color: #222; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 14px 14px; }
+  figure { margin: 0; background: #fff; border-radius: 10px; overflow: hidden; }
+  figcaption { padding: 4px 10px; font-weight: 600; }
+  figcaption span { font-weight: 400; color: #777; }
+  iframe { display: block; width: 100%; aspect-ratio: 16 / 10; border: 0; }
+</style>
+</head>
+<body>
+<header></header>
+<main></main>
+<script src="../../js/shop.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const view = q.get('view') === 'top' ? 'top' : 'side';
+  const only = q.get('only');
+  const keep = only ? only.split(',').map(Number) : SHOP.presets.map((_, i) => i);
+  const tail = only ? `&only=${only}` : '';
+  document.querySelector('header').innerHTML = '<b>Было → стало</b>'
+    + `<a class="${view === 'side' ? 'on' : ''}" href="?view=side${tail}">Сбоку</a>`
+    + `<a class="${view === 'top' ? 'on' : ''}" href="?view=top${tail}">Сверху</a>`;
+  const frame = (i, sheets) => `<iframe src="../../index.html?engine=webgl&splash=0&stand=${i}&view=${view}&spiral=1${sheets ? '&sheets=1' : ''}"></iframe>`;
+  document.querySelector('main').innerHTML = keep.map(i => {
+    const p = SHOP.presets[i];
+    return `<figure><figcaption>${i + 1}. ${p.name} <span>· было</span></figcaption>${frame(i, false)}</figure>`
+      + `<figure><figcaption>${i + 1}. ${p.name} <span>· стало</span></figcaption>${frame(i, true)}</figure>`;
+  }).join('');
+</script>
+</body>
+</html>
