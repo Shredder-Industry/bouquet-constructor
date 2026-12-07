@@ -637,6 +637,7 @@
     return stemTone(pair[0], 1 + (stemRand(h.id) - .5) * 2 * STALK_SPREAD);
   }
   /* stems: straight from inside the head through the binding point, then on straight below it (the hourglass) */
+  const STEM_MIN_DOWN = .3;   // × R: the least height over the tie a stem's spread below it is reckoned from
   function spiralStems(heads, R, footY) {
     const B = v(0, P.tie * R, 0);
     const SEGS = typeof WRAP_GEOM_STEM_SEGS !== 'undefined' ? WRAP_GEOM_STEM_SEGS : 6;
@@ -646,7 +647,9 @@
       const start = v(s.head.x - d.x * .3 * s.size, s.head.y - d.y * .3 * s.size, s.head.z - d.z * .3 * s.size);
       /* a head on the axis: a golden-angle hair off it, so its stem crosses too */
       const off = Math.hypot(start.x, start.z) > 1e-3 ? start : v(Math.cos(i * 2.4) * 2, start.y, Math.sin(i * 2.4) * 2);
-      const down = off.y - B.y, k = (B.y - footY) / Math.max(1e-6, down);
+      /* greenery alone stands at or under the tie: by its tiny (or negative) height over it the foot was thrown 10⁸ off
+         the axis. Every ready bouquet's heads stand .9 R or more over the tie, so this leaves them as they were */
+      const down = off.y - B.y, k = (B.y - footY) / Math.max(STEM_MIN_DOWN * R, down);
       const foot = v(B.x - (off.x - B.x) * k * .55, footY - (i % 3) * .03 * R, B.z - (off.z - B.z) * k * .55);
       const pts = [];
       const upper = SEGS - 2;
@@ -992,6 +995,7 @@
   root.spiralSpikeShadeFrom = spiralSpikeShadeFrom;
 
   const SEAT_SHOW = .4;   // × its size: how far over the owner's edge a seated sprig's top stands at least
+  const HANG_BARE = new Set(['lavender']);   // sprigs on a bare stem: they never hang out from under the collar
   const SEAT_IN = .94, SEAT_IN_STEPS = 26;   // a sprig moves in by this share of its distance off the axis a step
   const SEAT_TURNS = [0, .12, -.12, .25, -.25, .4, -.4];   // radians round the axis tried at each step, nearest first
   const SEAT_LEAN = [1, .6, .3];   // the share of its lean off the vertical a moved sprig keeps, tried in turn
@@ -1038,7 +1042,9 @@
          from the tie to its head and must pass over the edge, not through the paper's side */
       const beyond = s => {
         const a = Math.atan2(s.head.z, s.head.x), edge = shape.edgeAt(a), r = Math.hypot(s.head.x, s.head.z);
-        if (shape.hang && s.head.y >= edge - shape.hang) return false;   // tumbling out from under the collar
+        /* tumbling out from under the collar: a leafy sprig only. A lavender's stem is bare, and run straight to the tie
+           from a spike out past the rim it lay across the kraft's face (Солнечный, 2026-12-07) */
+        if (shape.hang && !HANG_BARE.has(typeOf(s)) && s.head.y >= edge - shape.hang) return false;
         if (s.head.y <= edge) return r > shape.radiusAt(s.head.y, a) * PAPER_HAIR;
         return r * (edge - shape.tieY) / (s.head.y - shape.tieY) > shape.radiusAt(edge, a) * PAPER_HAIR;
       };

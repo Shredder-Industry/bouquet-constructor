@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- The stand: every ready bouquet (js/shop.js presets) on one sheet, side or top, with the spiral spike or without.
      Each frame opens the app with ?stand=N (js/app.js): the preset laid from a fixed seed, the stage alone, nothing saved.
-     Open from the dev server: /tools/spiral-checks/stand.html (?view=top, ?spiral=0) -->
+     Open from the dev server: /tools/spiral-checks/stand.html (?view=top, ?spiral=0); any other parameter of its address
+     (?sheets=0, ?swirl=0 …) is passed on to every frame -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -23,17 +24,19 @@
 <script src="../../js/shop.js"></script>
 <script>
   const q = new URLSearchParams(location.search);
+  const pass = new URLSearchParams([...q].filter(([k]) => k !== 'view' && k !== 'spiral')).toString();
+  const extra = pass ? `&${pass}` : '';
   const view = q.get('view') === 'top' ? 'top' : 'side', spiral = q.get('spiral') !== '0';
   const link = (label, v, s) => {
     const on = v === view && s === spiral;
-    return `<a class="${on ? 'on' : ''}" href="?view=${v}&spiral=${s ? 1 : 0}">${label}</a>`;
+    return `<a class="${on ? 'on' : ''}" href="?view=${v}&spiral=${s ? 1 : 0}${extra}">${label}</a>`;
   };
   document.querySelector('header').innerHTML = '<b>Стенд</b>'
     + link('Проба сбоку', 'side', true) + link('Проба сверху', 'top', true)
     + link('Обычный сбоку', 'side', false) + link('Обычный сверху', 'top', false);
   document.querySelector('main').innerHTML = SHOP.presets.map((p, i) =>
     `<figure><figcaption>${i + 1}. ${p.name} · ${Object.values(p.items).reduce((a, b) => a + b, 0)} шт</figcaption>`
-    + `<iframe loading="lazy" src="../../index.html?engine=webgl&splash=0&stand=${i}&view=${view}${spiral ? '&spiral=1' : ''}"></iframe></figure>`).join('');
+    + `<iframe loading="lazy" src="../../index.html?engine=webgl&splash=0&stand=${i}&view=${view}${spiral ? '&spiral=1' : ''}${extra}"></iframe></figure>`).join('');
 </script>
 </body>
 </html>

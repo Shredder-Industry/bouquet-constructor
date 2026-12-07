@@ -134,14 +134,19 @@ export function createWrap({ wraps, ribbons }) {
   /* the sheets are always built (hidden without a wrap), so a later wrap needs no rebuild: they wear the last paper chosen */
   let lastPaper = paperLook || lookOfWrap(Object.keys(wraps).find(k => lookOfWrap(k, wraps)), wraps);
   const paperMat = () => paperMaterial(lastPaper);
+  const LINING = '#f3ebdd';
+  const liningMat = () => paperMaterial({ ...lastPaper, key: `${lastPaper.key}:lining`, color: LINING, lit: true });
 
   /** heads: layout3d's heads; R: the dome's radius; footY: where the stems end (js/stage-size.js). Paper and stems
    * follow the heads; the bow only R */
   function set(heads, R, footY) {
     clearGroup(paper);
     const sheets = wrapGeomPaper(heads, R);
-    addMeshes(paper, sheets, paperMat());
-    if (typeof spiralSpikeShadeFrom === 'function') SHADE_FROM.value = spiralSpikeShadeFrom(sheets[0], heads, WRAP_GEOM_NU);
+    /* the sheet paper (js/paper-sheets.js, on with the spiral; ?sheets=0 off): the inner lining wears a light paper */
+    addMeshes(paper, sheets.filter(s => !s.inner), paperMat());
+    addMeshes(paper, sheets.filter(s => s.inner), liningMat());
+    paper.children.forEach((mesh, k) => { mesh.userData.inner = k >= sheets.filter(s => !s.inner).length; });
+    if (typeof spiralSpikeShadeFrom === 'function') SHADE_FROM.value = spiralSpikeShadeFrom(sheets[0], heads, sheets[0].nu || WRAP_GEOM_NU);
     paper.visible = Boolean(paperLook);
     setStems(heads, R, footY);
     clearGroup(bed);
@@ -210,7 +215,7 @@ export function createWrap({ wraps, ribbons }) {
     if (paperLook) lastPaper = paperLook;
     // «Без упаковки» only hides the sheets: they keep following the heads, ready for the next paper
     paper.visible = Boolean(paperLook);
-    paper.children.forEach(m => { m.material = paperMat(); });
+    paper.children.forEach(m => { m.material = m.userData.inner ? liningMat() : paperMat(); });
     bow.children.forEach(m => { m.material = ribbonMaterial(ribbonLook); });
     return changed;
   }
