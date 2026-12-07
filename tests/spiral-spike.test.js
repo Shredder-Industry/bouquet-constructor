@@ -286,6 +286,20 @@ test("spiral spike: a peony bunch domes higher than a rose bunch of the same cou
   assert.ok(rise({ peony_pink: 25 }) > rise({ rose_red: 25 }) * 1.5, `peony ${rise({ peony_pink: 25 }).toFixed(2)}, rose ${rise({ rose_red: 25 }).toFixed(2)}`);
 });
 
+/* a big peony bunch is a low lens as the roses' (the owner 2026-12-07: 140 peonies and 61 hydrangeas stood a pyramid) */
+test("spiral spike: a big peony bunch domes no higher than roses of the same count", () => {
+  const depth = items => {
+    const f = mixHeads(items).heads.filter(h => !h.filler);
+    const rim = Math.max(...f.map(h => Math.hypot(h.head.x, h.head.z)));
+    return (Math.max(...f.map(h => h.head.y)) - Math.min(...f.map(h => h.head.y))) / rim;
+  };
+  const rose = depth({ rose_red: 201 });
+  for (const items of [{ peony_pink: 201 }, { peony_pink: 80, peony_white: 60, hydrangea_blue: 61 }]) {
+    const d = depth(items);
+    assert.ok(d <= rose * 1.1, `${JSON.stringify(items)}: depth ${d.toFixed(2)} of the rim, roses ${rose.toFixed(2)}`);
+  }
+});
+
 test('spiral spike: every bouquet sits in a collar, roses too (the tall roomy cone read as a bowl on the stand)', () => {
   const flowersOf = items => mixHeads(items).heads.filter(h => !h.filler);
   for (const items of [{ rose_cream: 7, rose_powder: 2, eucalyptus: 3 }, { rose_red: 15, gypsophila: 3 }, { tulip_yellow: 4, tulip_lilac: 3 }]) {
