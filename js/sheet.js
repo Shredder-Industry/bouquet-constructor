@@ -11,7 +11,7 @@
     PEEK_H: 92,        // handle 20 + tabs 48 + air, px
     HALF_SHARE: .45,   // × the screen height
     FULL_GAP: 96,      // the bouquet strip left above the full panel, px
-    SHELF_H: 236,      // the workshop's default: handle, tabs, chips and one row of buckets, px
+    SHELF_H: 340,      // the workshop's default: handle, tabs, chips and one whole row of buckets on a 375 px phone, px
     FLICK_V: .5,       // px/ms: a release faster than this moves one position on
   });
   const ORDER = ['peek', 'half', 'full'];

@@ -59,8 +59,8 @@ test('panel heights follow the whole screen, not the area left by the keyboard o
 });
 
 test('the workshop opens the sheet one shelf high', () => {
-  assert.deepEqual(sheetHeights(844, 76, 236), { peek: 92, half: 236, full: 672 });
+  assert.deepEqual(sheetHeights(844, 76, 340), { peek: 92, half: 340, full: 672 });
   assert.equal(sheetHeights(400, 76, 900).half, sheetHeights(400, 76).full);   // clamped to full
   assert.equal(sheetHeights(844, 76, 10).half, 92);                           // and to peek
-  assert.equal(SHEET.SHELF_H, 236);
+  assert.equal(SHEET.SHELF_H, 340);
 });

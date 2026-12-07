@@ -27,6 +27,7 @@ html[data-catalogue="workshop"] .ws-row::-webkit-scrollbar{display:none}
 .ws-stem:nth-child(1){transform:translate(-14px,6px) rotate(-14deg)}
 .ws-stem:nth-child(3){transform:translate(14px,6px) rotate(14deg)}
 .ws-stem:nth-child(2){z-index:1}
+.ws-stem img{-webkit-user-drag:none;user-drag:none}
 .ws-stem img,.ws-stem svg,.ws-fly img,.ws-fly svg,.ws-drag img,.ws-drag svg{display:block;width:100%;height:100%;object-fit:contain}
 @media (hover:hover){.ws-bucket:not(:disabled):hover .ws-stem:nth-child(2){transform:translateY(-4px)}}
 

@@ -49,13 +49,35 @@
     requestAnimationFrame(step);
   }
 
+  /** What a redraw of the shelf must not lose: each row's sideways scroll (by its data-group) and which bucket or «−»
+   *  had the focus. @param {HTMLElement} shelf @returns {{scroll: Object<string, number>, focus: ?{cls: string, kind: string}}} */
+  function shelfSnapshot(shelf) {
+    const scroll = {};
+    shelf.querySelectorAll('.ws-row[data-group]').forEach(r => { scroll[r.dataset.group] = r.scrollLeft; });
+    const a = document.activeElement;
+    const focus = a && shelf.contains(a) && a.matches('.ws-bucket, .ws-minus')
+      ? { cls: a.classList.contains('ws-minus') ? 'ws-minus' : 'ws-bucket', kind: a.dataset.ws || a.dataset.kind } : null;
+    return { scroll, focus };
+  }
+  /** Puts back what shelfSnapshot kept after the shelf was redrawn. A «−» that is gone (the last one taken out) or a
+   *  bucket that is now disabled (a full bouquet) hands the focus to the kind's other button where it can. */
+  function shelfRestore(shelf, { scroll, focus }) {
+    shelf.querySelectorAll('.ws-row[data-group]').forEach(r => { if (scroll[r.dataset.group]) r.scrollLeft = scroll[r.dataset.group]; });
+    if (!focus) return;
+    const k = CSS.escape(focus.kind);
+    const bucket = shelf.querySelector(`.ws-bucket[data-ws="${k}"]`), minus = shelf.querySelector(`.ws-minus[data-kind="${k}"]`);
+    const order = focus.cls === 'ws-minus' ? [minus, bucket] : [bucket, minus];
+    order.find(b => b && !b.disabled)?.focus({ preventScroll: true });
+  }
+
   /**
    * @param {{shelf: HTMLElement, panel: HTMLElement, stage: HTMLElement, add: (kind: string) => boolean,
    *          popHtml: (kind: string) => string}} opts
    *   shelf: the element the buckets are rendered into; panel: where the stepper popover lives (its buttons and field
    *   are handled by the panel's own listeners); add: adds one flower, false when it could not (a full bouquet);
    *   popHtml: the stepper markup for a kind
-   * @returns {{refresh: () => void}} refresh: redraws an open stepper after the bouquet changed
+   * @returns {{refresh: () => void, closePop: () => void}} refresh: redraws an open stepper after the bouquet changed;
+   *   closePop: closes it (another tab was opened)
    */
   function initWorkshopShelf({ shelf, panel, stage, add, popHtml }) {
     let press = null;          // {id, kind, bucket, x0, y0, mouse, gesture, timer, ghost}
@@ -90,7 +112,8 @@
       el.style.left = `${Math.max(8, Math.min(p.width - el.offsetWidth - 8, b.left - p.left + b.width / 2 - el.offsetWidth / 2))}px`;
       el.style.top = `${Math.max(8, b.top - p.top - el.offsetHeight - 6)}px`;
       pop = { kind, el };
-      (el.querySelector('input') || el.querySelector('button'))?.focus();
+      /* a button, not the number field: a long press must not open the phone's keyboard */
+      (el.querySelector('button[data-d="1"]:not(:disabled)') || el.querySelector('button'))?.focus();
     }
 
     function endPress() {
@@ -126,6 +149,7 @@
     shelf.addEventListener('pointerdown', ev => {
       const bucket = ev.target.closest('.ws-bucket');
       if (!bucket || bucket.disabled || press || ev.button > 0) return;
+      swallowClick = false;   // a long press that ended without a click (a touch screen's context menu) left it set
       press = { id: ev.pointerId, kind: bucket.dataset.ws, bucket, x0: ev.clientX, y0: ev.clientY,
         mouse: ev.pointerType === 'mouse', gesture: 'pending', ghost: null };
       press.timer = setTimeout(() => {
@@ -155,6 +179,8 @@
     /* a second finger while one flower is out puts it back */
     addEventListener('pointerdown', ev => { if (press && press.gesture === 'lift' && ev.pointerId !== press.id) letGo(ev, true); }, true);
     shelf.addEventListener('contextmenu', ev => { if (ev.target.closest('.ws-bucket')) ev.preventDefault(); });
+    /* the browser's own drag of a photo would cancel the pointer before the flower is lifted */
+    shelf.addEventListener('dragstart', ev => { if (ev.target.closest?.('.ws-bucket')) ev.preventDefault(); });
 
     shelf.addEventListener('click', ev => {
       const bucket = ev.target.closest('.ws-bucket');
@@ -172,8 +198,11 @@
 
     return {
       refresh() { if (pop) pop.el.innerHTML = popHtml(pop.kind); },
+      closePop,
     };
   }
 
   root.initWorkshopShelf = initWorkshopShelf;
+  root.shelfSnapshot = shelfSnapshot;
+  root.shelfRestore = shelfRestore;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -266,10 +266,13 @@
   function renderShelf(shown, full) {
     const sections = shelfSections(KINDS, countOf, FLOWER_GROUPS, flowerGroup, !full)
       .map(s => ({...s, items: s.items.filter(i => shown.includes(i.kind))})).filter(s => s.items.length);
+    /* every change redraws the shelf: each row keeps its sideways scroll and a focused bucket keeps the focus */
+    const kept = shelfSnapshot($('catalog'));
     $('catalog').innerHTML = !sections.length
       ? `<p class="list-empty">В букете пока нет цветов. <button type="button" class="link" data-filter="all">Показать все</button></p>`
       : sections.map(s => `<section class="ws-section" aria-label="${esc(s.label)}"><p class="list-label">${esc(s.label)}</p>`
-        + `<div class="ws-row">${s.items.map(i => bucketHtml(i, preview(i.kind), `${rub(i.price)}`)).join('')}</div></section>`).join('');
+        + `<div class="ws-row" data-group="${s.key}">${s.items.map(i => bucketHtml(i, preview(i.kind), `${rub(i.price)}`)).join('')}</div></section>`).join('');
+    shelfRestore($('catalog'), kept);
     workshop?.refresh();
   }
 
@@ -468,6 +471,7 @@
       b.tabIndex = on ? 0 : -1;
       $(`p-${t}`).hidden = !on;
     }
+    workshop?.closePop();   // the bucket's stepper belongs to the flowers tab
     if (focus) $(`t-${name}`).focus();
     $(`t-${name}`).scrollIntoView({block:'nearest', inline:'nearest'});
     /* keep the tab bar where it was: a short panel must not leave the page scrolled past it */
