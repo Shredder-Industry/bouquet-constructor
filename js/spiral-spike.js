@@ -69,6 +69,8 @@
      normal, a sway of its own (degrees) and the paper's edge over the heads (× head). small: up to SMALL_N flowers, big:
      from BIG_N on, read between on log n. A kind not listed is a rose. The owner approved the table 2026-12-06 */
   const SMALL_N = 25, BIG_N = 51;
+  /* huge (a kind's own, optional): from HUGE_N on, read between big and huge on log n */
+  const HUGE_N = 101;
   /* rise: the share of the height scatter that lifts a head (the rest sinks it); .5 keeps the dome's height, more lifts
      heads over it (tulips: a lifted rim head stood over the centre in a loose bunch of sunflowers, a bowl) */
   const ROSE_LOOK = { dome: 1, dens: 1, jit: 0, lean: 1, normal: 1, sway: 0, paper: 0, rise: .5 };
@@ -89,6 +91,9 @@
     peony: {
       small: { dome: 2.6, dens: 1, jit: 0, lean: 1, normal: 1, sway: 0, paper: 0, rise: .5 },
       big: { dome: 2.2, dens: 1, jit: 0, lean: 1, normal: 1, sway: 0, paper: 0, rise: .5 },
+      /* a big bunch a low lens as the roses': the strong dome kept up to 201 stems stood a steep pyramid (140 peonies and
+         61 hydrangeas, the owner 2026-12-07: «букет становится как пирамида») */
+      huge: { dome: 1, dens: 1, jit: 0, lean: 1, normal: 1, sway: 0, paper: 0, rise: .5 },
     },
     /* 1–3 balls side by side at one height, 5–7 a flat cap */
     hydrangea: {
@@ -139,11 +144,12 @@
   root.SPIRAL_SPIKE_BLOOM_BASE = h => BLOOM_BASE[typeOf(h)] ?? P.sepal;
   const smallOf = n => (n <= SMALL_N ? 1 : n >= BIG_N ? 0 : Math.log(BIG_N / n) / Math.log(BIG_N / SMALL_N));
   /* a head's look for a bouquet of n flowers */
+  const hugeOf = n => (n <= BIG_N ? 0 : n >= HUGE_N ? 1 : Math.log(n / BIG_N) / Math.log(HUGE_N / BIG_N));
   function lookOf(h, n) {
     const prof = KIND_PROFILE[typeOf(h)];
     if (!prof) return ROSE_LOOK;
-    const s = smallOf(n);
-    return Object.fromEntries(Object.keys(ROSE_LOOK).map(k => [k, prof.big[k] + (prof.small[k] - prof.big[k]) * s]));
+    const s = smallOf(n), u = prof.huge ? hugeOf(n) : 0, huge = prof.huge || prof.big;
+    return Object.fromEntries(Object.keys(ROSE_LOOK).map(k => [k, prof.big[k] + (prof.small[k] - prof.big[k]) * s + (huge[k] - prof.big[k]) * u]));
   }
   /* the bouquet's look: its flowers' looks averaged (a mixed bunch is as much of each kind as it holds) */
   function bunchLook(flowers) {
