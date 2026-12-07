@@ -585,7 +585,7 @@
   /* the selected bud's card: its kind, how many of it, «Убрать» one or all of the kind, and where the kind stands
      (js/bouquet.js BOUQUET_PLACES, laid out by js/spiral-spike.js). The places show for a flower in a bouquet of two
      kinds of flower or more: in a monobouquet every bud is the same, and greenery keeps its collar */
-  const PLACES = [['centre', 'В центре'], ['ring', 'Кольцом'], ['edge', 'По краю'], ['mix', 'Вперемешку'], ['side', 'Сбоку']];
+  const PLACES = [['auto', 'Авто'], ['centre', 'В центре'], ['ring', 'Кольцом'], ['edge', 'По краю'], ['mix', 'Вперемешку'], ['side', 'Сбоку']];
   const flowerKinds = () => new Set(state.stems.filter(s => !KINDS[s.kind].filler).map(s => s.kind));
   function renderSelBar(sel) {
     const n = countOf(sel.kind);
@@ -596,18 +596,20 @@
     const placeable = !KINDS[sel.kind].filler && flowerKinds().size > 1;
     $('selPlace').hidden = !placeable;
     if (!placeable) return;
-    const on = state.place[sel.kind];
+    /* «Авто» is no place of the customer's: the bouquet's own order. Each chip shows its plan (js/place-thumb.js) */
+    const on = state.place[sel.kind] || 'auto', paper = WRAPS[state.wrap]?.front || null;
     $('placeChips').innerHTML = PLACES.map(([key, label]) =>
-      `<button type="button" data-place="${key}" aria-pressed="${on === key}">${label}</button>`).join('');
+      `<button type="button" data-place="${key}" aria-pressed="${on === key}">`
+      + `${thumbSvg(thumbPlan(KINDS, state.stems, sel.kind, key), paper)}${label}</button>`).join('');
   }
-  /* a chip puts the selected bud's kind there; the chip already on takes it off (the bouquet's own order again). The
+  /* a chip puts the selected bud's kind there; «Авто» or the chip already on takes it off (the bouquet's own order). The
      stems are handed over as a new list so the stage lays them out again (js/stage3d/relayout.js), where they stand */
   $('placeChips').addEventListener('click', ev => {
     const b = ev.target.closest('button[data-place]');
     const sel = selected && state.stems.find(s => s.id === selected);
     if (!b || !sel) return;
     const {[sel.kind]: was, ...others} = state.place;
-    const place = was === b.dataset.place ? others : {...others, [sel.kind]: b.dataset.place};
+    const to = b.dataset.place, place = to === 'auto' || was === to ? others : {...others, [sel.kind]: to};
     update({place, stems: [...state.stems]}, {rearrange: false});
   });
   /* all of the selected bud's kind out at once (61 hydrangeas were 61 taps on «−»), with the undo toast */

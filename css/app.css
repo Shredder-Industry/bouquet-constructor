@@ -110,13 +110,14 @@ body.returning .intro{display:none}
 /* the kind's place in the bouquet (js/app.js PLACES): a row of chips under the name, scrolled sideways on a phone */
 .sel-place{display:flex;flex-direction:column;gap:4px;padding:2px 0 2px}
 .sel-bar .place-chips{margin-inline:0 -6px;padding-inline:0 6px}
-.place-chips button{min-height:32px;padding:0 12px;font-size:13px}
+.place-chips button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px 0 6px;font-size:13px}
+.place-thumb{flex:none;display:block}
 /* a phone's stage is short and the card two rows: the hint and the label go, so it covers as little of the bouquet as it can */
 @media (max-width:959px){
   .sel-bar{gap:4px;padding:4px 4px 6px 12px;bottom:6px;left:6px;right:6px}
   .sel-bar:has(.sel-place:not([hidden])) .sel-top small,.sel-place>small{display:none}
   .sel-place{padding:0}
-  .place-chips button{min-height:30px;padding:0 10px}
+  .place-chips button{min-height:30px;padding:0 10px 0 5px;gap:5px}
 }
 .empty-note{position:absolute;inset:44px 24px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;pointer-events:none}
 .empty-note b{font:600 19px/24px var(--f-head)}
