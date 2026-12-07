@@ -12,6 +12,7 @@ import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
 import { createPaperHandles, paperHandlesWanted } from './paper-handles.js';
 import { TWEEN, tweenPlan, tweenShown, tweenSeen, tweenEase, tweenSway, tweenPoseOf, tweenDrawn } from './tween.js';
 import { relayoutNeeded, relayoutWrapped } from './relayout.js';
+import { tiltTarget, tiltStep } from './tilt.js';
 
 const QUALITY_KEY = 'bouquet-quality';
 const QUALITY_WINDOW_MS = 2000;   // qualityStep's window
@@ -117,6 +118,7 @@ export function createStage3d(opts) {
   /* glide: the camera moves to its new frame over the flowers' own motion, instead of jumping (stage 3) */
   /* dist: a distance to keep (a resize keeps the customer's zoom) instead of the fitted one */
   function fitCamera({ glide = false, dist: keep = null } = {}) {
+    unsway();
     const fromTarget = target.clone(), fromPos = camera.position.clone();
     const sameDome = !refitTo || refitTo.R === R;   // a new radius (a new bouquet) frames afresh, whatever the zoom
     if (refitTo) {
@@ -342,11 +344,62 @@ export function createStage3d(opts) {
     if (press && e.pointerId === press.pointerId) press = null;
   }
 
+  /* ---------- tilt («оживить», js/stage3d/tilt.js) ---------- */
+  /* the sway is an offset on top of the camera OrbitControls places: taken off before controls.update(), put back after.
+     Code that places the camera itself (fitCamera, setView) takes it off first, so it works from the camera's own place */
+  const DEG = Math.PI / 180, PHI_EDGE = .01;
+  const sway = { on: false, base: null, now: null, cur: { az: 0, el: 0 }, applied: { az: 0, el: 0 }, held: false, last: 0 };
+  function turnCamera(az, el) {
+    if (!az && !el) return;
+    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(target));
+    if (!s.radius) return;
+    s.theta += az * DEG;
+    s.phi = Math.min(Math.PI - PHI_EDGE, Math.max(PHI_EDGE, s.phi - el * DEG));
+    camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(s));
+    camera.lookAt(target);
+  }
+  function unsway() {
+    turnCamera(-sway.applied.az, -sway.applied.el);
+    sway.applied = { az: 0, el: 0 };
+  }
+  function onOrientation(e) {
+    if (e.beta === null || e.gamma === null) return;
+    sway.now = { beta: e.beta, gamma: e.gamma };
+    if (!sway.base) sway.base = sway.now;   // the way the phone is held now is the bouquet's rest
+  }
+  /** @param {boolean} on listen to the phone's tilt; off eases the bouquet back to rest */
+  function setTilt(on) {
+    if (on === sway.on) return;
+    sway.on = on;
+    sway.base = null;
+    sway.now = null;
+    if (on) addEventListener('deviceorientation', onOrientation);
+    else removeEventListener('deviceorientation', onOrientation);
+    markDirty();
+  }
+  /* one frame: called after the camera is placed for this frame, sway taken off before */
+  function stepSway(now) {
+    const dt = sway.last ? now - sway.last : 0;
+    sway.last = now;
+    /* a finger on the stage, a view flight or a camera glide own the camera: the sway eases out under them */
+    const held = pointers.size > 0 || !!fly || !!camGlide;
+    if (sway.held && !held) sway.base = null;   // let go: the phone's tilt now is the new rest
+    sway.held = held;
+    const goal = sway.on && sway.base && sway.now ? tiltTarget(sway.now.beta, sway.now.gamma, sway.base) : { az: 0, el: 0 };
+    const { next, changed } = tiltStep(sway.cur, goal, dt, held);
+    sway.cur = next;
+    turnCamera(next.az, next.el);
+    sway.applied = next;
+    if (changed) markDirty();
+  }
+
   /* ---------- views ---------- */
   /* a view asked for before the first bouquet has a size (a saved or linked top view) is kept and taken as the camera's
      first place when it fits, without a flight (a flight from nowhere would start at distance 0) */
   let viewBeforeFit = null;
   function setView(view) {
+    unsway();
+    if (view === 'top') setTilt(false);   // from straight above a sway only wobbles the plan
     applyPending();   // an undo brings the bouquet and its view together: fly to the new bouquet's frame, not the old one
     endCamGlide();    // a glide still running would land after the flight, back on the old view
     if (!R) { viewBeforeFit = view; return; }
@@ -414,8 +467,10 @@ export function createStage3d(opts) {
   function tick(now) {
     raf = requestAnimationFrame(tick);
     applyPending();
+    unsway();
     if (fly) stepFly(now); else controls.update();
     if (camGlide && !fly) stepCamGlide(now);
+    stepSway(now);
     if (tracks.size || budSway || tailSway) stepMotion(now);
     const drew = dirty;
     if (dirty) { renderer.render(scene, camera); dirty = false; lastTriangles = renderer.info.render.triangles; overlay?.frame(now); }
@@ -612,6 +667,7 @@ export function createStage3d(opts) {
 
   function dispose() {
     cancelAnimationFrame(raf);
+    removeEventListener('deviceorientation', onOrientation);
     overlay?.dispose();
     observer.disconnect();
     controls.dispose();
@@ -623,5 +679,5 @@ export function createStage3d(opts) {
   }
 
   /* moving(): heads are still on their way (checks and tests; the app does not need it) */
-  return { update, setView, snapshot, level: () => heads.level(), moving: () => tracks.size > 0, dispose };
+  return { update, setView, setTilt, snapshot, level: () => heads.level(), moving: () => tracks.size > 0, dispose };
 }

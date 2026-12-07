@@ -100,6 +100,10 @@ body.returning .intro{display:none}
 .pill{position:absolute;left:12px;bottom:10px;height:28px;padding:0 10px;border-radius:var(--r-pill);background:var(--surface);box-shadow:var(--sh-sm);
   font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px}
 .size-pill{left:auto;right:12px;font-weight:500}
+/* «оживить» (docs/superpowers/specs/2026-12-07-stage-wow-design.md): over the size pill; dark while the bouquet sways */
+.tilt-btn{position:absolute;right:12px;bottom:46px;transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.tilt-btn[aria-pressed="true"]{background:var(--text);color:var(--surface);border-color:var(--text)}
+.stage:has(.sel-bar:not([hidden])) .tilt-btn,.mini .tilt-btn{display:none}
 .sel-bar{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;
   padding:6px 6px 6px 14px;border-radius:22px;background:var(--surface);box-shadow:var(--sh-md);font-size:13px;line-height:16px}
 .sel-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3)}
@@ -289,6 +293,7 @@ body.ordering .shop,body.ordering .builder{display:none}
   .stage-tools{right:16px;top:16px}
   .pill{left:16px;bottom:16px}
   .size-pill{left:auto;right:16px}
+  .tilt-btn{right:16px;bottom:52px}
   .compact .pill{display:inline-flex}
   .expand{display:none}
   .sel-bar{left:auto;right:16px;bottom:16px;width:360px}
