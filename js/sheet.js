@@ -11,16 +11,18 @@
     PEEK_H: 92,        // handle 20 + tabs 48 + air, px
     HALF_SHARE: .45,   // × the screen height
     FULL_GAP: 96,      // the bouquet strip left above the full panel, px
+    SHELF_H: 236,      // the workshop's default: handle, tabs, chips and one row of buckets, px
     FLICK_V: .5,       // px/ms: a release faster than this moves one position on
   });
   const ORDER = ['peek', 'half', 'full'];
 
   /** @param {number} viewH the screen height @param {number} barH the order bar's height
+   * @param {number} [halfH] the default height instead of HALF_SHARE of the screen (the workshop's one shelf row)
    * @returns {{peek: number, half: number, full: number}} the panel's heights, px, peek <= half <= full */
-  function sheetHeights(viewH, barH) {
+  function sheetHeights(viewH, barH, halfH) {
     const peek = SHEET.PEEK_H;
     const full = Math.max(peek, Math.round(viewH - SHEET.FULL_GAP - barH));
-    const half = Math.min(full, Math.max(peek, Math.round(viewH * SHEET.HALF_SHARE)));
+    const half = Math.min(full, Math.max(peek, Math.round(halfH === undefined ? viewH * SHEET.HALF_SHARE : halfH)));
     return { peek, half, full };
   }
 
@@ -60,17 +62,18 @@
   const LABELS = { peek: 'свёрнута', half: 'наполовину', full: 'открыта' };
   /**
    * Wires the panel to the page on phones (< 960 px); does nothing wider.
-   * @param {{panel: HTMLElement, handle: HTMLElement, grips: HTMLElement[], bar: HTMLElement}} els
+   * @param {{panel: HTMLElement, handle: HTMLElement, grips: HTMLElement[], bar: HTMLElement, half?: number}} els
+   *   half: the default height instead of HALF_SHARE of the screen (js/workshop.js: one shelf row)
    * @returns {{set: (pos: 'peek'|'half'|'full') => void, get: () => string, refresh: () => void}}
    */
-  function initSheet({ panel, handle, grips, bar }) {
+  function initSheet({ panel, handle, grips, bar, half }) {
     const phone = matchMedia('(max-width:959px)');
     const html = document.documentElement;
     let pos = 'half', prev = 'half', heights = null, drag = null;
 
     const measure = () => {
       /* the whole screen, as 100dvh in the CSS: the keyboard and a pinch zoom only shrink the visible area */
-      heights = sheetHeights(innerHeight, bar.offsetHeight);
+      heights = sheetHeights(innerHeight, bar.offsetHeight, half);
     };
     const apply = () => {
       if (!phone.matches) { html.style.removeProperty('--sheet-h'); return; }

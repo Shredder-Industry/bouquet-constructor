@@ -57,3 +57,10 @@ test('only a clearly downward move on the list pulls the panel', () => {
 test('panel heights follow the whole screen, not the area left by the keyboard or a pinch zoom', () => {
   assert.doesNotMatch(fs.readFileSync('js/sheet.js', 'utf8'), /visualViewport/);
 });
+
+test('the workshop opens the sheet one shelf high', () => {
+  assert.deepEqual(sheetHeights(844, 76, 236), { peek: 92, half: 236, full: 672 });
+  assert.equal(sheetHeights(400, 76, 900).half, sheetHeights(400, 76).full);   // clamped to full
+  assert.equal(sheetHeights(844, 76, 10).half, 92);                           // and to peek
+  assert.equal(SHEET.SHELF_H, 236);
+});
