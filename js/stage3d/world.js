@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { sunPosition } from './sun.js';
+import { BACKGROUND, stageClear } from './clear.js';
 
-const BACKGROUND = '#f3eee9';
 const FLOOR_DROP = 2;          // the floor sits just under the stems' feet (scene units)
 const FLOOR_SPAN = 8;          // × R: wide enough for the longest shadow
 const SHADOW_SPAN = 1.8;       // × R: the sun's shadow box round the bouquet (before its size is known)
@@ -13,9 +13,10 @@ const SHADOW_AIR = .04;        // × the box's width: room round the fitted shad
 const PAPER_REACH = 1.3;   // × R: the paper's flare reaches past the heads
 const SHADOW_FOOT = 1.2;       // × the stems' depth below the binding, when that is the larger
 
-/** @param {HTMLCanvasElement} canvas @param {string} level a QUALITY level */
-export function createWorld(canvas, level) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+/** @param {HTMLCanvasElement} canvas @param {string} level a QUALITY level
+ *  @param {{transparent?: boolean}} [opts] transparent: the page behind the canvas shows through (a shop's backdrop) */
+export function createWorld(canvas, level, { transparent = false } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: transparent });
   /* shadows drawn once per change: the bouquet stands still between updates, only the camera moves (a phone could not
      afford a shadow pass every frame). The stage sets needsUpdate after every change */
   renderer.shadowMap.enabled = true;
@@ -23,7 +24,8 @@ export function createWorld(canvas, level) {
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.setClearColor(BACKGROUND);
+  const clear = stageClear(transparent);
+  renderer.setClearColor(clear.color, clear.alpha);
 
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -93,5 +95,5 @@ export function createWorld(canvas, level) {
   }
 
   setLevel(level);
-  return { renderer, scene, fit, setLevel, dispose, background: BACKGROUND };
+  return { renderer, scene, fit, setLevel, dispose, background: BACKGROUND, clear };
 }

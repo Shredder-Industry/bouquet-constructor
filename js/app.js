@@ -12,6 +12,10 @@
   const WEBGL_HEAD_POW = 1;   // heads by their centimetres on the WebGL stage (js/dome.js domeHeadSize)
   /* the heads drawn this much smaller against the paper and stems (picked by eye on a 100/75/50 % stand, the user 2026-12-05) */
   const WEBGL_HEAD_SCALE = .75;
+  /* the catalogue: the list of rows, or the florist's workshop shelf (js/workshop.js, the shop's or ?catalogue=) */
+  const CATALOGUE = catalogueMode(location.search, SHOP);
+  document.documentElement.dataset.catalogue = CATALOGUE;
+  let workshop = null;   // the shelf's gestures (js/workshop-ui.js), wired below once the panel is set up
   const SCENE = createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW, headScale: WEBGL_HEAD_SCALE});
   const {BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;   // drawHead, drawGift: the catalogue thumbnails
   /* the same key the flat stage saved under: a customer's old bouquet opens on the new stage */
@@ -190,7 +194,7 @@
     const canvas = document.getElementById('stage3dCanvas');
     document.getElementById('stageError').hidden = true;
     whenStage3d().then(({createStage3d}) => {
-      webgl = createStage3d({canvas, kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_DRAG_TILT_MAX, layoutOf: stems => SCENE.layout3d(stems, stageOpts()),
+      webgl = createStage3d({canvas, transparent: Boolean(SHOP.stage && SHOP.stage.transparent), kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_DRAG_TILT_MAX, layoutOf: stems => SCENE.layout3d(stems, stageOpts()),
         onPick: id => { selected = id; render(); },
         onDrag: (id, az, tilt) => { holdFrom(id); state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
         onDrop: id => putDown(id),
@@ -258,6 +262,20 @@
       `<button type="button" data-filter="${c.key}" aria-pressed="${c.key === flowerFilter}">${c.label}${c.n ? `<span class="badge">${c.n}</span>` : ''}</button>`).join('');
   }
 
+  /* the workshop's flower shelf: a row of buckets per flower group (js/workshop.js), the kinds the filter shows */
+  function renderShelf(shown, full) {
+    const sections = shelfSections(KINDS, countOf, FLOWER_GROUPS, flowerGroup, !full)
+      .map(s => ({...s, items: s.items.filter(i => shown.includes(i.kind))})).filter(s => s.items.length);
+    /* every change redraws the shelf: each row keeps its sideways scroll and a focused bucket keeps the focus */
+    const kept = shelfSnapshot($('catalog'));
+    $('catalog').innerHTML = !sections.length
+      ? `<p class="list-empty">В букете пока нет цветов. <button type="button" class="link" data-filter="all">Показать все</button></p>`
+      : sections.map(s => `<section class="ws-section" aria-label="${esc(s.label)}"><p class="list-label">${esc(s.label)}</p>`
+        + `<div class="ws-row" data-group="${s.key}">${s.items.map(i => bucketHtml(i, preview(i.kind), `${rub(i.price)}`)).join('')}</div></section>`).join('');
+    shelfRestore($('catalog'), kept);
+    workshop?.refresh();
+  }
+
   let renderedGifts = null;
   function renderCatalog() {
     const full = state.stems.length >= MAX_STEMS;
@@ -267,7 +285,8 @@
     const picked = flowerFilter === 'all' ? shown.filter(k => countOf(k)) : [];
     const rest = shown.filter(k => !picked.includes(k));
     renderFilters();
-    $('catalog').innerHTML = !shown.length
+    if (CATALOGUE === 'workshop') renderShelf(shown, full);
+    else $('catalog').innerHTML = !shown.length
       ? `<p class="list-empty">В букете пока нет цветов. <button type="button" class="link" data-filter="all">Показать все</button></p>`
       : (picked.length ? `<p class="list-label">В букете · ${picked.length}</p>${picked.map(row).join('')}<p class="list-label">Ещё цветы</p>` : '')
         + rest.map(row).join('');
@@ -452,6 +471,7 @@
       b.tabIndex = on ? 0 : -1;
       $(`p-${t}`).hidden = !on;
     }
+    workshop?.closePop();   // the bucket's stepper belongs to the flowers tab
     if (focus) $(`t-${name}`).focus();
     $(`t-${name}`).scrollIntoView({block:'nearest', inline:'nearest'});
     /* keep the tab bar where it was: a short panel must not leave the page scrolled past it */
@@ -520,8 +540,16 @@
   let mini = false, expanded = false, lastTabsTop = '';
   const phoneLayout = matchMedia('(max-width:959px)');
   /* on phones the stage fills the screen above the catalogue panel (js/sheet.js): no compact / mini sizes there */
-  const sheet = initSheet({panel: document.querySelector('.panel'), handle: $('sheetHandle'), grips: [$('sheetHandle'), $('tabs')], bar: $('bar')});
+  const sheet = initSheet({panel: document.querySelector('.panel'), handle: $('sheetHandle'), grips: [$('sheetHandle'), $('tabs')], bar: $('bar'),
+    half: CATALOGUE === 'workshop' ? SHEET.SHELF_H : undefined});
   let sheetBeforeCard = null;
+  /* the workshop's gestures: a tap or a drag adds one flower; the long-press stepper is the list's row for the kind */
+  workshop = CATALOGUE !== 'workshop' ? null : initWorkshopShelf({
+    shelf: $('catalog'), panel: document.querySelector('.panel'), stage: $('stageBox'),
+    add: kind => { const had = state.stems.length; setCount(kind, 1); return state.stems.length > had; },
+    popHtml: kind => rowItem({attr:'kind', key:kind, name:KINDS[kind].name, price:KINDS[kind].price, n:countOf(kind),
+      art:preview(kind), canAdd: state.stems.length < MAX_STEMS}),
+  });
   function layoutStage() {
     if (phoneLayout.matches) {
       stageCol.classList.remove('mini', 'compact');
