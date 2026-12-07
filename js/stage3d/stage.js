@@ -231,6 +231,7 @@ export function createStage3d(opts) {
 
   function onDown(e) {
     pointers.add(e.pointerId);
+    if (drag && pointers.size > 1 && e.pointerId !== drag.pointerId) { pinchOverDrag(); return; }
     // a second finger belongs to OrbitControls (pinch); only a lone first press may pick a head
     if (pointers.size > 1 || drag || fly) { press = null; return; }
     if (paperHandles) {
@@ -253,7 +254,8 @@ export function createStage3d(opts) {
     /* a head facing away from the camera is on the back of the dome: the finger moves it over the back, not through
        the bouquet to the front (pickDomeAngles' far crossing) */
     const far = new THREE.Vector3(h.dir.x, h.dir.y, h.dir.z).dot(camera.position.clone().sub(head)) < 0;
-    drag = { id: h.id, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, far, radius: head.length(), grab: null };
+    drag = { id: h.id, pointerId: e.pointerId, pointerType: e.pointerType, x0: e.clientX, y0: e.clientY, moved: false, far, radius: head.length(), grab: null,
+      at: { clientX: e.clientX, clientY: e.clientY, pageX: e.pageX, pageY: e.pageY } };
     /* the bud follows the finger on its own sphere: where the finger first touched it, and where its head was then */
     drag.from = { head, hit: sphereCross(rayAt(e), drag.radius, far) || head.clone() };
     /* a seated sprig is drawn lifted off its stem's angles: the offset between the stem's own angles and what the finger
@@ -270,6 +272,7 @@ export function createStage3d(opts) {
     if (handleDrag === e.pointerId) { paperHandles.drag(rayAt(e)); return; }
     if (press && e.pointerId === press.pointerId && moved(press, e)) press.moved = true;
     if (!drag || e.pointerId !== drag.pointerId) return;
+    drag.at = { clientX: e.clientX, clientY: e.clientY, pageX: e.pageX, pageY: e.pageY };
     if (!drag.moved && !moved(drag, e)) return;
     drag.moved = true;
     const ray = rayAt(e);
@@ -291,6 +294,22 @@ export function createStage3d(opts) {
       onDrop(d.id);
     }
     if (fitPending) fitCamera();
+  }
+
+  /* a second finger while a bud is held: the customer is pinching, not moving the bud. Zoomed in close, the whole screen
+     is buds, so the first finger always caught one and the camera never got the pinch: the bud is put down where it is
+     and the first finger is handed to OrbitControls (it never saw it: the controls were off), so this finger and that
+     one make its pinch */
+  function pinchOverDrag() {
+    const d = drag;
+    endDrag({ pointerId: d.pointerId }, true);
+    press = null;
+    if (fly || !controls.enabled) return;
+    try {
+      controls._onPointerDown({ pointerId: d.pointerId, pointerType: d.pointerType, button: 0, ...d.at });
+    } catch (err) {
+      console.warn('stage3d: the held finger could not be handed to the camera', err);
+    }
   }
 
   /* a point of the paper's edge let go (?shape=1) */
