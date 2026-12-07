@@ -1,0 +1,234 @@
+/* «Ателье» — the Sana Flowers builder skin (docs/superpowers/specs/2026-12-07-atelier-ui-design.md).
+   Loaded after app.css, which keeps the layout (the phone sheet, the banner offsets, the stage insets); this file sets the
+   look: milk, peony, stem green and terracotta, Tenor Sans over Inter Tight, a "petal" corner (three round, one sharp).
+   Only transform and opacity move. */
+
+/* ---------- tokens ---------- */
+:root{
+  --bg:#FAF6F0; --surface:#FFFCF7; --surface2:#F1E9DE;
+  --peony:#EBC3B8; --peony-soft:#F6E2DB; --sage-soft:#E3E8DE;
+  --stem:#1E3A2F; --terra:#A8502F; --text:#1E2A24; --text2:#5F6761;
+  --line:#E6DDD1; --line-strong:#CFC2B2;
+  --umber:#6B2E1C;                         /* text on the peony mat */
+
+  --brand:var(--terra); --stage:var(--peony);
+  --acc:var(--stem); --acc-ink:var(--bg); --acc-soft:var(--peony-soft);
+  --cta:var(--stem); --cta-ink:var(--bg);
+  --ok-bg:var(--sage-soft); --ok:#2F5141; --warn-bg:var(--peony-soft); --warn:#7E3920; --err-bg:#F4D9CF; --err:#922D1A;
+  --toast:var(--text); --toast-ink:var(--bg);
+
+  --f-head:"Tenor Sans","Trebuchet MS",sans-serif;
+  --f-ui:"Inter Tight","Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+
+  --r-sm:10px; --r-md:14px; --r-lg:22px; --r-xl:30px;
+  --r-leaf-sm:14px 14px 14px 3px; --r-leaf:22px 22px 22px 4px; --r-leaf-lg:30px 30px 30px 6px;
+  --ease:cubic-bezier(.22,1,.36,1); --spring:cubic-bezier(.34,1.56,.64,1);
+  --dur-fast:160ms; --dur:240ms;
+
+  --sh-sm:0 1px 2px rgba(60,40,30,.06),0 2px 8px -4px rgba(60,40,30,.10);
+  --sh-md:0 20px 40px -22px rgba(70,40,30,.32);
+  --sh-bar:none;
+}
+/* the splash keeps its serif: only the builder moves to Tenor Sans */
+#splash{--f-head:"Cormorant Garamond","Cormorant",Georgia,serif}
+
+/* ---------- base ---------- */
+body{font:400 15px/22px var(--f-ui);letter-spacing:-.005em}
+:focus-visible{outline:2px solid var(--stem);outline-offset:2px}
+.display{font:400 30px/1.12 var(--f-head);letter-spacing:.01em}
+.display em{font-style:normal;color:var(--terra)}
+/* a line of context, not a tracked kicker */
+.eyebrow{font:500 13px/18px var(--f-ui);letter-spacing:0;text-transform:none;color:var(--text2)}
+.lead{color:var(--text2)}
+.link{color:var(--stem);font-weight:600}
+
+/* ---------- buttons ---------- */
+.btn{font:500 14px/1 var(--f-ui);border-color:var(--line-strong);background:var(--surface);
+  transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease)}
+.btn:hover{border-color:var(--text)}
+.btn.sm{font-size:13px}
+.btn.cta{border-radius:var(--r-pill);font:600 15px/1 var(--f-ui);letter-spacing:.01em}
+.btn.cta:hover{filter:none;background:#17302A}
+.icon-btn{border:0;background:var(--surface);box-shadow:var(--sh-sm);transition:background-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease)}
+.icon-btn:hover{background:var(--bg)}
+:is(.btn,.icon-btn,.add,.stepper button,.chips button,.seg button,.tabs button,.combo,.opt,.rib,.bar-sum):active{transform:scale(.96)}
+
+/* ---------- stage ---------- */
+.stage{background:var(--peony)}
+.stage canvas#stage3dCanvas,.stage svg#stage{border-radius:var(--r-leaf);box-shadow:0 24px 40px -28px rgba(107,46,28,.45)}
+.mini .stage canvas#stage3dCanvas{border-radius:var(--r-leaf-sm)}
+.seg{background:var(--surface);box-shadow:var(--sh-sm)}
+.seg button{font:500 13px/1 var(--f-ui);color:var(--text2);transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease),transform var(--dur-fast) var(--ease)}
+.seg button[aria-pressed="true"]{background:var(--stem);color:var(--bg);box-shadow:none}
+.seg button[aria-pressed="true"] small{color:color-mix(in oklab,var(--bg) 75%,transparent)}
+.real-btn{border:0;box-shadow:var(--sh-sm)}
+.real-btn .ic{color:var(--terra)}
+.tilt-btn[aria-pressed="true"]{background:var(--stem);color:var(--bg);border-color:var(--stem)}
+.pill{box-shadow:none;background:color-mix(in oklab,var(--surface) 80%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  font:400 12px/1 var(--f-head);letter-spacing:.08em;text-transform:uppercase;color:var(--text)}
+.pill .ic{width:16px;height:16px;color:var(--terra)}
+.sel-bar{border-radius:var(--r-leaf);background:var(--surface);box-shadow:var(--sh-md)}
+.sel-top b{font:400 15px/20px var(--f-head);letter-spacing:.02em}
+.sel-actions .btn{border-color:color-mix(in oklab,var(--terra) 55%,transparent);color:var(--terra)}
+.sel-actions .btn:hover{background:var(--terra);border-color:var(--terra);color:var(--surface)}
+.empty-note b{font:400 21px/1.2 var(--f-head);letter-spacing:.02em}
+.empty-note span{color:var(--text2)}
+.expand{font:500 12px/1 var(--f-ui);background:var(--surface)}
+
+/* banners: colour by meaning; app.css keeps their heights */
+.banner{border-radius:var(--r-md);font:500 13px/18px var(--f-ui)}
+.banner.ok .ic{color:var(--stem)}
+.banner.warn .ic,.banner.err .ic{color:var(--terra)}
+.banner button{font:600 13px/1 var(--f-ui)}
+
+/* ---------- sheet, tabs ---------- */
+.tabs{gap:8px;padding:6px var(--s-4) 12px;border-bottom:0;background:var(--bg)}
+.tabs button{height:38px;padding:0 16px;border:1px solid var(--line-strong);border-radius:var(--r-pill);color:var(--text);
+  font:500 14px/1 var(--f-ui);transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease),border-color var(--dur) var(--ease),transform var(--dur-fast) var(--ease)}
+.tabs button:hover{border-color:var(--text)}
+.tabs button[aria-selected="true"]{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:500}
+.tab-n{font-weight:600;color:var(--terra)}
+.tabs button[aria-selected="true"] .tab-n{color:var(--peony)}
+.tabpanel h2{font:400 17px/22px var(--f-head);letter-spacing:.1em;text-transform:uppercase}
+.tabpanel h2 small{font:500 12px/18px var(--f-ui);letter-spacing:0;text-transform:none}
+.tabpanel:not([hidden]){animation:panel-in .32s var(--ease)}
+@keyframes panel-in{from{opacity:0;transform:translateY(6px)}}
+
+/* chips */
+.chips button{min-height:36px;border-color:var(--line);font:500 13.5px/1 var(--f-ui);
+  transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease),border-color var(--dur) var(--ease),transform var(--dur-fast) var(--ease)}
+.chips button:hover{border-color:var(--line-strong)}
+.chips button[aria-pressed="true"]{background:var(--stem);border-color:var(--stem);color:var(--bg)}
+.badge{background:var(--terra);color:var(--surface);font-weight:600}
+.chips button[aria-pressed="true"] .badge{background:var(--peony);color:var(--text)}
+
+/* catalog: no boxes, air between rows, a petal tile in turning tones */
+.list{gap:6px}
+.list-label{font:400 12px/16px var(--f-head);letter-spacing:.14em;text-transform:uppercase;color:var(--text2);margin-top:var(--s-3)}
+.row-item{padding:6px 0;border:0;border-radius:0;background:transparent;gap:14px}
+.thumb{width:62px;height:62px;border-radius:var(--r-leaf-sm);background:var(--peony-soft)}
+.row-item:nth-of-type(3n+2) .thumb{background:var(--sage-soft)}
+.row-item:nth-of-type(3n) .thumb{background:var(--surface2)}
+.thumb img,.thumb svg{transition:transform .5s var(--ease)}
+.row-text b{font:400 16px/21px var(--f-head);letter-spacing:.02em}
+.row-text span{font-weight:600;color:var(--terra)}
+.row-item.on .row-text b::before{content:"";display:inline-block;width:6px;height:6px;margin-right:8px;border-radius:50%;background:var(--terra);vertical-align:middle;transform:translateY(-2px)}
+.add{border-color:var(--line-strong);background:var(--surface);font:600 13px/1 var(--f-ui);
+  transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease),border-color var(--dur) var(--ease),transform var(--dur-fast) var(--ease)}
+.add:hover{background:var(--stem);border-color:var(--stem);color:var(--bg)}
+.stepper{gap:4px;background:transparent;color:var(--text)}
+.stepper button{width:36px;height:36px;border-radius:50%;background:var(--surface2);transition:background-color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease)}
+.stepper button:last-child{background:var(--stem);color:var(--bg)}
+.stepper button:hover{background:var(--line)}
+.stepper button:last-child:hover{background:#17302A}
+.stepper output,.stepper input{font-weight:600}
+.stepper input:focus{background:var(--surface2)}
+.stepper.pop{animation:stepper-in .42s var(--spring)}
+@keyframes stepper-in{from{transform:scale(.7);opacity:0}}
+.stepper output.bump,.stepper input.bump{animation:bump .35s var(--spring)}
+@keyframes bump{40%{transform:translateY(-4px) scale(1.2)}}
+.list-empty{border-color:var(--line-strong);border-radius:var(--r-leaf)}
+@media (hover:hover){.row-item:hover .thumb img,.row-item:hover .thumb svg{transform:scale(1.06)}}
+
+/* ---------- presets: one wide, the rest in two columns ---------- */
+.combos{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.combo{border:0;border-radius:var(--r-leaf);background:var(--surface);box-shadow:var(--sh-sm);
+  transition:box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.combo:hover{border-color:transparent;box-shadow:var(--sh-md);transform:translateY(-2px)}
+.combo:first-child{grid-column:1 / -1}
+.combo:first-child .cthumbs{height:128px;background:var(--peony)}
+.combo:first-child .ct{width:68px;height:68px}
+.combo:first-child .cn{font-size:19px;line-height:24px}
+.cthumbs{background:var(--peony-soft)}
+.combo:nth-child(3n) .cthumbs{background:var(--sage-soft)}
+.ct{border-color:var(--surface)}
+.combo .cn{font:400 16px/21px var(--f-head);letter-spacing:.02em}
+.combo .cp{font-weight:600;color:var(--terra)}
+.combo[aria-pressed="true"]{border-color:transparent;box-shadow:0 0 0 2px var(--stem)}
+.tag{background:var(--terra);color:var(--surface);font-weight:600;font-size:10.5px;letter-spacing:.1em}
+
+/* ---------- wrap, ribbons, card ---------- */
+.opt{border:0;border-radius:var(--r-leaf-sm);background:var(--surface);box-shadow:var(--sh-sm);transition:box-shadow var(--dur) var(--ease),transform var(--dur-fast) var(--ease)}
+.opt:hover{box-shadow:var(--sh-md)}
+.opt[aria-pressed="true"]{box-shadow:0 0 0 2px var(--stem)}
+.opt i{width:44px;height:44px;border-radius:var(--r-leaf-sm)}
+.opt span{font-weight:500}
+.opt small{font-weight:500}
+.rib{font-weight:500}
+.rib i{transition:box-shadow var(--dur) var(--ease)}
+.rib[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--stem)}
+.seg.wide{background:var(--surface2);box-shadow:none}
+.card-field label{font-weight:500}
+.card-field textarea{font:400 16px/24px var(--f-ui);background:var(--surface);border-color:var(--line-strong);border-radius:var(--r-leaf)}
+.card-field textarea:focus-visible{outline-color:var(--stem)}
+
+/* ---------- order bar: a stem-green capsule drawn inside the full-width bar (js/sheet.js measures the bar) ---------- */
+.bar{background:var(--bg);border-top:0;box-shadow:none;padding-left:calc(var(--s-4) + 12px)}
+.bar::before{content:"";position:absolute;z-index:-1;inset:6px 10px calc(6px + env(safe-area-inset-bottom,0px));
+  border-radius:var(--r-leaf-lg);background:var(--stem);box-shadow:0 18px 30px -18px rgba(30,58,47,.6)}
+.bar :focus-visible{outline-color:var(--peony)}
+.bar-sum{color:var(--bg)}
+.bar-sum small{font-weight:400;color:color-mix(in oklab,var(--bg) 72%,transparent)}
+.bar-sum b{font:400 24px/28px var(--f-head);letter-spacing:.03em;display:inline-block}
+.bar-sum .ic{color:var(--peony)}
+.bar-sum b.roll{animation:roll .5s var(--ease)}
+@keyframes roll{0%{transform:translateY(0);opacity:1}35%{transform:translateY(-40%);opacity:0}36%{transform:translateY(40%);opacity:0}100%{transform:none;opacity:1}}
+.bar .btn.cta{background:var(--peony);border-color:var(--peony);color:var(--text);border-radius:16px 16px 16px 4px}
+.bar .btn.cta:hover{background:#F1D1C8}
+.bar .btn.cta .ic{color:var(--text)}
+
+/* ---------- order view ---------- */
+.back{color:var(--stem);font-weight:600}
+.receipt{border:0;border-radius:var(--r-leaf-lg);background:var(--surface);box-shadow:var(--sh-md);padding:var(--s-5)}
+.receipt li .sum{font-weight:600}
+.receipt input[type=checkbox]{accent-color:var(--stem)}
+.total{font-weight:500}
+.total b{font:400 32px/1 var(--f-head);letter-spacing:.02em}
+.msg pre{background:var(--sage-soft);border-radius:18px 18px 18px 4px;font:400 14px/21px var(--f-ui)}
+
+/* ---------- live photo, toast ---------- */
+.real-dialog{border-radius:var(--r-leaf-lg);background:var(--surface)}
+.real-dialog::backdrop{background:rgba(40,28,24,.45);backdrop-filter:blur(4px)}
+.real-head h2{font:400 20px/1.2 var(--f-head);letter-spacing:.04em}
+.real-photo,.real-card .real-wait,.real-card .real-error{border-radius:var(--r-leaf)}
+.real-card figcaption{font-weight:500}
+.spinner{border-color:var(--line);border-top-color:var(--stem)}
+.toast{border-radius:16px 16px 16px 4px;font-weight:500}
+.toast button{color:var(--peony);font-weight:600}
+
+/* the 2D fallback scene breathes a little after each change */
+#stage.breathe{animation:breathe .7s var(--ease)}
+#stage{will-change:transform,translate,scale;transform-origin:50% 50%}
+@keyframes breathe{40%{transform:scale(1.015)}}
+
+/* ---------- desktop ---------- */
+@media (min-width:960px){
+  .shop{border-bottom:0}
+  .logo{display:none}
+  .shop h1{font:400 22px/1 var(--f-head);letter-spacing:.24em;text-transform:uppercase}
+  .tagline{font-size:12px;margin-top:6px}
+  .steps{font-weight:500;color:var(--text2)}
+  .steps b{background:var(--peony);color:var(--text);font-weight:600}
+  .display{font-size:46px;line-height:1.08}
+
+  .stage,.compact .stage{border-radius:var(--r-leaf-lg)}
+  /* the bouquet sits in the peony mat like a print in its passe-partout; the labels lie on the mat under it */
+  .stage canvas#stage3dCanvas{inset:68px 20px 52px;width:calc(100% - 40px);height:calc(100% - 120px)}
+  .pill{bottom:14px;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--umber);padding:0 6px}
+  .pill .ic{color:var(--umber)}
+  .tilt-btn{bottom:6px;right:auto;left:calc(50% - 22px)}
+  .sel-bar{bottom:60px}
+
+  .panel{border:0;background:var(--surface);box-shadow:var(--sh-md)}
+  .tabs{background:var(--surface);padding:16px var(--s-5) 10px}
+  .row-item{background:transparent}
+  .bar{background:var(--surface);border-top:0;padding:var(--s-4) var(--s-5) var(--s-4) calc(var(--s-5) + 12px)}
+  .bar::before{inset:8px 10px 10px}
+  .order .display{font-size:40px}
+}
+
+/* ---------- phone: the stage is full-bleed, the sheet a milk panel over it ---------- */
+@media (max-width:959px){
+  body:not(.ordering) .panel{background:var(--bg);box-shadow:0 -14px 30px -16px rgba(70,40,30,.35)}
+  .sheet-handle span{width:40px;background:var(--line-strong)}
+}
