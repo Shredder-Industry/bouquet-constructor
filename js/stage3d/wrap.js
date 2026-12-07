@@ -142,7 +142,7 @@ export function createWrap({ wraps, ribbons }) {
   function set(heads, R, footY) {
     clearGroup(paper);
     const sheets = wrapGeomPaper(heads, R);
-    /* SPIKE (?sheets=1, js/paper-sheets.js): the inner lining wears a light paper */
+    /* the sheet paper (js/paper-sheets.js, on with the spiral; ?sheets=0 off): the inner lining wears a light paper */
     addMeshes(paper, sheets.filter(s => !s.inner), paperMat());
     addMeshes(paper, sheets.filter(s => s.inner), liningMat());
     paper.children.forEach((mesh, k) => { mesh.userData.inner = k >= sheets.filter(s => !s.inner).length; });

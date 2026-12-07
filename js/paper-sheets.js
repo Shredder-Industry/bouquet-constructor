@@ -1,13 +1,15 @@
-/* SPIKE (?sheets=1, with the spiral spike): the paper made of sheets, as florists wrap (the owner chose «В», 2026-12-07):
-   an inner light lining that stands against the rim flowers with a soft wave on top, so no gap down to the stems shows,
-   and round it overlapping kraft sheets whose corners stand up over the flowers. Both follow the fitted cone
-   (wrapGeomPaperShape), so from above it is still a circle growing with the count. Throwaway: it replaces wrapGeomPaper
-   only with the flag; the stage (js/stage3d/wrap.js) draws a sheet marked inner with a light paper. */
+/* The paper on the WebGL stage with the spiral layout, made of sheets as florists wrap (the owner chose it 2026-12-07,
+   «Да, лучше»; on by default since then, ?sheets=0 gives back the one-piece paper, ?spiral=0 turns it off with the
+   spiral). An inner light lining stands against the rim flowers with a soft wave on top, so no gap down to the stems
+   shows; round it overlapping kraft sheets whose corners stand up over the flowers. Both follow a cone hugging the
+   flowers, so from above it is still a circle growing with the count. The greenery stands in the valleys between the
+   corners, in the gaps between rim flowers; the rim flowers lean out over the paper. It replaces wrapGeomPaper,
+   wrapGeomShapeOf, wrapGeomSeatGreens and domePackHeads from spiralSpikePatch(); the stage (js/stage3d/wrap.js) draws a
+   sheet marked inner with a light paper. Tests: tests/paper-sheets.test.js, tests/paper-stems-switches.test.js. */
 (function (root) {
   const q = new URLSearchParams(root.location ? root.location.search : '');
-  if (q.get('sheets') !== '1' || typeof root.wrapGeomPaperShape !== 'function') return;
+  if (q.get('spiral') === '0' || q.get('sheets') === '0' || typeof root.wrapGeomPaperShape !== 'function') return;
   root.PAPER_SHEETS = true;
-  const num = (k, d) => (q.has(k) && Number.isFinite(+q.get(k)) ? +q.get(k) : d);
 
   /* the owner's narrower cone was for the one-sheet paper: the sheets stand on the fitted one. A trim of nothing keeps the
      greenery's rules under it (js/spiral-spike.js: a sprig shows over the edge and may hang out from under the collar);
@@ -19,7 +21,7 @@
      rim, the inside of the lining showed between them and the paper as a grey ring from above (2026-12-07) */
   const RIM_FROM = .55;                    // share of the rim's distance off the axis where the lean out starts
   const RIM_MIDDLE = 2;                    // flowers inside RIM_FROM a bunch needs before its rim leans out
-  const RIM_TILT = num('rimTilt', 28) * Math.PI / 180, RIM_UP = num('rimUp', .18), RIM_OUT = num('rimOut', 0);   // at the rim; × a head's size (pushed out .15, the outermost rose stood apart from the rest seen from above, 2026-12-07)
+  const RIM_TILT = 28 * Math.PI / 180, RIM_UP = .18, RIM_OUT = 0;   // at the rim; × a head's size (pushed out .15, a rim rose stood apart from the rest seen from above, 2026-12-07)
   function leanRim(heads) {
     const flowers = heads.filter(h => !h.filler);
     const rim = Math.max(1e-6, ...flowers.map(h => Math.hypot(h.head.x, h.head.z)));
@@ -45,16 +47,24 @@
     patch.apply(this, arguments);
     const pack = root.domePackHeads;
     root.domePackHeads = (...args) => leanRim(pack(...args));
+    /* the valleys first; the spiral's own seating only for a sprig none of them takes. Seated by the spiral first, under
+       the hugging cone its search found almost no place and tried every one (700 ms on Нежный), and the valleys then
+       moved the sprig anyway; seating runs on every frame of a bloom's drag (js/stage3d/stage.js) */
     const seat = root.wrapGeomSeatGreens;
-    root.wrapGeomSeatGreens = (heads, R) => inValleys(seat(heads, R), R);
+    root.wrapGeomSeatGreens = (heads, R) => {
+      const valley = inValleys(heads, R);
+      const rest = seat(heads.filter((h, i) => valley[i] === h), R);
+      let k = 0;
+      return heads.map((h, i) => (valley[i] === h ? rest[k++] : valley[i]));
+    };
   };
 
   /* the greenery stands in the valleys between the outer sheets' corners, as florists tuck eucalyptus between the
      wrap's sheets (the owner chose it 2026-12-07): its stem inside the paper, its top over the valley. Held under the
      hugging cone it was hidden in the paper */
-  const VALLEY_SHOW = num('show', 1.1);   // × its size: how far its top stands over the paper there
-  const VALLEY_RIM = num('valleyRim', 1);   // share of the paper's radius at its height where it stands
-  const VALLEY_LEAN = num('valleyLean', 50) * Math.PI / 180;   // its lean out off the vertical: nearer upright, its long branch's low leaves stood through the sheets
+  const VALLEY_SHOW = 1.1;   // × its size: how far its top stands over the paper there
+  const VALLEY_RIM = 1;   // share of the paper's radius at its height where it stands
+  const VALLEY_LEAN = 50 * Math.PI / 180;   // its lean out off the vertical: nearer upright, its long branch's low leaves stood through the sheets
   function inValleys(heads, R) {
     const flowers = heads.filter(h => !h.filler);
     if (!flowers.length || !heads.some(h => h.filler)) return heads;
@@ -66,7 +76,10 @@
     return heads.map(h => {
       if (!h.filler) return h;
       const a0 = Math.atan2(h.head.z, h.head.x);
-      const near = valleys.reduce((b, v) => (angleGap(v, a0) < angleGap(b, a0) ? v : b), valleys[0]);
+      /* the nearest valley, or the next one either side if that one is taken */
+      const nearest = valleys.reduce((b, v) => (angleGap(v, a0) < angleGap(b, a0) ? v : b), valleys[0]);
+      const step = 2 * Math.PI / n, free = valleys.filter(v => !used.get(v) && angleGap(v, a0) <= angleGap(nearest, a0) + step + 1e-9);
+      const near = used.get(nearest) && free.length ? free.reduce((b, v) => (angleGap(v, a0) < angleGap(b, a0) ? v : b)) : nearest;
       /* a second sprig in one valley stands a little to its side */
       const k = used.get(near) || 0; used.set(near, k + 1);
       const a = between(near, rims) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .12;
@@ -86,9 +99,9 @@
     });
   }
   const VALLEY_RIMS = [VALLEY_RIM, .85, .75, .65, .55, .45];   // at the paper's very rim first: the owner wanted more greenery seen (2026-12-07)
-  const VALLEY_GROW = num('grow', 1.35);   // a seated sprig's size × this: the owner wanted more greenery seen (2026-12-07)
+  const VALLEY_GROW = 1.35;   // a seated sprig's size × this: the owner wanted more greenery seen (2026-12-07)
   const VALLEY_SCALES = [1, .85, .7, .55].map(k => k * VALLEY_GROW);
-  const VALLEY_OVER = num('over', .45);   // × R: how far over the flowers' top a sprig may stand
+  const VALLEY_OVER = .45;   // × R: how far over the flowers' top a sprig may stand
   /* in front of a rim bloom its top leaves lay over the bloom, seen from that side (Классика, Нежный, 2026-12-07): it
      stands in the gap between two rim blooms, as florists tuck greenery between them, a little round from its valley */
   const GAP_TURNS = [-.3, -.2, -.1, 0, .1, .2, .3];   // radians tried round its valley
@@ -102,12 +115,15 @@
      between them and the lining is behind the outer sheet) */
   function poke(s, shape, m, R) {
     return wrapGeomHeadPoints([s]).reduce((most, p) => {
-      const a = Math.atan2(p.z, p.x), edge = shape.edgeAt(a), top = paperTop(shape, m, a);
+      const a = Math.atan2(p.z, p.x), top = paperTop(shape, m, a);
       if (p.y >= top) return most;
-      const up = Math.max(0, Math.min(1, (p.y - shape.tieY) / (edge - shape.tieY)));
-      const wall = shape.radiusAt(Math.min(p.y, edge), a) + LAYERS.outer.out * R * Math.sqrt(up) + Math.max(0, p.y - edge) * LAYERS.outer.flare;
-      return Math.hypot(p.x, p.z) > wall ? Math.max(most, top - p.y) : most;
+      return Math.hypot(p.x, p.z) > outerWall(shape, R, p.y, a) ? Math.max(most, top - p.y) : most;
     }, -Infinity);
+  }
+  /* the outer sheets' face (their first, innermost sheet, folds and side curl left out) at a height and an angle */
+  function outerWall(shape, R, y, a) {
+    const edge = shape.edgeAt(a), up = Math.max(0, Math.min(1, (y - shape.tieY) / (edge - shape.tieY)));
+    return shape.radiusAt(Math.min(y, edge), a) + LAYERS.outer.out * R * Math.sqrt(up) + Math.max(0, y - edge) * LAYERS.outer.flare;
   }
   const angleGap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   /* the highest sheet over the paper's edge at an angle */
@@ -121,8 +137,8 @@
     return top;
   }
   const LAYERS = {
-    inner: { n: num('in', 6), spread: 1.3, lift: num('inLift', .3), base: num('inBase', -.1), kind: 'wave', out: .015, flare: .25, curl: .04, from: -.05 },
-    outer: { n: num('out', 7), spread: 1.45, lift: num('outLift', .7), base: num('outBase', -.4), kind: 'corner', out: .06, flare: num('flare', .7), curl: .12, from: 1 },
+    inner: { n: 6, spread: 1.3, lift: .3, base: -.1, kind: 'wave', out: .015, flare: .25, curl: .04, from: -.05 },
+    outer: { n: 7, spread: 1.45, lift: .7, base: -.4, kind: 'corner', out: .06, flare: .7, curl: .12, from: 1 },
   };
   const OUTER_TURN = .37;                 // radians: the outer sheets' corners stand between the lining's
   const CU = 14, CV = 18;                 // a sheet's grid, across and up
@@ -165,8 +181,8 @@
   /* the cone the sheets stand on: straight from the tie, just wide enough that no flower point stands out of it (the
      fitted cone's rim left a ring of empty paper round the roses, seen from above). Round, so from above a circle */
   const CLEAR = .06;   // × a mean flower's size off the farthest petal
-  const HUG_ABOVE = num('hug', 0);   // × a head's size over its centre: the bloom's points the paper is held off
-  const UPRIGHT = num('upright', .12);   // how much the paper still opens over the widest petal, per unit up
+  const HUG_ABOVE = 0;   // × a head's size over its centre: the bloom's points the paper is held off
+  const UPRIGHT = .12;   // how much the paper still opens over the widest petal, per unit up
   function hugCone(base, flowers, m) {
     const tieY = base.tieY, rt = base.radiusAt(tieY, 0);
     let k = 0, yc = tieY;
@@ -194,6 +210,13 @@
     /* and no sprig hangs from under the sheets (hang off): hung past them, its stem and leaves lay on their face */
     if (!hugged.has(o)) hugged.set(o, { ...o, shape: { ...hugCone(o.shape, flowers, meanSize(flowers, R)), hang: 0 } });
     return hugged.get(o);
+  };
+
+  /* the sheets' top and their outer face for a seated bunch, as the greenery is placed against them (tests read these) */
+  const geomOf = (heads, R) => ({ shape: wrapGeomShapeOf(heads, R).shape, m: meanSize(heads.filter(h => !h.filler), R) });
+  root.paperSheetsGeom = {
+    topAt: (heads, R, a) => { const { shape, m } = geomOf(heads, R); return paperTop(shape, m, a); },
+    wallAt: (heads, R, y, a) => outerWall(geomOf(heads, R).shape, R, y, a),
   };
 
   root.wrapGeomPaper = function (heads, R) {

@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- The stand: every ready bouquet (js/shop.js presets) on one sheet, side or top, with the spiral spike or without.
      Each frame opens the app with ?stand=N (js/app.js): the preset laid from a fixed seed, the stage alone, nothing saved.
-     Open from the dev server: /tools/spiral-checks/stand.html (?view=top, ?spiral=0) -->
+     Open from the dev server: /tools/spiral-checks/stand.html (?view=top, ?spiral=0); any other parameter of its address
+     (?sheets=0, ?swirl=0 …) is passed on to every frame -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -23,7 +24,8 @@
 <script src="../../js/shop.js"></script>
 <script>
   const q = new URLSearchParams(location.search);
-  const extra = q.has('sheets') ? `&sheets=${q.get('sheets')}` : '';
+  const pass = new URLSearchParams([...q].filter(([k]) => k !== 'view' && k !== 'spiral')).toString();
+  const extra = pass ? `&${pass}` : '';
   const view = q.get('view') === 'top' ? 'top' : 'side', spiral = q.get('spiral') !== '0';
   const link = (label, v, s) => {
     const on = v === view && s === spiral;

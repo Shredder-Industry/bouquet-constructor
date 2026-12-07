@@ -1,10 +1,11 @@
 <!doctype html>
-<!-- Before / after: each ready bouquet with the spiral spike's paper (left) and with the sheets probe ?sheets=1 (right).
+<!-- Before / after: each ready bouquet on the spiral stage as it was before 2026-12-07 (left: one-piece paper, straight
+     stems, all four switches off) and as it is now by default (right: sheet paper, live stems).
      Open from the dev server: /tools/spiral-checks/compare.html (?view=top, ?only=0,2,5) -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Бумага: было / стало</title>
+<title>Бумага и стебли: было / стало</title>
 <style>
   body { margin: 0; font: 14px/1.3 system-ui, sans-serif; background: #e6e6e6; color: #222; }
   header { display: flex; gap: 8px; align-items: center; padding: 6px 14px; position: sticky; top: 0; background: #e6e6e6; z-index: 1; }
@@ -30,7 +31,8 @@
   document.querySelector('header').innerHTML = '<b>Было → стало</b>'
     + `<a class="${view === 'side' ? 'on' : ''}" href="?view=side${tail}">Сбоку</a>`
     + `<a class="${view === 'top' ? 'on' : ''}" href="?view=top${tail}">Сверху</a>`;
-  const frame = (i, sheets) => `<iframe src="../../index.html?engine=webgl&splash=0&stand=${i}&view=${view}&spiral=1${sheets ? '&sheets=1' : ''}"></iframe>`;
+  const BEFORE = '&sheets=0&swirl=0&stemform=0&stemdetail=0';
+  const frame = (i, now) => `<iframe src="../../index.html?engine=webgl&splash=0&stand=${i}&view=${view}&spiral=1${now ? '' : BEFORE}"></iframe>`;
   document.querySelector('main').innerHTML = keep.map(i => {
     const p = SHOP.presets[i];
     return `<figure><figcaption>${i + 1}. ${p.name} <span>· было</span></figcaption>${frame(i, false)}</figure>`

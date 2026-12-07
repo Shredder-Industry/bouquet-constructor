@@ -637,6 +637,7 @@
     return stemTone(pair[0], 1 + (stemRand(h.id) - .5) * 2 * STALK_SPREAD);
   }
   /* stems: straight from inside the head through the binding point, then on straight below it (the hourglass) */
+  const STEM_MIN_DOWN = .3;   // × R: the least height over the tie a stem's spread below it is reckoned from
   function spiralStems(heads, R, footY) {
     const B = v(0, P.tie * R, 0);
     const SEGS = typeof WRAP_GEOM_STEM_SEGS !== 'undefined' ? WRAP_GEOM_STEM_SEGS : 6;
@@ -646,7 +647,9 @@
       const start = v(s.head.x - d.x * .3 * s.size, s.head.y - d.y * .3 * s.size, s.head.z - d.z * .3 * s.size);
       /* a head on the axis: a golden-angle hair off it, so its stem crosses too */
       const off = Math.hypot(start.x, start.z) > 1e-3 ? start : v(Math.cos(i * 2.4) * 2, start.y, Math.sin(i * 2.4) * 2);
-      const down = off.y - B.y, k = (B.y - footY) / Math.max(1e-6, down);
+      /* greenery alone stands at or under the tie: by its tiny (or negative) height over it the foot was thrown 10⁸ off
+         the axis. Every ready bouquet's heads stand .9 R or more over the tie, so this leaves them as they were */
+      const down = off.y - B.y, k = (B.y - footY) / Math.max(STEM_MIN_DOWN * R, down);
       const foot = v(B.x - (off.x - B.x) * k * .55, footY - (i % 3) * .03 * R, B.z - (off.z - B.z) * k * .55);
       const pts = [];
       const upper = SEGS - 2;
