@@ -124,3 +124,15 @@ test('the sink lowers every flower by its share, leaves the greenery and the sea
     });
   }
 });
+
+test('tulips sink 0.02 R whatever the count, a mixed bunch by the mean of its flowers', () => {
+  const tulips = n => Array.from({ length: n }, (_, i) => ({ kind: i % 2 ? 'tulip_yellow' : 'tulip_lilac' }));
+  const roses = n => Array.from({ length: n }, () => ({ kind: 'rose_red' }));
+  assert.ok(Math.abs(g.paperSheetsSinkOf(tulips(9)) - .02) < EPS);
+  assert.ok(Math.abs(g.paperSheetsSinkOf(tulips(51)) - .02) < EPS);
+  assert.ok(Math.abs(g.paperSheetsSinkOf(roses(20)) - .15) < EPS);
+  assert.ok(Math.abs(g.paperSheetsSinkOf([...tulips(10), ...roses(10)]) - (.02 + .15) / 2) < EPS);
+  const { seated, R } = stageFor(5);   // Сладкое утро: 9 tulips and gypsophila
+  const sunk = g.paperSheetsSink(seated, R);
+  sunk.forEach((h, i) => { if (!h.filler) assert.ok(Math.abs(h.head.y - (seated[i].head.y - .02 * R)) < EPS); });
+});
