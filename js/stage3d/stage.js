@@ -218,6 +218,16 @@ export function createStage3d(opts) {
     return ray.ray;
   }
   const moved = (p, e) => Math.hypot(e.clientX - p.x0, e.clientY - p.y0) >= TAP_PX;
+  /* where a ray crosses the sphere of radius r round the origin: its near crossing, or its far one (a bud on the back) */
+  function sphereCross(ray, r, far) {
+    const b = ray.origin.dot(ray.direction), c = ray.origin.lengthSq() - r * r, disc = b * b - c;
+    if (disc < 0) return null;
+    const t = -b + (far ? 1 : -1) * Math.sqrt(disc);
+    return t > 0 ? ray.origin.clone().addScaledVector(ray.direction, t) : null;
+  }
+  /* the heads as drawn: the bud under the finger where the finger has it (drag.head), the rest as laid */
+  const drawn = list => (drag && drag.head
+    ? list.map(h => (h.id === drag.id ? { ...h, head: { x: drag.head.x, y: drag.head.y, z: drag.head.z } } : h)) : list);
 
   function onDown(e) {
     pointers.add(e.pointerId);
@@ -244,6 +254,8 @@ export function createStage3d(opts) {
        the bouquet to the front (pickDomeAngles' far crossing) */
     const far = new THREE.Vector3(h.dir.x, h.dir.y, h.dir.z).dot(camera.position.clone().sub(head)) < 0;
     drag = { id: h.id, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, far, radius: head.length(), grab: null };
+    /* the bud follows the finger on its own sphere: where the finger first touched it, and where its head was then */
+    drag.from = { head, hit: sphereCross(rayAt(e), drag.radius, far) || head.clone() };
     /* a seated sprig is drawn lifted off its stem's angles: the offset between the stem's own angles and what the finger
        points at is kept, so the first move does not jump (js/pick.js pickGrab) */
     const stem = shown && shown.stems.find(s => s.id === h.id);
@@ -262,11 +274,15 @@ export function createStage3d(opts) {
     drag.moved = true;
     const ray = rayAt(e);
     const a = pickDomeAngles(ray.origin, ray.direction, drag.radius, drag.far, tiltMax, drag.grab, layout.sphere);
+    const at = sphereCross(ray, drag.radius, drag.far);
+    if (at) drag.head = drag.from.head.clone().add(at.sub(drag.from.hit));
     if (a) onDrag(drag.id, a.az, a.tilt);   // null: the sphere is behind the ray, the bud stays where it was
   }
 
   function endDrag(e, dropped) {
     const d = drag;
+    /* the bud stays where the finger left it: the layout after the drop glides it on from there, not from its old place */
+    if (d.head) layout = { ...layout, heads: drawn(layout.heads) };
     drag = null;
     controls.enabled = !fly;
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
@@ -408,6 +424,15 @@ export function createStage3d(opts) {
       shown = { stems, selectedId, wrapped };
       return;
     }
+    /* a bud dragged: only it moves (under the finger, drawn()), the rest wait for the drop, when the bouquet is laid out
+       again once. Laid out on every pointermove (the spiral's gather: ≈ 250 ms for 101 roses on a laptop), the drag
+       stuttered at a few frames a second */
+    if (drag && drag.moved && shown.wrapped === wrapped && onlyMoved(shown.stems, stems, drag.id)) {
+      shown = { stems, selectedId, wrapped };
+      if (tracks.size) drawMotion(performance.now());
+      else drawLaid(selectedId);
+      return;
+    }
     // other stems, or paper put on / taken off (the greenery is seated over the paper): laid out again
     const first = !shown;
     shown = { stems, selectedId, wrapped };
@@ -427,6 +452,17 @@ export function createStage3d(opts) {
     if (paperHandles) paperHandles.place(layout.heads, layout.R);
     if (tracks.size) drawMotion(performance.now());
     else { heads.set(layout.heads, id => rots.get(id), selectedId); renderer.shadowMap.needsUpdate = true; }
+  }
+
+  /* the same buds, one of them moved */
+  const onlyMoved = (was, now, id) => was.length === now.length
+    && was.every((s, i) => s === now[i] || (s.id === id && now[i].id === id && s.kind === now[i].kind));
+  /* the laid heads and their stems, the dragged bud where the finger has it */
+  function drawLaid(selectedId) {
+    const list = drawn(layout.heads);
+    heads.set(list, id => rots.get(id), selectedId);
+    wrap.setStems(list, layout.R, footY());
+    markDirty();
   }
 
   /* ---------- motion (js/stage3d/tween.js) ---------- */
@@ -465,8 +501,9 @@ export function createStage3d(opts) {
       list.push(tweenDrawn(meta, pose, dir));
     }
     if (tailSway) wrap.swayTails(tweenSway((now - tailSway.start) / TAIL_SWAY.ms, TAIL_SWAY.amp));
-    heads.set(list, id => rots.get(id), shown ? shown.selectedId : null);
-    wrap.setStems(list, layout.R, footY());
+    const shownList = drawn(list);
+    heads.set(shownList, id => rots.get(id), shown ? shown.selectedId : null);
+    wrap.setStems(shownList, layout.R, footY());
     markDirty();
   }
 
