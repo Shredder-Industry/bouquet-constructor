@@ -12,7 +12,7 @@ import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
 import { createPaperHandles, paperHandlesWanted } from './paper-handles.js';
 import { TWEEN, tweenPlan, tweenShown, tweenSeen, tweenEase, tweenSway, tweenPoseOf, tweenDrawn } from './tween.js';
 import { relayoutNeeded, relayoutWrapped } from './relayout.js';
-import { tiltTarget, tiltStep } from './tilt.js';
+import { tiltTarget, tiltStep, tiltPhi } from './tilt.js';
 
 const QUALITY_KEY = 'bouquet-quality';
 const QUALITY_WINDOW_MS = 2000;   // qualityStep's window
@@ -45,7 +45,7 @@ const BUSY_SHARE = .9;
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
   const found = { pickDomeAngles: typeof pickDomeAngles, pickGrab: typeof pickGrab, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
-    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, stageSizeKeepZoom: typeof stageSizeKeepZoom, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
+    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, stageSizeKeepZoom: typeof stageSizeKeepZoom, stageSizeMinDistance: typeof stageSizeMinDistance, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
     stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN,
     STAGE_SIZE_FILLER_WIDEN: typeof STAGE_SIZE_FILLER_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE, BLOOM_CUT_TIP: typeof BLOOM_CUT_TIP, photoTipOf: typeof photoTipOf };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
@@ -145,7 +145,7 @@ export function createStage3d(opts) {
     camera.far = R * 30;
     camera.updateProjectionMatrix();
     controls.target.copy(target);
-    controls.minDistance = R * 2;
+    controls.minDistance = stageSizeMinDistance(R, size ? size.topY : null, target.y);   // a single tall bloom: not from inside it
     // zooming out reaches the whole honest height, stems and all
     // round the target (pan is off), which sits above the honest middle: the larger half decides
     const whole = size ? Math.max(size.topY - target.y, target.y - size.footY) * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180) : 0;
@@ -162,6 +162,7 @@ export function createStage3d(opts) {
   /* the glide jumps to its end: the camera's target and place are the new frame's before anything else moves it */
   function endCamGlide() {
     if (!camGlide) return;
+    unsway();   // before the camera is placed: taking the sway off later would put back the glide's middle
     target.copy(camGlide.toTarget);
     controls.target.copy(target);
     camera.position.copy(camGlide.toPos);
@@ -182,6 +183,7 @@ export function createStage3d(opts) {
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    unsway();        // the zoom and the glide's end work from the camera's own place
     endCamGlide();   // the zoom is measured from where the camera is going, not from the middle of a glide
     const placed = R && camera.position.lengthSq() > 0;
     const prevFit = placed ? fitDistance() : 0, was = placed ? camera.position.distanceTo(target) : 0;
@@ -346,21 +348,26 @@ export function createStage3d(opts) {
 
   /* ---------- tilt («оживить», js/stage3d/tilt.js) ---------- */
   /* the sway is an offset on top of the camera OrbitControls places: taken off before controls.update(), put back after.
-     Code that places the camera itself (fitCamera, setView) takes it off first, so it works from the camera's own place */
+     Taking it off puts back the place the camera had before it (not a turn back: a sway clipped at the floor or the pole
+     would not undo exactly). Code that places the camera itself (fitCamera, setView, resize, endCamGlide) takes it off
+     first, so it works from the camera's own place */
   const DEG = Math.PI / 180, PHI_EDGE = .01;
-  const sway = { on: false, base: null, now: null, cur: { az: 0, el: 0 }, applied: { az: 0, el: 0 }, held: false, last: 0 };
-  function turnCamera(az, el) {
+  const sway = { on: false, base: null, now: null, cur: { az: 0, el: 0 }, held: false, last: 0, unswayed: null };
+  function swayCamera(az, el) {
     if (!az && !el) return;
     const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(target));
     if (!s.radius) return;
+    sway.unswayed = camera.position.clone();
     s.theta += az * DEG;
-    s.phi = Math.min(Math.PI - PHI_EDGE, Math.max(PHI_EDGE, s.phi - el * DEG));
+    s.phi = tiltPhi(s.phi, el, PHI_EDGE, controls.maxPolarAngle);   // never under the owner's horizon
     camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(s));
     camera.lookAt(target);
   }
   function unsway() {
-    turnCamera(-sway.applied.az, -sway.applied.el);
-    sway.applied = { az: 0, el: 0 };
+    if (!sway.unswayed) return;
+    camera.position.copy(sway.unswayed);
+    camera.lookAt(target);
+    sway.unswayed = null;
   }
   function onOrientation(e) {
     if (e.beta === null || e.gamma === null) return;
@@ -388,8 +395,7 @@ export function createStage3d(opts) {
     const goal = sway.on && sway.base && sway.now ? tiltTarget(sway.now.beta, sway.now.gamma, sway.base) : { az: 0, el: 0 };
     const { next, changed } = tiltStep(sway.cur, goal, dt, held);
     sway.cur = next;
-    turnCamera(next.az, next.el);
-    sway.applied = next;
+    swayCamera(next.az, next.el);
     if (changed) markDirty();
   }
 

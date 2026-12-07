@@ -46,3 +46,13 @@ export function tiltStep(cur, target, dtMs, held) {
   const changed = Math.abs(next.az - cur.az) > TILT.REDRAW || Math.abs(next.el - cur.el) > TILT.REDRAW;
   return { next, changed };
 }
+
+/**
+ * The camera's polar angle after a sway of `el` degrees up, kept between the pole and the camera's floor (the owner's
+ * horizon, 2026-12-07: the camera never goes under the bouquet's middle).
+ * @param {number} phi radians, 0 = straight above @param {number} el degrees, > 0 raises the camera
+ * @param {number} minPhi @param {number} maxPhi radians @returns {number}
+ */
+export function tiltPhi(phi, el, minPhi, maxPhi) {
+  return Math.min(maxPhi, Math.max(minPhi, phi - el * Math.PI / 180));
+}

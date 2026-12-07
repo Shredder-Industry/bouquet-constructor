@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TILT, tiltTarget, tiltStep } from '../js/stage3d/tilt.js';
+import { TILT, tiltTarget, tiltStep, tiltPhi } from '../js/stage3d/tilt.js';
+
+/* review of feat/stage-wow: at the 90° camera floor a backward tilt took the camera to 96°, under the owner's horizon */
+test('tiltPhi never takes the camera past the floor or the pole', () => {
+  const floor = Math.PI / 2, deg = Math.PI / 180;
+  assert.equal(tiltPhi(floor, -6, .01, floor), floor);                  // at the horizon: a tilt down stays there
+  assert.ok(Math.abs(tiltPhi(floor, 6, .01, floor) - (floor - 6 * deg)) < 1e-12);   // and up moves it up
+  assert.equal(tiltPhi(.02, 6, .01, floor), .01);                        // at the pole: stops at the edge
+  assert.ok(Math.abs(tiltPhi(1, 3, .01, floor) - (1 - 3 * deg)) < 1e-12);
+});
 
 const base = { beta: 40, gamma: 5 };
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;

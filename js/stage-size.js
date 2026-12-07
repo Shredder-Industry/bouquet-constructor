@@ -71,6 +71,18 @@
   }
 
 
+  /* the closest a pinch brings the camera: twice the dome's radius, and never so close from above that the camera (and
+     its near plane, R × .05 on the stage) sits inside the top of a tall single bloom framed to its own size */
+  const MIN_DIST_R = 2;
+  const MIN_DIST_AIR = 1.15;   // × the height of the top above the target
+  /** @param {number} R @param {number|null} topY the top of the heads @param {number} targetY where the camera looks
+   * @returns {number} OrbitControls' minDistance */
+  function stageSizeMinDistance(R, topY, targetY) {
+    const above = topY === null || topY === undefined ? 0 : topY - targetY;
+    return Math.max(R * MIN_DIST_R, above * MIN_DIST_AIR);
+  }
+
+  root.stageSizeMinDistance = stageSizeMinDistance;
   root.stageSizeOf = stageSizeOf;
   root.stageSizeKeepZoom = stageSizeKeepZoom;
   root.stageSizeShot = stageSizeShot;
@@ -78,6 +90,6 @@
   root.stageSizeRefit = stageSizeRefit;
   root.STAGE_SIZE_WIDEN = WIDEN;
   root.STAGE_SIZE_FILLER_WIDEN = FILLER_WIDEN;
-  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, stageSizeKeepZoom, stageSizeShot, STAGE_SIZE_SHOT: SHOT, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
+  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, stageSizeKeepZoom, stageSizeShot, STAGE_SIZE_SHOT: SHOT, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT, stageSizeMinDistance };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null : { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM });
