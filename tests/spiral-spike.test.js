@@ -351,3 +351,61 @@ test('spiral spike: a shuffle lays a mixed-size bouquet out anew, every seed its
     assert.equal(layouts.size, 4, `${Object.keys(items).join('+')}: ${layouts.size} layouts for 4 seeds`);
   }
 });
+
+/* the placement chips (js/app.js PLACES): a kind put in the centre, in a ring, on the edge, mixed through or to one side
+   stands there, whatever its size; a kind with no place set keeps the bouquet's own order */
+const MIX = { peony_pink: 80, peony_white: 60, hydrangea_blue: 61 };
+function placedHeads(items, place, shift = 0) {
+  let id = 0;
+  const stems = Object.entries(items).flatMap(([kind, n]) => Array.from({ length: n }, () => ({ id: ++id, kind, rot: 0, manual: false })));
+  const packed = dp.domePack(stems, kinds, { headSize: packSize, scaleOf, shift }).stems;
+  const R = dp.domePackRadius(packed, kinds, k => domeHeadSize(k), scaleOf);
+  return g.domePackHeads(packed, kinds, R, packSize, scaleOf, { place }).filter(h => !h.filler);
+}
+const radii = (heads, kind) => heads.filter(h => h.kind === kind).map(h => Math.hypot(h.head.x, h.head.z));
+const mean = list => list.reduce((t, x) => t + x, 0) / list.length;
+
+test('placement: pink peonies put in the centre stand inside the hydrangeas', () => {
+  const heads = placedHeads(MIX, { peony_pink: 'centre' });
+  assert.ok(Math.max(...radii(heads, 'peony_pink')) < Math.max(...radii(heads, 'hydrangea_blue')));
+  assert.ok(mean(radii(heads, 'peony_pink')) < mean(radii(heads, 'hydrangea_blue')) * .7);
+});
+
+test('placement: hydrangeas put on the edge ring the peonies', () => {
+  const heads = placedHeads(MIX, { hydrangea_blue: 'edge' });
+  const peonies = [...radii(heads, 'peony_pink'), ...radii(heads, 'peony_white')];
+  assert.ok(mean(radii(heads, 'hydrangea_blue')) > Math.max(...peonies) * .9);
+});
+
+test('placement: hydrangeas in a ring have peonies both inside and outside them', () => {
+  const heads = placedHeads(MIX, { hydrangea_blue: 'ring' });
+  const hyd = radii(heads, 'hydrangea_blue'), peonies = [...radii(heads, 'peony_pink'), ...radii(heads, 'peony_white')];
+  assert.ok(peonies.filter(r => r < Math.min(...hyd)).length >= 10, 'peonies inside the ring');
+  assert.ok(peonies.filter(r => r > Math.max(...hyd)).length >= 10, 'peonies outside the ring');
+});
+
+test('placement: hydrangeas mixed through stand from the middle to the rim', () => {
+  const heads = placedHeads(MIX, { hydrangea_blue: 'mix' });
+  const hyd = radii(heads, 'hydrangea_blue'), all = heads.map(h => Math.hypot(h.head.x, h.head.z));
+  const rim = Math.max(...all);
+  assert.ok(Math.min(...hyd) < rim * .3 && Math.max(...hyd) > rim * .8);
+  assert.ok(Math.abs(mean(hyd) - mean(all)) < rim * .1);
+});
+
+test('placement: hydrangeas to one side gather in one half of the bouquet', () => {
+  const heads = placedHeads(MIX, { hydrangea_blue: 'side' }).filter(h => h.kind === 'hydrangea_blue');
+  const c = heads.reduce((t, h) => { const a = Math.atan2(h.head.z, h.head.x); return { x: t.x + Math.cos(a), z: t.z + Math.sin(a) }; }, { x: 0, z: 0 });
+  const toward = Math.atan2(c.z, c.x);
+  const inHalf = heads.filter(h => Math.cos(Math.atan2(h.head.z, h.head.x) - toward) > 0).length;
+  assert.ok(inHalf >= heads.length * .9, `${inHalf} of ${heads.length} in one half`);
+});
+
+test('placement: a shuffle still lays a placed bouquet out anew', () => {
+  const layouts = new Set([0, 1, 2].map(shift => placesOf(placedHeads(MIX, { peony_pink: 'centre' }, shift))));
+  assert.equal(layouts.size, 3);
+});
+
+test('placement: no place set leaves the layout exactly as it was', () => {
+  assert.equal(placesOf(placedHeads(MIX, {})), placesOf(seededHeads(MIX, 0)));
+  assert.equal(placesOf(placedHeads(MIX, { hydrangea_blue: 'nowhere' })), placesOf(seededHeads(MIX, 0)));
+});

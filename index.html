@@ -69,8 +69,17 @@
       <span class="pill" id="countPill"></span>
       <span class="pill size-pill" id="sizePill" title="Примерный размер, точный подскажет флорист" hidden></span>
       <div class="sel-bar" id="selBar" hidden>
-        <span><b id="selName"></b><small>Перетащите, чтобы сдвинуть</small></span>
-        <button class="btn sm" id="removeSel" type="button">Убрать</button>
+        <div class="sel-top">
+          <span><b id="selName"></b><small>Перетащите, чтобы сдвинуть</small></span>
+          <div class="sel-actions">
+            <button class="btn sm" id="removeSel" type="button">Убрать</button>
+            <button class="btn sm" id="removeKind" type="button" hidden>Все <span id="removeKindN"></span></button>
+          </div>
+        </div>
+        <div class="sel-place" id="selPlace" hidden>
+          <small>Где стоят</small>
+          <div class="chips place-chips" id="placeChips" role="group" aria-label="Где стоят цветы этого вида"></div>
+        </div>
       </div>
       <div class="empty-note" id="emptyNote" hidden>
         <b>Букет пока пуст</b>

@@ -92,3 +92,9 @@ test('a link carries the layout version', () => {
 test('an old v2 link decodes with layout 0', () => {
   assert.equal(decodeBouquet(v2Code({ s: [['rose_red', 123, 413, -12, 1]] })).layout, 0);
 });
+
+test('a link keeps where each kind stands', () => {
+  const b = decodeBouquet(encodeBouquet({ ...state, place: { rose_red: 'edge', daisy: 'centre' } }));
+  assert.deepEqual(b.place, { rose_red: 'edge', daisy: 'centre' });
+  assert.deepEqual(decodeBouquet(encodeBouquet(state)).place, {});
+});
