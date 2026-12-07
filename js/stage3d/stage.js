@@ -25,6 +25,9 @@ const UP_AXIS = new THREE.Vector3(0, 1, 0);
 const SIDE_ELEV_DEG = 10;
 const SIDE_DIR = new THREE.Vector3(0, Math.sin(SIDE_ELEV_DEG * Math.PI / 180), Math.cos(SIDE_ELEV_DEG * Math.PI / 180));
 const TOP_DIR = new THREE.Vector3(0, 1, .001).normalize();   // a hair off the pole: OrbitControls cannot look straight down
+/* the lowest the camera goes: level with the bouquet's middle, never under it (the owner 2026-12-07: «в любом букете
+   можно заглянуть под букет») */
+const CAMERA_FLOOR_DEG = 90;
 const TARGET_Y = -.35;            // × R, until the bouquet's size is known
 const FRAME_MARGIN = 1.12;        // the framed height plus a little air above and below
 /* the frame runs from the top of the heads down past the tie by this share of the height above the tie: the rest of an
@@ -194,6 +197,7 @@ export function createStage3d(opts) {
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', onCancel);
   const controls = new OrbitControls(camera, canvas);
+  controls.maxPolarAngle = CAMERA_FLOOR_DEG * Math.PI / 180;
   controls.enableDamping = true;
   controls.enablePan = false;
   controls.addEventListener('change', markDirty);

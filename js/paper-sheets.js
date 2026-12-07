@@ -231,6 +231,14 @@
     }
     return pts[pts.length - 1][1];
   }
+  /* a kind the owner set apart: tulips stand nearly as they are (Сладкое утро, 9 tulips: 0.02 R, 2026-12-07). The rest by
+     the count; a mixed bunch sinks by the mean of its flowers */
+  const SINK_BY_KIND = [[/^tulip/, .02]];
+  function sinkOf(flowers) {
+    const byCount = sinkFor(flowers.length);
+    const each = flowers.map(h => (SINK_BY_KIND.find(([re]) => re.test(h.kind)) || [null, byCount])[1]);
+    return each.reduce((t, x) => t + x, 0) / Math.max(1, each.length);
+  }
   /* the lining's inner face (the innermost sheet, folds and curl left out) at a height and an angle */
   function innerWall(shape, R, y, a) {
     const edge = shape.edgeAt(a), up = Math.max(0, Math.min(1, (y - shape.tieY) / (edge - shape.tieY)));
@@ -253,7 +261,7 @@
   function sinkFlowers(heads, R) {
     const flowers = heads.filter(h => !h.filler);
     if (!flowers.length) return heads;
-    const { shape } = wrapGeomShapeOf(heads, R), m = meanSize(flowers, R), s = sinkFor(flowers.length) * R;
+    const { shape } = wrapGeomShapeOf(heads, R), m = meanSize(flowers, R), s = sinkOf(flowers) * R;
     const tops = Array.from({ length: TOP_BINS }, (_, i) => paperTop(shape, m, i / TOP_BINS * 2 * Math.PI));
     return heads.map(h => {
       if (h.filler) return h;
@@ -274,6 +282,7 @@
   /* ?sink=0: the flowers as seated, not sunk (to compare) */
   if (q.get('sink') !== '0') root.paperSheetsSink = sinkFlowers;
   root.paperSheetsSinkFor = sinkFor;
+  root.paperSheetsSinkOf = sinkOf;
 
   root.wrapGeomPaper = function (heads, R) {
     const flowers = heads.filter(h => !h.filler), m = meanSize(flowers, R);
