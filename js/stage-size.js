@@ -70,25 +70,14 @@
     return prevFit > 0 && was > 0 ? nextFit * was / prevFit : nextFit;
   }
 
-  /* real scale (the user 2026-12-06): fitted to itself, 9 roses filled the stage as 51 did and the count did not read.
-     A bouquet smaller than the reference, 51 roses (R ≈ 256 on the WebGL stage), keeps its size against it; a bigger one
-     is framed whole. Never smaller than REAL_SCALE_LEAST of the frame, so one rose is not a speck */
-  const REF_R = 256;
-  const REAL_SCALE_LEAST = .4;
-  /** @param {number} R the dome's radius @returns {number} ≥ 1, how much farther the camera stands than its own fit */
-  function stageSizeRealScale(R) {
-    if (!(R > 0)) return 1;
-    return Math.min(1 / REAL_SCALE_LEAST, Math.max(1, REF_R / R));
-  }
 
   root.stageSizeOf = stageSizeOf;
-  root.stageSizeRealScale = stageSizeRealScale;
   root.stageSizeKeepZoom = stageSizeKeepZoom;
   root.stageSizeShot = stageSizeShot;
   root.STAGE_SIZE_SHOT = SHOT;
   root.stageSizeRefit = stageSizeRefit;
   root.STAGE_SIZE_WIDEN = WIDEN;
   root.STAGE_SIZE_FILLER_WIDEN = FILLER_WIDEN;
-  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, stageSizeKeepZoom, stageSizeShot, STAGE_SIZE_SHOT: SHOT, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT, stageSizeRealScale, STAGE_SIZE_REF_R: REF_R };
+  if (inNode) module.exports = { stageSizeOf, stageSizeRefit, stageSizeKeepZoom, stageSizeShot, STAGE_SIZE_SHOT: SHOT, STAGE_SIZE_WIDEN: WIDEN, STAGE_SIZE_FILLER_WIDEN: FILLER_WIDEN, STAGE_SIZE_CM_PER_UNIT: CM_PER_UNIT };
 })(typeof window !== 'undefined' ? window : globalThis,
   typeof module !== 'undefined' && module.exports ? null : { DOME_HEAD_CM, DOME_HEAD_BASE, WRAP_GEOM });

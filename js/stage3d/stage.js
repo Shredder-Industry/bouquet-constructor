@@ -44,7 +44,7 @@ const BUSY_SHARE = .9;
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
   const found = { pickDomeAngles: typeof pickDomeAngles, pickGrab: typeof pickGrab, qualityStart: typeof qualityStart, qualityState: typeof qualityState,
-    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, stageSizeKeepZoom: typeof stageSizeKeepZoom, stageSizeRealScale: typeof stageSizeRealScale, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
+    qualityStep: typeof qualityStep, stageSizeRefit: typeof stageSizeRefit, stageSizeShot: typeof stageSizeShot, stageSizeKeepZoom: typeof stageSizeKeepZoom, QUALITY: typeof QUALITY, wrapGeomPaper: typeof wrapGeomPaper, WRAP_GEOM: typeof WRAP_GEOM,
     stageSizeOf: typeof stageSizeOf, STAGE_SIZE_WIDEN: typeof STAGE_SIZE_WIDEN,
     STAGE_SIZE_FILLER_WIDEN: typeof STAGE_SIZE_FILLER_WIDEN, BLOOM_CUT_SHARE: typeof BLOOM_CUT_SHARE, BLOOM_CUT_TIP: typeof BLOOM_CUT_TIP, photoTipOf: typeof photoTipOf };
   const missing = Object.keys(found).filter(name => found[name] === 'undefined');
@@ -111,7 +111,7 @@ export function createStage3d(opts) {
   const fitDistance = () => {
     const byWidth = R * DIST * Math.max(1, DIST_ASPECT / camera.aspect), f = framed();
     const own = f ? Math.max(byWidth, (f.top - f.bottom) / 2 * FRAME_MARGIN / Math.tan(FOV / 2 * Math.PI / 180)) : byWidth;
-    return own * stageSizeRealScale(R);   // a small bouquet looks small (js/stage-size.js)
+    return own;   // framed to its own size: docs/superpowers/specs/2026-12-07-stage-wow-design.md
   };
   /* the camera steps to the bouquet's size, keeping the way it looks (the first time, the trial's side view) */
   /* glide: the camera moves to its new frame over the flowers' own motion, instead of jumping (stage 3) */

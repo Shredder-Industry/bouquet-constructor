@@ -102,11 +102,9 @@ const { stageSizeKeepZoom } = require('../js/stage-size.js');
 test('a zoom of half the fit stays half after a resize', () => assert.equal(stageSizeKeepZoom(400, 800, 1000), 500));
 test('no previous fit: the new fit', () => assert.equal(stageSizeKeepZoom(0, 0, 1000), 1000));
 
-test('the camera keeps real scale: a bouquet smaller than the 51-rose reference stands back by R, never past the floor', () => {
-  const { stageSizeRealScale, STAGE_SIZE_REF_R } = require('../js/stage-size.js');
-  assert.equal(stageSizeRealScale(STAGE_SIZE_REF_R), 1);
-  assert.equal(stageSizeRealScale(STAGE_SIZE_REF_R * 2), 1);            // 201 roses: framed whole, as before
-  assert.equal(stageSizeRealScale(STAGE_SIZE_REF_R / 2), 2);            // half the radius looks half as big
-  assert.equal(stageSizeRealScale(STAGE_SIZE_REF_R / 10), 1 / .4);      // one rose is never a speck
-  assert.equal(stageSizeRealScale(0), 1);
+/* the bouquet is framed to its own size (docs/superpowers/specs/2026-12-07-stage-wow-design.md): real scale is gone */
+test('real scale is gone: no camera multiplier for a small bouquet', () => {
+  const sizes = require('../js/stage-size.js');
+  assert.equal(sizes.stageSizeRealScale, undefined);
+  assert.equal(sizes.STAGE_SIZE_REF_R, undefined);
 });
