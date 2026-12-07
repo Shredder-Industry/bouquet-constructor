@@ -406,9 +406,19 @@
      changes how it looks against the paper, not the flowers the florist cuts */
   const SIZE_SCENE = WEBGL_HEAD_SCALE === 1 ? SCENE
     : createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW});
+  /* the last measure, kept while the stems, seed and wrap are the same: a tap that only selects a bud re-rendered the pill,
+     and the whole layout behind it (the spiral's gather: ≈ 250 ms for 101 roses on a laptop) ran again for nothing */
+  let sizeMemo = null;
+  function stagedSize(pad) {
+    const opts = stageOpts();
+    if (sizeMemo && sizeMemo.stems === state.stems && sizeMemo.seed === opts.seed && sizeMemo.wrapped === opts.wrapped && sizeMemo.pad === pad) return sizeMemo.staged;
+    const staged = stageSizeOf(SIZE_SCENE.layout3d(state.stems, opts), KINDS, pad);
+    sizeMemo = {stems: state.stems, seed: opts.seed, wrapped: opts.wrapped, pad, staged};
+    return staged;
+  }
   function renderSizePill() {
     const pad = state.wrap === 'none' ? 0 : WRAP_PAD_CM;
-    const staged = stageSizeOf(SIZE_SCENE.layout3d(state.stems, stageOpts()), KINDS, pad);
+    const staged = stagedSize(pad);
     const size = staged && {height: staged.heightCm, diameter: staged.diameterCm};
     $('sizePill').hidden = !size;
     if (size) $('sizePill').textContent = `≈ ${size.height} см · Ø ${size.diameter} см`;
