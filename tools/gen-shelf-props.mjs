@@ -1,9 +1,9 @@
 /* Generate the Vverx shelf's paper rolls and ribbon spools with fal.ai Seedream (docs/superpowers/specs/2026-12-08-vverx-shelf-design.md,
-   step 2): one roll per wrap, one spool per ribbon, all in one studio look on a transparent background, so the shelf shows
+   step 2): one roll per wrap, one spool per ribbon, the handwritten card, all in one studio look on a transparent background, so the shelf shows
    the florist's own stock instead of colour swatches. Picked variants go to assets/shelf/ after the user has seen them.
 
    Usage (the key stays in .env.local, never in the repo):
-     node --env-file=.env.local tools/gen-shelf-props.mjs OUT_DIR [roll|spool|<name> ...]
+     node --env-file=.env.local tools/gen-shelf-props.mjs OUT_DIR [roll|spool|card|<name> ...]
    Writes OUT_DIR/<job>_<n>.png. Each image is a paid request. */
 
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -34,12 +34,19 @@ const JOBS = {
   spool_wine: spool('deep burgundy wine satin ribbon (#7A1F33) with a soft sheen'),
   spool_sage: spool('muted sage green satin ribbon (#8DA58F)'),
   spool_jute: spool('natural jute twine ribbon (#B99868), rough woven fibres'),
+  /* the card we write by hand: blank, no letters (the model scribbles fake ones), in Vverx's cream and copper */
+  card_envelope: `a small blank folded greeting card of thick cream cotton paper standing half open, `
+    + `a matching cream envelope leaning behind it sealed with a copper wax seal, ${LOOK}`,
+  card_sprig: `a small blank folded greeting card of thick cream cotton paper with a deckled edge, standing upright, `
+    + `tied with a thin dusty pink silk ribbon and a tiny sprig of eucalyptus tucked under the bow, ${LOOK}`,
+  card_flat: `a small blank flat greeting card of thick cream cotton paper lying slightly tilted on a cream envelope, `
+    + `a thin copper foil border around the card's edge, a single dried pink rose petal beside it, ${LOOK}`,
 };
 
 async function main() {
   const [out, ...picks] = process.argv.slice(2);
   const key = process.env.FAL_KEY;
-  if (!out || !key) throw new Error('usage: node --env-file=.env.local tools/gen-shelf-props.mjs OUT_DIR [roll|spool|<name> ...] (needs FAL_KEY)');
+  if (!out || !key) throw new Error('usage: node --env-file=.env.local tools/gen-shelf-props.mjs OUT_DIR [roll|spool|card|<name> ...] (needs FAL_KEY)');
   await mkdir(out, { recursive: true });
   const names = Object.keys(JOBS).filter(n => !picks.length || picks.some(p => n.startsWith(p)));
   const ok = await falAll(names.map(name => async () => {

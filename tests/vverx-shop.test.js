@@ -28,3 +28,8 @@ test('every paper but «без упаковки» and every ribbon has its own p
     assert.ok(fs.existsSync(src), src);
   }
 });
+
+test('the card section shows the handwritten card picture, and the file is there', () => {
+  assert.equal(SHOP.shelfArt.card, 'assets/shelf/card.webp');
+  assert.ok(require('fs').existsSync(SHOP.shelfArt.card));
+});
