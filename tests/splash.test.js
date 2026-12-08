@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { shouldShowSplash, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, SPLASH_LEAVE_AT }
+const { shouldShowSplash, splashIntro, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, SPLASH_LEAVE_AT }
   = require('../js/splash.js');
 
 test('splash shows on every visit, a reload included', () => {
@@ -99,4 +99,11 @@ test('the name and the button shrink a little and melt away in the first part of
   assert.equal(stackLook(.45).opacity, 0);
   assert.ok(stackLook(.2).opacity > 0 && stackLook(.2).opacity < 1);
   assert.ok(Math.abs(stackLook(1).scale - .94) < 1e-9);
+});
+
+test('the mark intro comes from ?intro=, else the shop, else "grow"; unknown names are ignored', () => {
+  assert.equal(splashIntro('?intro=mist', { intro: 'ink' }), 'mist');
+  assert.equal(splashIntro('?intro=nope', { intro: 'ink' }), 'ink');
+  assert.equal(splashIntro('', { intro: 'nope' }), 'grow');
+  assert.equal(splashIntro('', null), 'grow');
 });

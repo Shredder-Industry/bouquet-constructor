@@ -193,6 +193,13 @@
       }
     });
 
+    /* the keyboard's long press: a key on a focused bucket opens its count, where one can be taken out or typed in */
+    shelf.addEventListener('keydown', ev => {
+      const bucket = ev.target.closest?.('.ws-bucket');
+      if (!bucket || !opensCount(ev)) return;
+      ev.preventDefault();
+      openPop(bucket.dataset.ws, bucket);
+    });
     addEventListener('keydown', ev => { if (pop && ev.key === 'Escape') closePop(); });
     addEventListener('pointerdown', ev => { if (pop && !pop.el.contains(ev.target)) closePop(); });
 

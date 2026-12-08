@@ -1,0 +1,140 @@
+/* Demo skin for Vverx Flowers, matched to vverx-flowers.kz: warm cream page, plum Georgia headings, caramel accent,
+   WhatsApp-green order button, pill buttons and soft rounded cards. Loaded last; overrides atelier.css. */
+
+:root{
+  --brand:#99531F;                              /* caramel: their main "Заказать" button */
+  --plum:#2B0B1D;                               /* headings */
+  --wa:#075E54;                                 /* their WhatsApp pill */
+  --f-head:Georgia,"Times New Roman",serif;
+  --f-ui:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r-sm:12px; --r-md:16px; --r-lg:20px; --r-xl:24px;
+
+  --bg:#F5F0EB; --surface:#FFFCF9; --surface2:#EFE6DD; --stage:#EEE4DA;
+  --line:#E6DAD0; --line-strong:#D2C0B2; --text:#3B2D2F; --text2:#7D6B66;
+  --acc:var(--brand); --acc-ink:#FFFFFF; --acc-soft:color-mix(in oklab,var(--brand) 10%,#FFFCF9);
+  --cta:var(--wa); --cta-ink:#FFFFFF;
+  --sh-sm:0 1px 2px rgba(59,45,47,.05); --sh-md:0 14px 34px -16px rgba(80,45,30,.28);
+  --sh-bar:0 -10px 30px -14px rgba(80,45,30,.22);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#1A1214; --surface:#221719; --surface2:#2C1F21; --stage:#261A1C;
+  --line:#3A2B2D; --line-strong:#56423F; --text:#F3E9E2; --text2:#B9A69D;
+  --acc:#D69A6A; --acc-ink:#1A1214; --acc-soft:color-mix(in oklab,#D69A6A 16%,#221719);
+  --cta:#25A08F; --cta-ink:#FFFFFF; --plum:#F3E9E2;
+}}
+
+body{font:400 15px/23px var(--f-ui);letter-spacing:0}
+
+/* header: their wordmark — spaced capitals, then "Цветы с доставкой" in caramel serif */
+.shop h1{font:500 11px/1 var(--f-ui);letter-spacing:.32em;text-transform:uppercase;color:var(--text)}
+.tagline{font:400 19px/1.2 var(--f-head);letter-spacing:0;text-transform:none;color:var(--brand);margin-top:6px}
+.display,.tabpanel h2,.combo .cn,.row-text b,.empty-note b,.total b,.bar-sum b{color:var(--plum)}
+.display{font-weight:400;letter-spacing:-.01em}
+.display em{font-style:normal;color:var(--brand)}
+.eyebrow,.list-label,.tag{letter-spacing:.28em;font-weight:500}
+.steps b{border-color:color-mix(in oklab,var(--brand) 45%,transparent);color:var(--brand);font-family:var(--f-head)}
+
+/* buttons: soft pills in normal case, like the site */
+.btn,.btn.sm,.add,.seg button{text-transform:none;letter-spacing:0;font-weight:600;font-size:13px}
+.btn{border-radius:var(--r-pill)}
+.btn.ghost{border-color:color-mix(in oklab,var(--brand) 35%,var(--line))}
+.btn.cta{letter-spacing:0;font-size:15px;white-space:nowrap;box-shadow:0 10px 24px -10px color-mix(in oklab,var(--wa) 70%,transparent)}
+.bar .btn.cta{flex:none;padding:0 22px}
+.bar-sum{min-width:0}
+.add{border-color:color-mix(in oklab,var(--brand) 35%,var(--line))}
+.add:hover{background:var(--brand);color:#fff;border-color:var(--brand)}
+.stepper{background:var(--brand);color:#fff}
+.chips button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.tabs button::after{background:var(--brand)}
+
+/* cards: rounded, warm shadow */
+.row-item,.combo,.opt{border-radius:var(--r-md)}
+.row-item.on{border-color:color-mix(in oklab,var(--brand) 40%,transparent)}
+.combo:hover,.row-item:hover{box-shadow:var(--sh-md)}
+
+/* stage: one flat warm tone, the same the 3D scene clears to (BACKGROUND in js/stage3d/world.js), so no box shows round it */
+.stage{background:#F3EEE9}
+
+/* splash: their plum instead of wine */
+#splash{--wine:#2B0B1D;--f-mark:"Cormorant Garamond",Georgia,serif;--splash-floor:#B8805D}
+.sp-cta{background:rgba(153,83,31,.85)}
+
+/* ── the workshop on the sky (SHOP.catalogue 'workshop', SHOP.stage.transparent) ───────────────────────────────────────
+   The builder stands on the splash's own sky, framed the same way (a bottom-anchored cover, the tall shot on narrow
+   screens), so when the splash rises away the sky stays put. The 3D stage clears to transparent; light petals rise
+   slowly behind the bouquet; the shelf is cream glass with caramel buckets. */
+html[data-catalogue="workshop"]{--sky:url("../assets/splash/vverx/sky-wide-1600.webp");background:#E7C2AE}
+@media (max-aspect-ratio:4/5){html[data-catalogue="workshop"]{--sky:url("../assets/splash/vverx/sky-tall.webp")}}
+html[data-catalogue="workshop"] body{background:transparent}
+html[data-catalogue="workshop"] body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:#E7C2AE var(--sky) 50% 100%/cover no-repeat}
+html[data-catalogue="workshop"] .stage-col,html[data-catalogue="workshop"] .stage{background:transparent}
+html[data-catalogue="workshop"] .stage{isolation:isolate}   /* the petals (z-index -1) stay inside it, behind the canvas */
+
+/* petals: two tall tiles of soft cream and blush petals drifting up behind the canvas; the tile repeats, so a climb of
+   one tile height loops without a seam. Transform only; the far layer is smaller and softer */
+html[data-catalogue="workshop"] .stage::before,html[data-catalogue="workshop"] .stage::after{content:"";position:absolute;
+  z-index:-1;left:0;right:0;top:0;height:calc(var(--tile) * 2);pointer-events:none;will-change:transform;
+  animation:vv-rise var(--climb) linear infinite}
+html[data-catalogue="workshop"] .stage::before{--tile:560px;--climb:46s;opacity:.55;filter:blur(1.5px);
+  background:
+    radial-gradient(5px 3.5px at 12% 18%,#FFF6EE 60%,transparent 100%),
+    radial-gradient(4px 3px at 64% 42%,#F6C9CF 60%,transparent 100%),
+    radial-gradient(5px 3.5px at 38% 71%,#FFF6EE 60%,transparent 100%),
+    radial-gradient(4px 3px at 88% 86%,#FFF0E4 60%,transparent 100%);
+  background-size:100% var(--tile)}
+html[data-catalogue="workshop"] .stage::after{--tile:720px;--climb:34s;opacity:.8;
+  background:
+    radial-gradient(8px 5px at 22% 30%,#FFF8F2 55%,transparent 100%),
+    radial-gradient(7px 4.5px at 78% 12%,#F8D3D6 55%,transparent 100%),
+    radial-gradient(8px 5px at 56% 64%,#FFF3EA 55%,transparent 100%),
+    radial-gradient(6px 4px at 8% 90%,#F6C9CF 55%,transparent 100%);
+  background-size:100% var(--tile)}
+@keyframes vv-rise{to{transform:translateY(calc(var(--tile) * -1))}}
+
+/* the shop's copper script: small at the top of the stage on a phone, the header's name on a desktop */
+html[data-catalogue="workshop"]{--copper:linear-gradient(100deg,#6E3A1A 0%,#A8642F 28%,#F2C79C 44%,#B87440 58%,#7A4520 100%)}
+/* «Vverx» in copper over the stage on every screen (the h1 stays for screen readers) */
+html[data-catalogue="workshop"] body:not(.ordering) .stage-col::before{content:"Vverx";position:absolute;z-index:3;left:50%;
+  top:calc(14px + env(safe-area-inset-top,0px));translate:-50% 0;padding:0 .12em;pointer-events:none;
+  font:400 27px/1.2 "Mr Dafoe","Kaushan Script",cursive;background:var(--copper);-webkit-background-clip:text;background-clip:text;
+  color:transparent;filter:drop-shadow(0 2px 6px rgba(110,50,20,.25))}
+@media (min-width:960px){html[data-catalogue="workshop"] body:not(.ordering) .stage-col::before{font-size:44px;top:18px}}
+@media (min-width:960px){
+  /* the name stays in the h1 for screen readers; on screen it is the splash's mark: «Vverx» in copper, FLOWERS beside it */
+  html[data-catalogue="workshop"] .shop h1{display:flex;align-items:baseline;gap:10px;font-size:0;line-height:1;color:transparent}
+  html[data-catalogue="workshop"] .shop h1::before{content:"Vverx";padding:0 .12em;text-transform:none;letter-spacing:0;font:400 54px/1.15 "Mr Dafoe","Kaushan Script",cursive;
+    background:var(--copper);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 10px rgba(110,50,20,.22))}
+  html[data-catalogue="workshop"] .shop h1::after{content:"FLOWERS";font:600 11px/1 "Cormorant Garamond",Georgia,serif;letter-spacing:.5em;color:#99531F}
+  html[data-catalogue="workshop"] .tagline{color:var(--plum)}
+  html[data-catalogue="workshop"] .steps{color:var(--plum)}
+  html[data-catalogue="workshop"] .steps b{border-color:color-mix(in oklab,#99531F 55%,transparent);color:#99531F;background:rgba(255,248,242,.6)}
+}
+
+/* the shelf: cream glass over the sky. The panel holds the fixed order bar, and a backdrop-filter on it would make it the
+   bar's containing block: the glass goes on a layer under the panel's content instead */
+html[data-catalogue="workshop"] .panel{background:transparent;isolation:isolate}
+html[data-catalogue="workshop"] .panel::before,html[data-catalogue="workshop"] .bar{background:rgba(255,248,242,.74);
+  -webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15)}
+html[data-catalogue="workshop"] .panel::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none}
+html[data-catalogue="workshop"] .row-item,html[data-catalogue="workshop"] .combo,html[data-catalogue="workshop"] .opt{background:rgba(255,252,249,.7)}
+
+/* buckets in caramel, the count and the «−» in caramel and plum */
+html[data-catalogue="workshop"] .ws-pail::after{
+  background:linear-gradient(100deg,#7E401A 0%,#B06A36 30%,#D99A68 46%,#A8602D 62%,#6E3816 100%);
+  box-shadow:inset 0 2px 0 rgba(255,230,205,.45),inset 0 -3px 6px rgba(60,20,10,.3),0 8px 12px -8px rgba(80,35,15,.5)}
+html[data-catalogue="workshop"] .ws-bucket b{color:var(--plum)}
+html[data-catalogue="workshop"] .ws-bucket small{color:#8A5A3C}
+html[data-catalogue="workshop"] .ws-pop{background:rgba(255,248,242,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+
+@media (prefers-reduced-motion:reduce){
+  html[data-catalogue="workshop"] .stage::before,html[data-catalogue="workshop"] .stage::after{animation:none}
+}
+
+/* the splash on the same sky: its own backdrop photo, floor, vignette, hem and fade band would rise with the curtain and
+   show a seam over the builder's sky. Here the veil under the splash is that very sky (fixed, framed the same), the splash
+   itself is see-through, and only the flowers, the script and the petals rise away while the builder fades in under them */
+html[data-catalogue="workshop"] #splash.sp-logo-look{background:transparent}
+html[data-catalogue="workshop"] .sp-logo-look :is(.sp-back,.sp-smoke,.sp-hem){display:none}
+html[data-catalogue="workshop"] #splash-veil{background:#E7C2AE var(--sky) 50% 100%/cover no-repeat}
+html[data-catalogue="workshop"] #splash-fade{display:none}
