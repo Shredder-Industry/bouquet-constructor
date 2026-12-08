@@ -124,3 +124,113 @@ body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
   .sp-go .sp-photo,.sp-go .sp-logo,.sp-go .sp-ch,.sp-go .sp-tag,.sp-go .sp-cta,.sp-go .sp-hint{animation-duration:.01s;animation-delay:0s}
   .sp-hint i{animation:none}
 }
+
+/* logo look (SHOP.splash.logo, js/splash.js): a light sky, the shop's brush script in copper in the middle with a small word
+   above and below it, a band of flowers along the foot of the screen in front, light petals rising past.
+   --mw = the script's width; the intro (sp-intro-*) decides how the script comes in */
+#splash.sp-logo-look{--mw:min(60vw, 74dvh, 880px);--ink:#99531F;--written:3.2s;
+  --copper:linear-gradient(100deg,#6E3A1A 0%,#A8642F 28%,#F2C79C 44%,#B87440 58%,#7A4520 100%);
+  background:var(--splash-floor, #B8805D)}
+.sp-logo-look .sp-smoke{background:radial-gradient(100% 80% at 50% 45%,transparent 55%,rgba(60,20,30,.2) 100%)}
+.sp-logo-look .sp-stack{top:calc(36dvh - var(--mw) * .36)}
+.sp-logo-look .sp-name{font:inherit;line-height:1;text-shadow:none}
+.sp-mark{position:relative;display:grid;justify-items:center}
+/* the brush's long x-tail makes the word look heavier on the right: nudged left so it reads centred */
+.sp-mark-script{position:relative;display:block;margin:-.1em 0 -.2em;translate:-3.5% 0;--wipe-edge:.7em;
+  font:400 calc(var(--mw) * .56)/1 "Mr Dafoe","Kaushan Script",cursive;white-space:nowrap;
+  filter:drop-shadow(0 4px 14px rgba(110,50,20,.2));opacity:0}
+/* the script is drawn twice, each copy in a wipe (js/splash.js scriptWipe): the window slides in from the left while the
+   text inside slides back by as much, so the text stands still and only transforms move. A mask or a background that
+   moves is repainted on the main thread and stops whenever the page behind the splash is busy (the 3D stage boots in
+   0.2-0.4 s tasks right as the intro plays); transforms keep running on the compositor. A wipe is the text plus a soft
+   edge (--wipe-edge) that hangs past the tail, so the whole word shows when it stops */
+.sp-wipe{display:block;margin-right:calc(-1 * var(--wipe-edge));overflow:hidden;
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - var(--wipe-edge)),transparent);
+  mask-image:linear-gradient(90deg,#000 calc(100% - var(--wipe-edge)),transparent)}
+/* the copper fill spans 2.2 words, as before the edge was added: the ink copy shows its darker right part, the lit copy
+   its left part with the light at the tail */
+.sp-fill{display:block;padding:.06em calc(.18em + var(--wipe-edge)) .1em .18em;
+  background:var(--copper);background-size:calc(220% - 2.2 * var(--wipe-edge)) 100%;background-position:calc(100% - var(--wipe-edge)) 0;
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+/* the shine: the lit copy is wiped in over the ink one */
+.sp-wipe-shine{position:absolute;left:0;top:0;width:calc(100% + var(--wipe-edge));margin:0;transform:translateX(-100%)}
+.sp-wipe-shine>.sp-fill{background-position:0 0;transform:translateX(100%)}
+.sp-intro-grow{--shine-at:2.8s}
+.sp-intro-ink{--shine-at:3.1s}
+.sp-intro-sparks{--shine-at:3.3s}
+.sp-intro-mist{--shine-at:3s}
+.sp-go .sp-wipe-shine{animation:sp-wipe 2.4s ease-in-out var(--shine-at, 3s) forwards}
+.sp-go .sp-wipe-shine>.sp-fill{animation:sp-wipe-back 2.4s ease-in-out var(--shine-at, 3s) forwards}
+@keyframes sp-wipe{to{transform:none}}
+@keyframes sp-wipe-back{to{transform:none}}
+/* the small words, centred like the script, tracked wide; text-indent balances the space after the last letter */
+.sp-mark-top,.sp-mark-bottom{font:600 calc(var(--mw) * .042)/1 var(--f-mark, var(--f-head));letter-spacing:.6em;text-indent:.6em;
+  color:var(--ink);opacity:0}
+.sp-go .sp-mark-top,.sp-go .sp-mark-bottom{animation:sp-rise-in 1.4s var(--sp-soft) calc(var(--sp-written, 3s) - .7s) forwards}
+
+/* intro "grow": the script rises out of the flowers, from squashed and low to its place, then a light sweeps across it */
+.sp-go.sp-intro-grow .sp-mark-script{transform-origin:50% 100%;
+  animation:sp-grow 2.4s cubic-bezier(.2,.9,.25,1) .5s forwards}
+@keyframes sp-grow{from{opacity:0;transform:translateY(55dvh) scale(.6,.35)}25%{opacity:1}to{opacity:1;transform:none}}
+/* intro "ink": liquid copper runs in from the left behind a soft edge, a bright drop leads it */
+.sp-intro-ink .sp-wipe-ink{transform:translateX(-100%)}
+.sp-intro-ink .sp-wipe-ink>.sp-fill{transform:translateX(100%)}
+.sp-go.sp-intro-ink .sp-mark-script{opacity:1}
+.sp-go.sp-intro-ink .sp-wipe-ink{animation:sp-wipe 2.6s cubic-bezier(.45,.05,.35,1) .6s forwards}
+.sp-go.sp-intro-ink .sp-wipe-ink>.sp-fill{animation:sp-wipe-back 2.6s cubic-bezier(.45,.05,.35,1) .6s forwards}
+.sp-intro-ink .sp-mark-script::after{content:"";position:absolute;left:0;top:52%;width:.16em;height:.16em;margin:-.08em;border-radius:50%;
+  background:radial-gradient(circle,#FFF4E2 0%,#F2C79C 40%,rgba(242,199,156,0) 70%);opacity:0}
+.sp-go.sp-intro-ink .sp-mark-script::after{animation:sp-drop 2.6s cubic-bezier(.45,.05,.35,1) .6s forwards}
+@keyframes sp-drop{0%{opacity:0;transform:translate(0,0)}8%{opacity:1}30%{transform:translate(28vw,-.18em)}55%{transform:translate(46vw,.12em)}
+  80%{transform:translate(64vw,-.08em);opacity:1}100%{transform:translate(calc(var(--mw) * .98),0);opacity:0}}
+/* intro "sparks": copper sparks fly in from all over the screen to points inside the script, then it shows solid */
+.sp-sparks{position:absolute;inset:14% 4%;pointer-events:none}   /* over the script, between the small words */
+.sp-spark{position:absolute;left:var(--x1);top:var(--y1);width:6px;height:6px;margin:-3px;border-radius:50%;opacity:0;
+  background:radial-gradient(circle,#FFF1DC 0%,#E0A06A 45%,rgba(224,160,106,0) 72%)}
+.sp-go.sp-intro-sparks .sp-spark{animation:sp-gather 1.7s cubic-bezier(.2,.8,.3,1) var(--d) forwards,sp-fade .9s ease-in 2.9s forwards}
+@keyframes sp-gather{from{opacity:0;transform:translate(var(--x0),var(--y0)) scale(.4)}30%{opacity:1}to{opacity:1;transform:none}}
+@keyframes sp-fade{to{opacity:0;transform:scale(2.4)}}
+.sp-go.sp-intro-sparks .sp-mark-script{animation:sp-appear 1.3s ease-out 2.3s forwards}
+@keyframes sp-appear{from{opacity:0;filter:blur(8px)}to{opacity:1;filter:drop-shadow(0 4px 14px rgba(110,50,20,.2))}}
+/* intro "mist": a warm haze over the sky thins out and the script clears out of it, from blurred and large to sharp */
+.sp-intro-mist .sp-back::after{content:"";position:absolute;inset:0;
+  background:radial-gradient(70% 60% at 50% 42%,rgba(255,240,228,.96),rgba(250,224,206,.85) 60%,rgba(240,210,190,.6))}
+.sp-go.sp-intro-mist .sp-back::after{animation:sp-fade-out 3.4s ease-in-out .4s forwards}
+@keyframes sp-fade-out{to{opacity:0}}
+.sp-go.sp-intro-mist .sp-mark-script{animation:sp-clear 2.8s cubic-bezier(.3,.6,.2,1) .6s forwards}
+@keyframes sp-clear{from{opacity:0;transform:scale(1.14);filter:blur(22px)}40%{opacity:.8}to{opacity:1;transform:none;filter:drop-shadow(0 4px 14px rgba(110,50,20,.2))}}
+
+/* the band of flowers along the foot, in front: the whole picture (its uneven top intact), at least as wide as the screen,
+   its leafy lower part below the edge; on a phone the middle of it shows. It rises a little into place */
+.sp-band{position:absolute;left:50%;bottom:calc(var(--feather) - var(--fade));width:max(100vw, 127dvh);translate:-50% 42%;   /* the curtain runs on below the screen by its hem */
+  opacity:0;transform:translateY(12%)}
+.sp-band img{display:block;width:100%;height:auto;filter:drop-shadow(0 -10px 30px rgba(110,50,30,.18))}
+.sp-go .sp-band{animation:sp-band-in 2.4s var(--sp-soft) .2s forwards}
+@keyframes sp-band-in{to{opacity:1;transform:none}}
+/* light petals drifting up the whole screen, some soft as if nearer; only transform and opacity move */
+.sp-rise{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.sp-rise-petal{position:absolute;left:var(--x);top:100%;width:calc(16px * var(--s));height:calc(11px * var(--s));
+  border-radius:80% 12% 80% 12%;background:radial-gradient(circle at 30% 30%,#FFFFFF,var(--c) 70%);
+  box-shadow:0 2px 6px rgba(150,80,70,.15);filter:blur(var(--b));opacity:0}
+.sp-go .sp-rise-petal{animation:sp-up var(--t) linear var(--d) infinite}
+@keyframes sp-up{0%{transform:translate(0,0) rotate(0);opacity:0}8%{opacity:.9}88%{opacity:.75}
+  100%{transform:translate(var(--sw),-118dvh) rotate(var(--r));opacity:0}}
+
+/* under the mark: the line and the button */
+.sp-logo-look .sp-tag{margin-top:clamp(22px,4vh,40px);padding:6px 20px;border-radius:999px;color:#6E1E3C;text-shadow:none;
+  background:rgba(255,244,236,.62);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.sp-logo-look .sp-skip{color:#FFF8F2;text-shadow:0 1px 12px rgba(90,40,30,.35)}
+.sp-logo-look .sp-logo,.sp-logo-look .sp-hint{display:none}   /* the mark is the logo; the button right under it says the rest */
+@media (max-width:700px){
+  #splash.sp-logo-look{--mw:min(78vw, 400px)}
+  .sp-logo-look .sp-stack{top:calc(34dvh - var(--mw) * .36)}
+  .sp-logo-look .sp-tag{font-size:15px;white-space:nowrap}
+}
+@media (prefers-reduced-motion: reduce){
+  .sp-go .sp-mark-script,.sp-go .sp-mark-script::after,.sp-go .sp-wipe,.sp-go .sp-wipe>.sp-fill,.sp-go .sp-spark,.sp-go .sp-mark-top,.sp-go .sp-mark-bottom,.sp-go .sp-band,
+  .sp-go.sp-intro-mist .sp-back::after{animation-duration:.01s!important;animation-delay:0s!important}
+  .sp-rise{display:none}
+}
+/* the sky ends at the foot of the screen: as the curtain lifts, its bottom edge melts into the floor colour (--splash-floor,
+   the colour of the sky's lowest row) instead of showing a line. A mask on the still picture is rasterised once */
+.sp-logo-look .sp-photo-back img{-webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}

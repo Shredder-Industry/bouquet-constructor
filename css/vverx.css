@@ -1,0 +1,4 @@
+/* Vverx Flowers on the shared builder: only the splash takes the shop's look (its plum, the floor under its sky and a
+   caramel button); the builder itself keeps the common atelier look. The splash's copper mark lives in css/splash.css. */
+#splash{--wine:#2B0B1D;--f-mark:"Cormorant Garamond",Georgia,serif;--splash-floor:#B8805D}
+.sp-cta{background:rgba(153,83,31,.85)}

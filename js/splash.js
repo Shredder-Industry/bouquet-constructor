@@ -20,6 +20,62 @@ const SPLASH_NAME_START_S = .9;     // s after the photo starts settling in
 const SPLASH_LETTER_RISE_S = 2;     // s each letter takes to rise into place: slow and soft
 const SPLASH_POINTER_FOLLOW = .06;  // share of the way to the pointer the layers drift each frame
 const SPLASH_NAME = ['Sana', 'Flowers'];   // one line each, like the reference's two-line title
+const SPLASH_TAGLINE = 'Соберите букет — мы привезём его таким же';
+/* the default pictures: the backdrop (a clean plate) and the same flowers cut out in the same framing */
+const SPLASH_ART = {
+  back: { wide: 'assets/splash/hero-wide-1600.webp', wideBig: '', tall: 'assets/splash/hero-tall.webp' },
+  fore: { wide: 'assets/splash/fg-wide.webp', tall: 'assets/splash/fg-tall.webp' },
+};
+/** the shop's name, tagline and pictures from js/shop.js (SHOP.splash may set back and logo).
+    Without a shop the default look; with a logo the name is drawn as the shop's own mark instead of letters */
+const splashBrand = () => {
+  const shop = typeof SHOP !== 'undefined' ? SHOP : null;
+  const art = shop?.splash || {};
+  const name = shop?.name?.trim() || SPLASH_NAME.join(' ');
+  return {
+    name, lines: name.split(/\s+/), tagline: shop?.splashTagline || SPLASH_TAGLINE,
+    back: art.back || SPLASH_ART.back, logo: art.logo || null,
+  };
+};
+/* how the shop's mark comes in (?intro= picks one, for comparing): rises out of the flowers, is written in liquid copper,
+   gathers from copper sparks, or clears out of the haze; and when each has finished, for the line and the button under it (s) */
+const SPLASH_INTROS = { grow: 3.2, ink: 3.6, sparks: 3.8, mist: 3.4 };
+const SPLASH_SPARKS = 46;         // copper sparks that gather into the script (intro "sparks")
+const SPLASH_RISING_PETALS = 16;  // light petals drifting up behind and in front of the mark
+
+/** which intro the mark uses: the ?intro= in the address, else the shop's own, else "grow" */
+const splashIntro = (search, logo) => {
+  const asked = new URLSearchParams(search).get('intro');
+  return [asked, logo?.intro].find(k => k && k in SPLASH_INTROS) || 'grow';
+};
+
+/** n spans, each with its own custom properties from vars(i): the copper sparks and the rising petals.
+    Random positions are fine here: nothing is laid out from them */
+const spans = (n, cls, vars) => Array.from({ length: n }, (_, i) =>
+  `<i class="${cls}" style="${Object.entries(vars(i)).map(([k, v]) => `--${k}:${v}`).join(';')}"></i>`).join('');
+const rnd = (a, b) => (a + Math.random() * (b - a)).toFixed(2);
+
+/** the script inside a wipe: the window slides in while the text slides back by as much, so the text stands still and
+    only transforms move (they keep running on the compositor while the page boots behind the splash) */
+const scriptWipe = (kind, text) => `<span class="sp-wipe sp-wipe-${kind}"><span class="sp-fill">${text}</span></span>`;
+
+/** the shop's mark: the brush script with a small word above and below; the ghost is the same box, unseen, so every
+    layer lays out alike. Sparks (intro "sparks") fly in from all round the screen to points inside the script */
+const logoMarkup = (logo, ghost = false) => {
+  const sparks = ghost ? '' : `<span class="sp-sparks">${spans(SPLASH_SPARKS, 'sp-spark', () => ({
+    x0: `${rnd(-60, 60)}vw`, y0: `${rnd(-50, 50)}vh`, x1: `${rnd(4, 96)}%`, y1: `${rnd(30, 75)}%`, d: `${rnd(.4, 1.4)}s`,
+  }))}</span>`;
+  return `<div class="sp-mark${ghost ? ' sp-ghost' : ''}" aria-hidden="true"><span class="sp-mark-top">${logo.top}</span>`
+    + `<span class="sp-mark-script">${scriptWipe('ink', logo.script)}${scriptWipe('shine', logo.script)}</span>${sparks}`
+    + `<span class="sp-mark-bottom">${logo.bottom}</span></div>`;
+};
+
+/** the layer in front of the mark: the band of flowers at the foot of the screen and light petals rising past it */
+const logoForeMarkup = logo => `<div class="sp-band" aria-hidden="true"><img src="${logo.band}" alt="" decoding="async"></div>`
+  + `<div class="sp-rise" aria-hidden="true">${spans(SPLASH_RISING_PETALS, 'sp-rise-petal', i => ({
+    x: `${rnd(2, 98)}vw`, s: rnd(.5, 1.4), t: `${rnd(11, 19)}s`, d: `${rnd(-18, 0)}s`, sw: `${rnd(-8, 8)}vw`,
+    r: `${rnd(-200, 200)}deg`, c: i % 3 ? '#FFF3EA' : '#F6C9CF', b: `${i % 4 ? 0 : rnd(1, 3)}px`,
+  }))}</div>`;
 const SHARED_LINK_PREFIX = '#b=';
 
 /** @param {{hash: string, search: string}} env */
@@ -60,21 +116,27 @@ const photoMarkup = (wide, wideBig, tall, cls) => `<picture class="sp-photo ${cl
   + `<source media="(max-aspect-ratio: 4/5)" srcset="${tall}">`
   + `<img src="${wide}" ${wideBig ? `srcset="${wide} 1600w, ${wideBig} 2200w" sizes="max(100vw, 177.8vh)"` : ''} alt="" decoding="async"></picture>`;
 
+/** the layer in front of the name: the cut-out flowers, or the shop's band of flowers and rising petals */
+const foreMarkup = logo => (logo ? logoForeMarkup(logo) : photoMarkup(SPLASH_ART.fore.wide, '', SPLASH_ART.fore.tall, 'sp-photo-fore'));
+
 /* the name lives between the photo and the cut-out flowers; the tagline and the button must stay in front and clickable,
    so the front layer repeats the name invisibly to keep exactly the same layout */
 function splashMarkup() {
-  const name = nameMarkup().html;
+  const brand = splashBrand();
+  const name = nameMarkup(brand.lines).html;
+  const title = brand.logo ? logoMarkup(brand.logo) : `<span aria-hidden="true">${name}</span>`;
+  const ghost = brand.logo ? logoMarkup(brand.logo, true) : `<div class="sp-name sp-ghost" aria-hidden="true">${name}</div>`;
   /* the backdrop is a soft plate with no fine detail: the 1600 px version serves every screen, half the GPU memory of 2200 */
-  return `<div class="sp-layer sp-back">${photoMarkup('assets/splash/hero-wide-1600.webp', '', 'assets/splash/hero-tall.webp', 'sp-photo-back')}</div>`
+  return `<div class="sp-layer sp-back">${photoMarkup(brand.back.wide, brand.back.wideBig, brand.back.tall, 'sp-photo-back')}</div>`
     + '<div class="sp-smoke" aria-hidden="true"></div>'
-    + `<div class="sp-layer sp-mid"><div class="sp-stack"><h1 class="sp-name" aria-label="Sana Flowers"><span aria-hidden="true">${name}</span></h1>`
+    + `<div class="sp-layer sp-mid"><div class="sp-stack"><h1 class="sp-name" aria-label="${brand.name}">${title}</h1>`
     + '<p class="sp-tag sp-ghost" aria-hidden="true">.</p><span class="sp-cta sp-ghost" aria-hidden="true">.</span></div></div>'
-    + `<div class="sp-layer sp-fore">${photoMarkup('assets/splash/fg-wide.webp', '', 'assets/splash/fg-tall.webp', 'sp-photo-fore')}</div>`
+    + `<div class="sp-layer sp-fore">${foreMarkup(brand.logo)}</div>`
     + '<div class="sp-hem" aria-hidden="true"></div>'
-    + `<div class="sp-layer sp-front"><div class="sp-stack"><div class="sp-name sp-ghost" aria-hidden="true">${name}</div>`
-    + '<p class="sp-tag">Соберите букет — мы привезём его таким же</p>'
+    + `<div class="sp-layer sp-front"><div class="sp-stack">${ghost}`
+    + `<p class="sp-tag">${brand.tagline}</p>`
     + '<button type="button" class="sp-cta">Собрать букет</button></div></div>'
-    + '<p class="sp-logo" aria-hidden="true">Sana Flowers</p>'
+    + `<p class="sp-logo" aria-hidden="true">${brand.name}</p>`
     + '<div class="sp-hint" aria-hidden="true"><span>Прокрутите вниз</span><i></i></div>'
     + '<button type="button" class="sp-skip">Пропустить</button>';
 }
@@ -110,11 +172,14 @@ function startSplash() {
   const el = document.createElement('div');
   el.id = 'splash';
   el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-label', 'Sana Flowers');
+  const brand = splashBrand();
+  el.setAttribute('aria-label', brand.name);
+  const intro = brand.logo ? splashIntro(location.search, brand.logo) : '';
+  if (brand.logo) el.classList.add('sp-logo-look', `sp-intro-${intro}`);
   el.innerHTML = splashMarkup();
   /* the tagline and the button follow once the last letter has landed */
   el.style.setProperty('--sp-rise', `${SPLASH_LETTER_RISE_S}s`);
-  el.style.setProperty('--sp-written', `${(nameMarkup().done + SPLASH_LETTER_RISE_S * .6).toFixed(2)}s`);
+  el.style.setProperty('--sp-written', `${(brand.logo ? SPLASH_INTROS[intro] : nameMarkup(brand.lines).done + SPLASH_LETTER_RISE_S * .6).toFixed(2)}s`);
   /* the constructor shows through a plain veil in the page colour that fades out, rather than fading the constructor
      itself: one composited layer changes opacity, so its thousand elements are neither restyled nor repainted per frame */
   const veil = document.createElement('div');
@@ -126,10 +191,12 @@ function startSplash() {
   body.classList.add('splash-on');
   /* dark rose petals drift over the whole page as soon as the splash appears, and carry on past its departure */
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* no dark petals over the shop's mark: dark specks on a light sky read as dirt; it has its own light ones rising */
+  const petals = !calm && !brand.logo;
   let fall = null;
-  photoReady([...el.querySelectorAll('.sp-photo img')]).then(() => {
+  photoReady([...el.querySelectorAll('.sp-photo img, .sp-band img')]).then(() => {
     el.classList.add('sp-go');
-    setTimeout(() => { if (!calm && window.startPetalFall && !leaving && !fall) fall = window.startPetalFall(); }, SPLASH_PETALS_AFTER_MS);
+    setTimeout(() => { if (petals && window.startPetalFall && !leaving && !fall) fall = window.startPetalFall(); }, SPLASH_PETALS_AFTER_MS);
   });
 
   let p = 0, target = 0, raf = 0, drag = null, wheelTimer = 0, leaving = null;
@@ -190,7 +257,7 @@ function startSplash() {
     leaving = { p0: p, t0: performance.now() };
     el.classList.add('sp-leaving');
     /* most petals ride off with the curtain, a fresh wave comes in from above; el's height includes its soft hem */
-    if (!calm && window.startPetalFall) {
+    if (petals && window.startPetalFall) {
       fall = fall || window.startPetalFall();
       curtainPx = el.offsetHeight;
       fall.lift(curtainRise(p) * curtainPx);
@@ -234,5 +301,5 @@ if (typeof window !== 'undefined'
   && shouldShowSplash({ hash: location.hash, search: location.search })) startSplash();
 
 if (typeof module !== 'undefined') module.exports = {
-  shouldShowSplash, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, veilOpacity, curtainRise, layerOffset, stackLook, SPLASH_LAYERS, SPLASH_LEAVE_AT,
+  shouldShowSplash, splashIntro, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, veilOpacity, curtainRise, layerOffset, stackLook, logoMarkup, SPLASH_LAYERS, SPLASH_LEAVE_AT,
 };
