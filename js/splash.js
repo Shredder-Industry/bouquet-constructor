@@ -55,6 +55,10 @@ const spans = (n, cls, vars) => Array.from({ length: n }, (_, i) =>
   `<i class="${cls}" style="${Object.entries(vars(i)).map(([k, v]) => `--${k}:${v}`).join(';')}"></i>`).join('');
 const rnd = (a, b) => (a + Math.random() * (b - a)).toFixed(2);
 
+/** the script inside a wipe: the window slides in while the text slides back by as much, so the text stands still and
+    only transforms move (they keep running on the compositor while the page boots behind the splash) */
+const scriptWipe = (kind, text) => `<span class="sp-wipe sp-wipe-${kind}"><span class="sp-fill">${text}</span></span>`;
+
 /** the shop's mark: the brush script with a small word above and below; the ghost is the same box, unseen, so every
     layer lays out alike. Sparks (intro "sparks") fly in from all round the screen to points inside the script */
 const logoMarkup = (logo, ghost = false) => {
@@ -62,7 +66,7 @@ const logoMarkup = (logo, ghost = false) => {
     x0: `${rnd(-60, 60)}vw`, y0: `${rnd(-50, 50)}vh`, x1: `${rnd(4, 96)}%`, y1: `${rnd(30, 75)}%`, d: `${rnd(.4, 1.4)}s`,
   }))}</span>`;
   return `<div class="sp-mark${ghost ? ' sp-ghost' : ''}" aria-hidden="true"><span class="sp-mark-top">${logo.top}</span>`
-    + `<span class="sp-mark-script">${logo.script}</span>${sparks}`
+    + `<span class="sp-mark-script">${scriptWipe('ink', logo.script)}${scriptWipe('shine', logo.script)}</span>${sparks}`
     + `<span class="sp-mark-bottom">${logo.bottom}</span></div>`;
 };
 
@@ -297,5 +301,5 @@ if (typeof window !== 'undefined'
   && shouldShowSplash({ hash: location.hash, search: location.search })) startSplash();
 
 if (typeof module !== 'undefined') module.exports = {
-  shouldShowSplash, splashIntro, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, veilOpacity, curtainRise, layerOffset, stackLook, SPLASH_LAYERS, SPLASH_LEAVE_AT,
+  shouldShowSplash, splashIntro, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, veilOpacity, curtainRise, layerOffset, stackLook, logoMarkup, SPLASH_LAYERS, SPLASH_LEAVE_AT,
 };
