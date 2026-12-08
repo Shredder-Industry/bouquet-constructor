@@ -30,6 +30,13 @@ const SHOP = {
   },
   wraps: { kraft: 1000, white: 1500, powder: 1500, graphite: 1500, none: 0 },
   ribbons: ['satin', 'wine', 'sage', 'jute'],
+  /* the shelf shows the florist's own stock instead of colour swatches (tools/gen-shelf-props.mjs, tools/prep-shelf-props.mjs) */
+  shelfArt: {
+    wraps: { kraft: 'assets/shelf/roll-kraft.webp', white: 'assets/shelf/roll-white.webp',
+      powder: 'assets/shelf/roll-powder.webp', graphite: 'assets/shelf/roll-graphite.webp' },
+    ribbons: { satin: 'assets/shelf/spool-satin.webp', wine: 'assets/shelf/spool-wine.webp',
+      sage: 'assets/shelf/spool-sage.webp', jute: 'assets/shelf/spool-jute.webp' },
+  },
   gifts: {
     bear_small: 4900, bear_big: 9900, bunny: 5900, cat: 5400,
     choco_box: 4500, macarons: 3500, berries: 6500, choco_bar: 2000,

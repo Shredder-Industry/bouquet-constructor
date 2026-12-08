@@ -86,7 +86,12 @@ html[data-catalogue="workshop"] .shelf .combo .cp{font:500 12px/1.2 var(--f-ui);
 /* paper, ribbon: the existing choices, standing in the row */
 html[data-catalogue="workshop"] .shelf .opt{flex:none;flex-direction:column;width:92px;min-height:0;padding:8px;border-radius:4px;text-align:center}
 html[data-catalogue="workshop"] .shelf .opt i{width:64px;height:64px;border-radius:2px}
-html[data-catalogue="workshop"] .shelf .rib{flex:none}
+/* a ribbon stands like the paper: its spool, the name under it */
+html[data-catalogue="workshop"] .shelf .rib{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:92px;padding:8px;
+  border:0;border-radius:4px;background:rgba(255,252,249,.7);box-shadow:0 8px 16px -12px rgba(60,25,10,.45);font-size:12.5px;line-height:1.2;color:var(--plum,#2B0B1D);text-align:center}
+html[data-catalogue="workshop"] .shelf :is(.rib,.opt)[aria-pressed="true"]{box-shadow:0 0 0 2px #99531F;border-color:transparent}
+/* the florist's own rolls and spools instead of swatches (SHOP.shelfArt) */
+html[data-catalogue="workshop"] .shelf .sw-art{display:block;width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(60,25,10,.18))}
 /* gifts: standing cards like the buckets — picture, name, price, the button under them */
 html[data-catalogue="workshop"] .shelf #gifts{flex-direction:row}
 html[data-catalogue="workshop"] .shelf #gifts .row-item{flex:none;flex-direction:column;align-items:center;gap:4px;width:124px;margin:0;

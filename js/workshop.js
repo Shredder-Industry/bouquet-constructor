@@ -56,6 +56,11 @@
   /** A key on a focused bucket that opens its «− n +» count, the keyboard's long press: minus, the menu key, Shift+Enter.
    *  @param {{key: string, shiftKey?: boolean}} ev @returns {boolean} */
   const opensCount = ev => ev.key === '-' || ev.key === 'ContextMenu' || (ev.key === 'Enter' && Boolean(ev.shiftKey));
+  /** A paper or ribbon on the shelf: the shop's picture of it when it has one, else its colour swatch.
+   *  @param {string|undefined} src @param {string} style the swatch's inline style @returns {string} */
+  const swatchHtml = (src, style) => (src
+    ? `<img class="sw-art" src="${src}" alt="" width="96" height="96" loading="lazy">`
+    : `<i style="${style}"></i>`);
   const orderCta = empty => (empty ? { text: 'Добавьте цветы', disabled: true } : { text: 'Заказать в WhatsApp', disabled: false });
 
   const WORKSHOP = Object.freeze({
@@ -117,10 +122,11 @@
   root.shelfOrder = shelfOrder;
   root.orderCta = orderCta;
   root.opensCount = opensCount;
+  root.swatchHtml = swatchHtml;
   root.WORKSHOP = WORKSHOP;
   root.bucketGesture = bucketGesture;
   root.dropTarget = dropTarget;
   root.stageLanding = stageLanding;
   root.flightPlan = flightPlan;
-  if (inNode) module.exports = { catalogueMode, shelfSections, bucketHtml, shelfOrder, orderCta, opensCount, WORKSHOP, bucketGesture, dropTarget, stageLanding, flightPlan };
+  if (inNode) module.exports = { catalogueMode, shelfSections, bucketHtml, shelfOrder, orderCta, opensCount, swatchHtml, WORKSHOP, bucketGesture, dropTarget, stageLanding, flightPlan };
 })(typeof window !== 'undefined' ? window : globalThis);
