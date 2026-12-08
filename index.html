@@ -123,9 +123,12 @@
       </section>
       <section class="shelf-sec shelf-card" data-sec="card" aria-label="Открытка">
         <p class="shelf-label">Открытка</p>
-      <div class="seg wide" id="cardMode" role="group" aria-label="Открытка">
-        <button type="button" data-card="off" aria-pressed="true">Без открытки</button>
-        <button type="button" data-card="on" aria-pressed="false">С текстом <small id="cardPrice"></small></button>
+      <div class="card-head">
+        <img class="card-art" id="cardArt" alt="" width="96" height="96" hidden>
+        <div class="seg wide" id="cardMode" role="group" aria-label="Открытка">
+          <button type="button" data-card="off" aria-pressed="true">Без открытки</button>
+          <button type="button" data-card="on" aria-pressed="false">С текстом <small id="cardPrice"></small></button>
+        </div>
       </div>
       <div class="card-field" id="cardField" hidden>
         <label for="cardText">Текст открытки</label>

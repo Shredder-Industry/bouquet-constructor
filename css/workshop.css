@@ -102,7 +102,11 @@ html[data-catalogue="workshop"] .shelf #gifts .row-text span{font-size:11.5px}
 html[data-catalogue="workshop"] .shelf #gifts .add{min-height:32px;padding:0 10px;font-size:12.5px}
 /* the card fits the shelf's height: the field's own label is read aloud but not shown (the section is already called
    «Открытка»), the quick phrases run in one line you can swipe */
-html[data-catalogue="workshop"] .shelf-card{width:320px}
+html[data-catalogue="workshop"] .shelf-card{width:350px}
+html[data-catalogue="workshop"] .shelf-card .card-head{display:flex;align-items:center;gap:8px}
+html[data-catalogue="workshop"] .shelf-card .card-head .seg{flex:1}
+html[data-catalogue="workshop"] .shelf-card .card-art{flex:none;width:56px;height:56px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(60,25,10,.18))}
+html[data-catalogue="workshop"] .shelf-card .card-art[hidden]{display:none}
 html[data-catalogue="workshop"] .shelf-card .seg{min-height:0}
 html[data-catalogue="workshop"] .shelf-card .seg button{min-height:40px}
 html[data-catalogue="workshop"] .shelf-card .card-field{display:flex;flex-direction:column;gap:6px;margin:0}

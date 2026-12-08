@@ -36,6 +36,7 @@ const SHOP = {
       powder: 'assets/shelf/roll-powder.webp', graphite: 'assets/shelf/roll-graphite.webp' },
     ribbons: { satin: 'assets/shelf/spool-satin.webp', wine: 'assets/shelf/spool-wine.webp',
       sage: 'assets/shelf/spool-sage.webp', jute: 'assets/shelf/spool-jute.webp' },
+    card: 'assets/shelf/card.webp',
   },
   gifts: {
     bear_small: 4900, bear_big: 9900, bunny: 5900, cat: 5400,

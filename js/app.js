@@ -708,6 +708,8 @@
   if (shopPhone) contact.href = whatsappUrl(shopPhone, 'Здравствуйте! У меня вопрос по букету');
   else contact.hidden = true;
   $('cardPrice').textContent = '+' + rub(CARD.price);
+  /* the shop's picture of the card we write by hand (SHOP.shelfArt.card), beside the switch */
+  if (SHOP.shelfArt?.card) { $('cardArt').src = SHOP.shelfArt.card; $('cardArt').hidden = false; }
 
   if (STAND) {
     const r = rng((Number(STAND_QUERY.get('stand')) || 0) + 1), view = STAND_QUERY.get('view') === 'top' ? 'top' : 'side';
