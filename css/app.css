@@ -363,7 +363,7 @@ body.ordering .shop,body.ordering .builder{display:none}
 .sheet-handle{display:none}
 @media (max-width:959px){
   /* --sheet-h is set by js/sheet.js; the panel's rounded top overlaps the stage by --sheet-lap */
-  :root{--sheet-h:45dvh;--sheet-lap:var(--r-lg)}
+  :root{--sheet-h:30dvh;--sheet-lap:var(--r-lg)}
   body:not(.ordering){height:100dvh;overflow:hidden;overscroll-behavior:none}
   body:not(.ordering) .shop{display:none}
   body:not(.ordering) .stage-col{position:fixed;inset:0 0 auto 0;padding:0;
@@ -372,6 +372,9 @@ body.ordering .shop,body.ordering .builder{display:none}
   /* status banners float over the top of the bouquet, under the view switch, so they never squeeze the stage */
   body:not(.ordering) .stage-col .banners{position:absolute;z-index:2;left:var(--s-2);right:var(--s-2);top:calc(58px + env(safe-area-inset-top,0px))}
   body:not(.ordering) .stage-col .banner{min-height:40px;box-shadow:var(--sh-sm)}
+  /* the brief «odd number» note (js/app.js oddNoteShown) floats over the bouquet's air as a small pill, holding no strip */
+  body:not(.ordering) .stage-col .banner.ok{justify-self:center;align-self:center;width:max-content;max-width:100%;min-height:32px;padding:4px 12px;border-radius:var(--r-pill)}
+  @media (prefers-reduced-motion:no-preference){body:not(.ordering) .stage-col .banner.ok{animation:toast-in .18s var(--ease)}}
   /* the full panel leaves only a strip of the bouquet: no banners or pills over it */
   body:not(.ordering):has(.panel[data-sheet="full"]) :is(.stage-col .banners,.stage .pill,.stage .sel-bar){display:none}
   body:not(.ordering) .stage canvas#stage3dCanvas,body:not(.ordering) .stage svg#stage{
@@ -379,9 +382,9 @@ body.ordering .shop,body.ordering .builder{display:none}
   body:not(.ordering) .stage .seg,body:not(.ordering) .stage-tools{top:calc(10px + env(safe-area-inset-top,0px))}
   /* a banner keeps its own strip under the view switch: the bouquet is framed below it, never under it (58 px down, one
      line 40 px tall, 6 px between banners and above the bouquet). The full panel hides the banners: the bouquet keeps its top */
-  body:not(.ordering):not(:has(.panel[data-sheet="full"])) .stage-col:has(.banner) .stage :is(canvas#stage3dCanvas,svg#stage){
+  body:not(.ordering):not(:has(.panel[data-sheet="full"])) .stage-col:has(.banner:not(.ok)) .stage :is(canvas#stage3dCanvas,svg#stage){
     top:calc(104px + env(safe-area-inset-top,0px));height:calc(100% - 112px - env(safe-area-inset-top,0px) - var(--sheet-lap))}
-  body:not(.ordering):not(:has(.panel[data-sheet="full"])) .stage-col:has(.banner + .banner) .stage :is(canvas#stage3dCanvas,svg#stage){
+  body:not(.ordering):not(:has(.panel[data-sheet="full"])) .stage-col:has(.banner:not(.ok) + .banner:not(.ok)) .stage :is(canvas#stage3dCanvas,svg#stage){
     top:calc(150px + env(safe-area-inset-top,0px));height:calc(100% - 158px - env(safe-area-inset-top,0px) - var(--sheet-lap))}
   body:not(.ordering) .stage .pill,body:not(.ordering) .stage .sel-bar{bottom:calc(10px + var(--sheet-lap))}
   body:not(.ordering) .panel{position:fixed;left:0;right:0;z-index:16;bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px));height:var(--sheet-h);

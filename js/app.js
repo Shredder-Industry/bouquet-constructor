@@ -214,7 +214,28 @@
       shownView = null;   // the new stage opens on its side view: renderStage hands it the state's view
       setTiltOn(false);   // and without the sway: the button says so too
       render();
+      showTurnCue();
     }).catch(showStageError);
+  }
+  /* variant A: the first time on a phone, a small «Крутите пальцем» over the 3D bouquet, until the first touch on it or
+     TURN_CUE_MS; once per browser (kept even when storage is missing: then it shows on each visit) */
+  const TURN_CUE_KEY = 'bouquet-turn-cue-v1';
+  const TURN_CUE_MS = 5000;
+  function showTurnCue() {
+    const cue = document.getElementById('turnCue');
+    let seen = false;
+    try { seen = localStorage.getItem(TURN_CUE_KEY) === '1'; } catch (e) { /* no storage: show it */ }
+    if (seen || !cue.hidden || !matchMedia('(max-width:959px)').matches || state.view === 'top' || !state.stems.length) return;
+    const canvas = document.getElementById('stage3dCanvas');
+    const hide = () => {
+      cue.hidden = true;
+      clearTimeout(timer);
+      canvas.removeEventListener('pointerdown', hide);
+      try { localStorage.setItem(TURN_CUE_KEY, '1'); } catch (e) { /* not remembered in this browser */ }
+    };
+    const timer = setTimeout(hide, TURN_CUE_MS);
+    canvas.addEventListener('pointerdown', hide);
+    cue.hidden = false;
   }
   /* a failed module download stays failed for the page's life (three.js included): only a reload fetches it anew. The
      bouquet itself is kept (js/app.js saves it), so the customer loses nothing */
@@ -403,6 +424,22 @@
   /* the main flower the bouquet has most of: the one "+1" adds */
   const leadKind = () => Object.keys(KINDS).filter(k => !KINDS[k].filler && countOf(k)).sort((a, b) => countOf(b) - countOf(a))[0];
 
+  /* variant A (docs/superpowers/plans/2026-12-09-screen-variant-a.md): on a phone the «odd number» note is brief — it
+     shows for ODD_NOTE_MS after the count changes, then goes; the warnings stay (css/app.css keeps the stage's strip
+     only for them). The desktop keeps the note */
+  const ODD_NOTE_MS = 4000;
+  const oddNote = {n: null, until: 0, timer: 0};
+  function oddNoteShown(n) {
+    if (!matchMedia('(max-width:959px)').matches) return true;
+    if (n !== oddNote.n) {
+      oddNote.n = n;
+      oddNote.until = Date.now() + ODD_NOTE_MS;
+      clearTimeout(oddNote.timer);
+      oddNote.timer = setTimeout(renderStatus, ODD_NOTE_MS + 50);
+    }
+    return Date.now() < oddNote.until;
+  }
+
   function renderStatus() {
     const n = flowerCount(), all = state.stems.length;
     const banner = (cls, text, action = '') => `<div class="banner ${cls}" role="status">${icon('info')}<span>${text}</span>${action}</div>`;
@@ -411,10 +448,12 @@
     else if (n && n % 2 === 0) out.push(banner('warn', 'Чётное число дарят на траурных церемониях',
       `<button type="button" data-plus="${leadKind()}">+1 цветок</button>`));
     // one line on a phone too, so it is as tall as the even-number warning it alternates with
-    else if (n) out.push(banner('ok', `${n} — нечётное число, подходит для подарка<span class="d-only">. Максимум — ${MAX_STEMS} стебель</span>`));
+    else if (n && oddNoteShown(n)) out.push(banner('ok', `${n} — нечётное число, подходит для подарка<span class="d-only">. Максимум — ${MAX_STEMS} стебель</span>`));
     else if (!all) out.push(banner('info', 'Для подарка выбирайте нечётное число стеблей'));
     const giftKinds = Object.keys(state.gifts).length, slots = GIFT_SLOTS.side.length;
     if (giftKinds > slots) out.push(banner('info', `На макете ${slots} подарка из ${giftKinds}, в заказе все`));
+    /* on a phone the brief note goes last, under the lasting ones, so they keep their strip when it comes and goes */
+    if (matchMedia('(max-width:959px)').matches) out.sort((a, b) => a.includes('banner ok') - b.includes('banner ok'));
     $('status').innerHTML = out.join('');
 
     $('countPill').innerHTML = `${icon('stem')}${all >= MAX_STEMS ? `${all} из ${MAX_STEMS}` : stemsText(all)}`;

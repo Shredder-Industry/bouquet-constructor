@@ -89,6 +89,8 @@ body{font:400 15px/22px var(--f-ui);letter-spacing:-.005em}
 .tabs button[aria-selected="true"]{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:500}
 .tab-n{font-weight:600;color:var(--terra)}
 .tabs button[aria-selected="true"] .tab-n{color:var(--peony)}
+.tab-ic{display:none}
+.turn-cue{display:none}
 .tabpanel h2{font:400 17px/22px var(--f-head);letter-spacing:.1em;text-transform:uppercase}
 .tabpanel h2 small{font:500 12px/18px var(--f-ui);letter-spacing:0;text-transform:none}
 .tabpanel:not([hidden]){animation:panel-in .32s var(--ease)}
@@ -229,6 +231,26 @@ body{font:400 15px/22px var(--f-ui);letter-spacing:-.005em}
 
 /* ---------- phone: the stage is full-bleed, the sheet a milk panel over it ---------- */
 @media (max-width:959px){
+  /* variant A (docs/superpowers/plans/2026-12-09-screen-variant-a.md): all five tabs in one row, an icon over a short
+     label, the count a badge on the icon, the open tab a peony pill behind its icon; nothing scrolls sideways */
+  .tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:2px var(--s-2) 8px;overflow:visible}
+  .tabs button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;height:auto;min-height:54px;
+    padding:2px 0 0;border:0;border-radius:var(--r-md);background:transparent;color:var(--text2);font:500 12px/16px var(--f-ui)}
+  .tabs button:hover{border-color:transparent;color:var(--text)}
+  .tabs button[aria-selected="true"]{background:transparent;color:var(--text);font-weight:700}
+  .tab-ic{display:grid;place-items:center;width:44px;height:30px;border-radius:var(--r-pill);transition:background-color var(--dur) var(--ease)}
+  .tab-ic .ic{width:19px;height:19px}
+  .tabs button[aria-selected="true"] .tab-ic{background:var(--peony)}
+  .tab-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tab-n{position:absolute;top:-2px;left:calc(50% + 10px);min-width:18px;height:18px;margin:0;padding:0 5px;box-sizing:border-box;
+    border-radius:9px;background:var(--text);color:var(--bg);font:700 11px/18px var(--f-ui);text-align:center}
+  .tabs button[aria-selected="true"] .tab-n{color:var(--bg)}
+  /* the first-visit turn cue (js/app.js showTurnCue): over the bouquet's foot, between the stem and size pills */
+  .turn-cue{position:absolute;z-index:2;left:50%;bottom:calc(52px + var(--sheet-lap));transform:translateX(-50%);display:flex;align-items:center;gap:6px;
+    height:32px;padding:0 12px;border-radius:var(--r-pill);background:color-mix(in oklab,var(--surface) 86%,transparent);color:var(--text);
+    font:500 13px/1 var(--f-ui);white-space:nowrap;pointer-events:none;box-shadow:var(--sh-sm)}
+  .turn-cue[hidden]{display:none}
+  .turn-cue .ic{width:16px;height:16px}
   body:not(.ordering) .panel{background:var(--bg);box-shadow:0 -14px 30px -16px rgba(70,40,30,.35)}
   .sheet-handle span{width:40px;background:var(--line-strong)}
 }
