@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- Card pictures of the ready bouquets (js/shop.js presets). Each frame opens the app with ?stand=N&cutout=1 (js/app.js):
+     the preset laid from a fixed seed on a clear stage. «Скачать» saves its PNG as <id>.png; put them in
+     assets/presets/raw/ and run `npm run prep:presets`. Open from the dev server: /tools/preset-shots.html -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Снимки готовых букетов</title>
+<style>
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #e9e6e1; color: #222; }
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; position: sticky; top: 0; background: #e9e6e1; z-index: 1; }
+  header p { margin: 0; flex: 1; color: #555; }
+  button, a.dl { font: 600 13px system-ui, sans-serif; padding: 7px 12px; border-radius: 8px; border: 1px solid #bbb; background: #fff; color: #222; cursor: pointer; text-decoration: none; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; padding: 0 16px 16px; }
+  figure { margin: 0; background: #fff; border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
+  figcaption { font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .shot { aspect-ratio: 3 / 4; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px; display: grid; place-items: center; }
+  .shot img { max-width: 100%; max-height: 100%; }
+  .err { color: #b00020; }
+  iframe { position: absolute; left: -10000px; width: 768px; height: 1024px; border: 0; }
+</style>
+</head>
+<body>
+<header><p>Снимаются по очереди. PNG → <code>assets/presets/raw/</code>, затем <code>npm run prep:presets</code>.</p><button type="button" id="all" disabled>Скачать все</button></header>
+<main></main>
+<script src="../js/shop.js"></script>
+<script>
+  const main = document.querySelector('main');
+  const shots = new Map();   // id → data URL
+
+  function cell(p) {
+    const fig = document.createElement('figure');
+    fig.innerHTML = '<div class="shot">снимаю…</div><figcaption></figcaption>';
+    fig.querySelector('figcaption').textContent = `${p.name} · ${p.id || 'нет id'}`;
+    main.append(fig);
+    return fig;
+  }
+
+  /* one bouquet: its stand in a hidden frame, then its shot */
+  function shoot(i, p, fig) {
+    return new Promise(resolve => {
+      const frame = document.createElement('iframe');
+      frame.src = `../index.html?stand=${i}&cutout=1&splash=0`;
+      frame.addEventListener('load', async () => {
+        const box = fig.querySelector('.shot'), cap = fig.querySelector('figcaption');
+        try {
+          await new Promise(r => { const t = setInterval(() => { if (frame.contentWindow.standShot) { clearInterval(t); r(); } }, 100); });
+          const url = 'data:image/png;base64,' + await frame.contentWindow.standShot();
+          shots.set(p.id, url);
+          box.innerHTML = `<img alt="" src="${url}">`;
+          const a = document.createElement('a');
+          a.className = 'dl'; a.href = url; a.download = `${p.id}.png`; a.textContent = 'Скачать';
+          cap.append(a);
+        } catch (err) {
+          box.innerHTML = '';
+          const msg = document.createElement('span');
+          msg.className = 'err'; msg.textContent = `Не снялось: ${err.message}`;
+          const again = document.createElement('button');
+          again.type = 'button'; again.textContent = 'Повторить';
+          again.addEventListener('click', () => { box.textContent = 'снимаю…'; frame.remove(); shoot(i, p, fig); });
+          box.append(msg, again);
+        }
+        frame.remove();
+        resolve();
+      }, { once: true });
+      document.body.append(frame);
+    });
+  }
+
+  (async () => {
+    const presets = SHOP.presets || [];
+    const figs = presets.map(cell);
+    for (const [i, p] of presets.entries()) {
+      if (!p.id) { figs[i].querySelector('.shot').textContent = 'Нет id в js/shop.js'; continue; }
+      await shoot(i, p, figs[i]);   // one at a time: nine WebGL stages at once run out of contexts
+    }
+    document.getElementById('all').disabled = false;
+  })();
+
+  document.getElementById('all').addEventListener('click', () => {
+    for (const a of document.querySelectorAll('a.dl')) a.click();
+  });
+</script>
+</body>
+</html>

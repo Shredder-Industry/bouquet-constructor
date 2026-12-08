@@ -638,8 +638,12 @@ export function createStage3d(opts) {
 
   /** @returns {Promise<string>} PNG base64 without the data: prefix: the whole bouquet, STAGE_SIZE_SHOT (768×1024, 3:4) on
    * white, from the customer's side. The drawing buffer is read in the same task it is drawn in (no preserveDrawingBuffer);
-   * the canvas is put back before the browser paints, the customer never sees the shot */
-  async function snapshot() {
+   * the canvas is put back before the browser paints, the customer never sees the shot.
+   * cutout: the bouquet on a clear background with its contact shadow (the ready-bouquet cards, tools/preset-shots.html);
+   * only a transparent stage has an alpha channel to read
+   * @param {{cutout?: boolean}} [opts] */
+  async function snapshot({ cutout = false } = {}) {
+    if (cutout && world.clear.alpha !== 0) throw new Error('cutout needs a transparent stage');
     applyPending();   // the heads know which kinds are drawn
     let timer;
     const timeout = new Promise(r => { timer = setTimeout(r, SNAPSHOT_WAIT_MS); });
@@ -656,8 +660,11 @@ export function createStage3d(opts) {
         const ratio = renderer.getPixelRatio(), was = renderer.getSize(new THREE.Vector2());
         renderer.setPixelRatio(1);
         renderer.setSize(w, h, false);
-        renderer.setClearColor('#ffffff');
-        world.setStudio(false);   // the AI photo gets the bouquet on plain white, without the studio sweep or blob
+        if (cutout) renderer.setClearColor(0x000000, 0);   // a transparent stage keeps only the contact shadow
+        else {
+          renderer.setClearColor('#ffffff');
+          world.setStudio(false);   // the AI photo gets the bouquet on plain white, without the studio sweep or blob
+        }
         renderer.render(scene, shotCamera(sz));
         const png = canvas.toDataURL('image/png');
         world.setStudio(true);

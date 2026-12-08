@@ -52,6 +52,8 @@
   const STAND = !STAND_QUERY.has('stand') ? null
     : STAND_QUERY.has('items') ? { items: standItems(STAND_QUERY), wrap: STAND_QUERY.get('wrap') || PRESETS[0]?.wrap, ribbon: STAND_QUERY.get('ribbon') || PRESETS[0]?.ribbon }
     : PRESETS[Number(STAND_QUERY.get('stand'))] || null;
+  /* ?stand=N&cutout=1: the stage clear behind the bouquet, so tools/preset-shots.html can take its card picture */
+  const STAND_CUTOUT = Boolean(STAND) && STAND_QUERY.has('cutout');
   function save() {
     if (STAND) return;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* not persisted in this browser */ }
@@ -205,7 +207,7 @@
     const canvas = document.getElementById('stage3dCanvas');
     document.getElementById('stageError').hidden = true;
     whenStage3d().then(({createStage3d}) => {
-      webgl = createStage3d({canvas, transparent: Boolean(SHOP.stage && SHOP.stage.transparent), kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_DRAG_TILT_MAX, layoutOf: stems => SCENE.layout3d(stems, stageOpts()),
+      webgl = createStage3d({canvas, transparent: STAND_CUTOUT || Boolean(SHOP.stage && SHOP.stage.transparent), kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_DRAG_TILT_MAX, layoutOf: stems => SCENE.layout3d(stems, stageOpts()),
         onPick: id => { selected = id; render(); },
         onDrag: (id, az, tilt) => { holdFrom(id); state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
         onDrop: id => putDown(id),
@@ -464,8 +466,14 @@
 
   /* ---------- presets ---------- */
   const PRESET_THUMBS = 3;
-  /* the preset's main flowers, most numerous first, as overlapping round photos */
-  const presetThumbs = p => `<span class="cthumbs" aria-hidden="true">${p.gifts ? '<span class="tag">с подарком</span>' : ''}${Object.entries(p.items)
+  /* the bouquet itself where its shot is taken (js/preset-card.js), else its main flowers, most numerous first, as
+     overlapping round photos */
+  const giftTag = p => (p.gifts ? '<span class="tag">с подарком</span>' : '');
+  const presetThumbs = p => {
+    const shot = presetShot(p, PRESET_SHOTS);
+    return shot ? `<span class="cthumbs cshot" aria-hidden="true">${giftTag(p)}${shot}</span>` : presetRounds(p);
+  };
+  const presetRounds = p => `<span class="cthumbs" aria-hidden="true">${giftTag(p)}${Object.entries(p.items)
     .filter(([k]) => !KINDS[k].filler).sort((a, b) => b[1] - a[1]).slice(0, PRESET_THUMBS)
     .map(([k]) => `<span class="ct">${preview(k)}</span>`).join('')}</span>`;
   $('presets').innerHTML = PRESETS.map((p, i) =>
@@ -761,6 +769,9 @@
     const r = rng((Number(STAND_QUERY.get('stand')) || 0) + 1), view = STAND_QUERY.get('view') === 'top' ? 'top' : 'side';
     const stems = Object.entries(STAND.items).flatMap(([kind, n]) => Array.from({length:n}, () => newStem(kind, r)));
     document.body.classList.add('stand');
+    /* the stand's card picture (tools/preset-shots.html): waits for the stage, then js/stage3d/stage.js snapshot() */
+    window.standShot = () => whenStage3d().then(() => (webgl
+      ? webgl.snapshot({cutout: STAND_CUTOUT}) : Promise.reject(new Error(STAGE_LOADING))));
     document.body.append($('stageBox'));   // the stage alone: css/app.css hides the rest of the page
     update({stems, gifts: {}, wrap: STAND.wrap, ribbon: STAND.ribbon, seed: Math.floor(r() * 1e6), view});
   }
