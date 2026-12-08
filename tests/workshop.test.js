@@ -14,7 +14,7 @@ test('?catalogue= overrides the shop; unknown values are ignored', () => {
   assert.equal(catalogueMode('', { catalogue: 'zzz' }), 'list');
 });
 
-const { shelfSections, bucketHtml, shelfOrder, orderCta, opensCount } = require('../js/workshop.js');
+const { shelfSections, bucketHtml, shelfOrder, orderCta, opensCount, swatchHtml } = require('../js/workshop.js');
 const { FLOWER_GROUPS, flowerGroup } = require('../js/catalog.js');
 const SHELF_KINDS = {
   rose_red: { name: 'Роза красная', price: 900, type: 'rose' },
@@ -94,4 +94,10 @@ test('a key on a bucket opens its count: minus, the menu key or Shift+Enter', ()
   assert.equal(opensCount({key: 'Enter', shiftKey: true}), true);
   assert.equal(opensCount({key: 'Enter'}), false);
   assert.equal(opensCount({key: ' '}), false);
+});
+
+test('a paper or ribbon with a picture shows the picture, without one its colour swatch', () => {
+  assert.equal(swatchHtml('assets/shelf/roll-kraft.webp', 'background:#C8A276'),
+    '<img class="sw-art" src="assets/shelf/roll-kraft.webp" alt="" width="96" height="96" loading="lazy">');
+  assert.equal(swatchHtml(undefined, 'background:#C8A276'), '<i style="background:#C8A276"></i>');
 });

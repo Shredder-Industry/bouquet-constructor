@@ -304,10 +304,10 @@
     : 'background:repeating-linear-gradient(45deg,transparent 0 4px,rgba(127,127,127,.35) 4px 6px)';
   function renderDecor() {
     $('wraps').innerHTML = Object.entries(WRAPS).map(([key, v]) =>
-      `<button type="button" class="opt" data-wrap="${key}" aria-pressed="${key === state.wrap}"><i style="${wrapFill(v)}"></i>`
+      `<button type="button" class="opt" data-wrap="${key}" aria-pressed="${key === state.wrap}">${swatchHtml(SHOP.shelfArt?.wraps?.[key], wrapFill(v))}`
       + `<span>${esc(v.name)}<small>${v.price ? '+' + rub(v.price) : 'бесплатно'}</small></span></button>`).join('');
     $('ribbons').innerHTML = Object.entries(RIBBONS).map(([key, v]) =>
-      `<button type="button" class="rib" data-ribbon="${key}" aria-pressed="${key === state.ribbon}"><i style="background:${v.color}"></i>${esc(v.name)}</button>`).join('');
+      `<button type="button" class="rib" data-ribbon="${key}" aria-pressed="${key === state.ribbon}">${swatchHtml(SHOP.shelfArt?.ribbons?.[key], `background:${v.color}`)}${esc(v.name)}</button>`).join('');
   }
 
   /* the receipt and the order message (js/bouquet.js); the preset whose flowers match exactly gives a friendlier title */

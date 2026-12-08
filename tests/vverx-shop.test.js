@@ -17,3 +17,14 @@ test('every composition uses only flowers, wraps and ribbons the shop sells', ()
 });
 
 test('applyShop keeps all four compositions', () => assert.equal(applyShop(LIBRARY, SHOP).presets.length, 4));
+
+test('every paper but «без упаковки» and every ribbon has its own picture on the shelf, and the file is there', () => {
+  const fs = require('fs');
+  const wraps = Object.keys(SHOP.wraps).filter(k => k !== 'none');
+  assert.deepEqual(Object.keys(SHOP.shelfArt.wraps).sort(), wraps.sort());
+  assert.deepEqual(Object.keys(SHOP.shelfArt.ribbons).sort(), [...SHOP.ribbons].sort());
+  for (const src of [...Object.values(SHOP.shelfArt.wraps), ...Object.values(SHOP.shelfArt.ribbons)]) {
+    assert.match(src, /^assets\/shelf\/(roll|spool)-[a-z]+\.webp$/);
+    assert.ok(fs.existsSync(src), src);
+  }
+});
