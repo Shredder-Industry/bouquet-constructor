@@ -107,7 +107,7 @@
   let undoState = null, toastTimer = 0;
   const TOAST_MS = 6000;
   function hideToast() { document.getElementById('toast').hidden = true; undoState = null; clearTimeout(toastTimer); }
-  function replaceWithUndo(next, message, {rearrange = true} = {}) {
+  function replaceWithUndo(next, message, {rearrange = true, undoLabel = 'Вернуть'} = {}) {
     const hadContent = state.stems.length || Object.keys(state.gifts).length;
     const prev = state;
     selected = null;
@@ -115,6 +115,7 @@
     if (!hadContent) return;
     undoState = prev;
     document.getElementById('undo').hidden = false;
+    document.getElementById('undo').textContent = undoLabel;
     document.getElementById('toastText').textContent = message;
     document.getElementById('toast').hidden = false;
     clearTimeout(toastTimer);
@@ -142,7 +143,7 @@
     const r = rng(Date.now() & 0xffff);
     const stems = Object.entries(p.items).flatMap(([kind, n]) => Array.from({length:n}, () => newStem(kind, r)));
     replaceWithUndo({stems, gifts: {...(p.gifts || {})}, wrap:p.wrap, ribbon:p.ribbon, seed: Math.floor(r() * 1e6), place: {}},
-      `Собрали «${p.name}»`);
+      `Собрали «${p.name}»`, {undoLabel: 'Вернуть мой букет'});
   }
 
   /* ---------- stage: js/stage3d/ draws the bouquet on a canvas ----------
@@ -213,6 +214,8 @@
       });
       shownView = null;   // the new stage opens on its side view: renderStage hands it the state's view
       setTiltOn(false);   // and without the sway: the button says so too
+      /* ?shot=1 (tools/prep-compositions.mjs): the stage's framed white picture of the bouquet, for the shelf thumbnails */
+      if (STAND_QUERY.get('shot') === '1') window.stageShot = opts => webgl.snapshot(opts);
       render();
     }).catch(showStageError);
   }
@@ -261,29 +264,15 @@
       + `<div class="row-text"><b>${esc(name)}</b><span>${rub(price)} / шт</span></div>${control}</div>`;
   }
 
-  /* catalog filter: 'all', 'picked' or a FLOWER_GROUPS key; view state only, not saved */
-  let flowerFilter = 'all';
-  const matchesFilter = (kind, filter) => filter === 'all' || (filter === 'picked' ? countOf(kind) > 0 : flowerGroup(KINDS[kind]) === filter);
-
-  function renderFilters() {
-    const kinds = Object.keys(KINDS), picked = kinds.filter(k => countOf(k) > 0).length;
-    const chips = [{key:'all', label:'Все'},
-      ...FLOWER_GROUPS.filter(g => kinds.some(k => flowerGroup(KINDS[k]) === g.key)).map(g => ({key:g.key, label:g.label})),
-      {key:'picked', label:'В букете', n:picked}];
-    $('flowerFilters').innerHTML = chips.map(c =>
-      `<button type="button" data-filter="${c.key}" aria-pressed="${c.key === flowerFilter}">${c.label}${c.n ? `<span class="badge">${c.n}</span>` : ''}</button>`).join('');
-  }
-
-  /* the workshop's flower shelf: a row of buckets per flower group (js/workshop.js), the kinds the filter shows */
-  function renderShelf(shown, full) {
-    const sections = shelfSections(KINDS, countOf, FLOWER_GROUPS, flowerGroup, !full)
-      .map(s => ({...s, items: s.items.filter(i => shown.includes(i.kind))})).filter(s => s.items.length);
-    /* every change redraws the shelf: each row keeps its sideways scroll and a focused bucket keeps the focus */
+  /* the workshop's flowers on the one shelf (js/workshop.js shelfOrder): a section of buckets per flower group, between the
+     compositions and the paper */
+  function renderShelf(full) {
+    const sections = shelfSections(KINDS, countOf, FLOWER_GROUPS, flowerGroup, !full);
+    /* every change redraws the buckets: a focused bucket keeps the focus (the shelf itself, and its scroll, stay) */
     const kept = shelfSnapshot($('catalog'));
-    $('catalog').innerHTML = !sections.length
-      ? `<p class="list-empty">В букете пока нет цветов. <button type="button" class="link" data-filter="all">Показать все</button></p>`
-      : sections.map(s => `<section class="ws-section" aria-label="${esc(s.label)}"><p class="list-label">${esc(s.label)}</p>`
-        + `<div class="ws-row" data-group="${s.key}">${s.items.map(i => bucketHtml(i, preview(i.kind), `${rub(i.price)}`)).join('')}</div></section>`).join('');
+    $('catalog').innerHTML = sections.map(s => `<section class="shelf-sec" data-sec="${s.key}" aria-label="${esc(s.label)}">`
+      + `<p class="shelf-label">${esc(s.label)}</p>`
+      + `<div class="ws-row" data-group="${s.key}">${s.items.map(i => bucketHtml(i, preview(i.kind), `${rub(i.price)}`)).join('')}</div></section>`).join('');
     shelfRestore($('catalog'), kept);
     workshop?.refresh();
   }
@@ -291,16 +280,13 @@
   let renderedGifts = null;
   function renderCatalog() {
     const full = state.stems.length >= MAX_STEMS;
-    const shown = Object.keys(KINDS).filter(kind => matchesFilter(kind, flowerFilter));
+    const shown = Object.keys(KINDS);
     const row = kind => rowItem({attr:'kind', key:kind, name:KINDS[kind].name, price:KINDS[kind].price, n:countOf(kind), art:preview(kind), canAdd:!full});
-    /* on "Все" the picked flowers come first, so the steppers stay in one place */
-    const picked = flowerFilter === 'all' ? shown.filter(k => countOf(k)) : [];
+    /* the picked flowers come first, so the steppers stay in one place */
+    const picked = shown.filter(k => countOf(k));
     const rest = shown.filter(k => !picked.includes(k));
-    renderFilters();
-    if (CATALOGUE === 'workshop') renderShelf(shown, full);
-    else $('catalog').innerHTML = !shown.length
-      ? `<p class="list-empty">В букете пока нет цветов. <button type="button" class="link" data-filter="all">Показать все</button></p>`
-      : (picked.length ? `<p class="list-label">В букете · ${picked.length}</p>${picked.map(row).join('')}<p class="list-label">Ещё цветы</p>` : '')
+    if (CATALOGUE === 'workshop') renderShelf(full);
+    else $('catalog').innerHTML = (picked.length ? `<p class="list-label">В букете · ${picked.length}</p>${picked.map(row).join('')}<p class="list-label">Ещё цветы</p>` : '')
         + rest.map(row).join('');
     // the gift list (shaded drawings, ~40 KB of markup) is rebuilt only when the gifts change, not on every added flower
     const giftsKey = JSON.stringify(state.gifts);
@@ -333,13 +319,15 @@
     return `${p ? `${p.name} · ` : ''}${base}${g ? ` + ${g} ${plural(g, 'подарок', 'подарка', 'подарков')}` : ''}`;
   }
 
+  /* the price hangs on the bouquet as a tag; the one order button under the shelf waits for flowers */
   function renderBar(lines) {
-    $('barTotal').textContent = rub(orderTotal(lines));
-    window.stageMotion?.rollIfChanged($('barTotal'));
-    $('barMeta').textContent = state.stems.length || giftCount() ? `${bouquetSummary()} · состав` : 'Букет пустой';
-    const empty = !lines.length;
-    $('toOrder').disabled = empty;
-    $('toOrder').lastChild.textContent = empty ? 'Добавьте цветы' : 'Заказать';
+    // empty means no flowers and no gifts: paper or a card alone is not a bouquet to order
+    const empty = !lines.length || (!state.stems.length && !giftCount()), cta = orderCta(empty);
+    $('priceTag').hidden = empty;
+    $('priceSum').textContent = rub(orderTotal(lines));
+    window.stageMotion?.rollIfChanged($('priceSum'));
+    $('toOrder').disabled = cta.disabled;
+    $('toOrderText').textContent = cta.text;
   }
 
   let floristMode = false;   // opened from a florist link: a read-only checklist
@@ -386,7 +374,7 @@
   function renderOrderLinks(lines) {
     const href = orderLink(lines);
     const label = !lines.length ? 'Добавьте цветы' : !shopPhone ? 'Номер магазина не настроен' : 'Заказать в WhatsApp';
-    for (const a of [$('wa'), $('waBar')]) {
+    for (const a of [$('wa')]) {
       if (href) { a.href = href; a.removeAttribute('aria-disabled'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
       a.lastChild.textContent = label;
     }
@@ -405,7 +393,8 @@
 
   function renderStatus() {
     const n = flowerCount(), all = state.stems.length;
-    const banner = (cls, text, action = '') => `<div class="banner ${cls}" role="status">${icon('info')}<span>${text}</span>${action}</div>`;
+    // plain lines of text under the bouquet, no badges: the colour of the line is the only mark of its kind
+    const banner = (cls, text, action = '') => `<p class="line ${cls}" role="status"><span>${text}</span>${action}</p>`;
     const out = [];
     if (all >= MAX_STEMS) out.push(banner('err', `Максимум — ${MAX_STEMS} стебель. Чтобы добавить другой цветок, уберите один`));
     else if (n && n % 2 === 0) out.push(banner('warn', 'Чётное число дарят на траурных церемониях',
@@ -417,7 +406,7 @@
     if (giftKinds > slots) out.push(banner('info', `На макете ${slots} подарка из ${giftKinds}, в заказе все`));
     $('status').innerHTML = out.join('');
 
-    $('countPill').innerHTML = `${icon('stem')}${all >= MAX_STEMS ? `${all} из ${MAX_STEMS}` : stemsText(all)}`;
+    $('countPill').textContent = all >= MAX_STEMS ? `${all} из ${MAX_STEMS}` : stemsText(all);
     $('emptyNote').hidden = all > 0;
     renderSizePill();
     $('shuffle').disabled = $('clear').disabled = !all && !giftCount();
@@ -425,8 +414,6 @@
     const sel = selected && state.stems.find(s => s.id === selected);
     $('selBar').hidden = !sel;
     if (sel) renderSelBar(sel);
-    $('tabFlowersN').textContent = all || '';
-    $('tabGiftsN').textContent = giftCount() || '';
   }
 
   /* the size pill reads the bouquet as the WebGL stage draws it (js/stage-size.js: heads by their centimetres, stems as long as
@@ -468,48 +455,17 @@
   const presetThumbs = p => `<span class="cthumbs" aria-hidden="true">${p.gifts ? '<span class="tag">с подарком</span>' : ''}${Object.entries(p.items)
     .filter(([k]) => !KINDS[k].filler).sort((a, b) => b[1] - a[1]).slice(0, PRESET_THUMBS)
     .map(([k]) => `<span class="ct">${preview(k)}</span>`).join('')}</span>`;
+  /* a composition with its own picture (js/shop-vverx.js thumb: our stage's shot of it) shows that, else its flowers */
+  const comboArt = p => p.thumb ? `<img class="cimg" src="${esc(p.thumb)}" alt="" width="120" height="150" decoding="async">` : presetThumbs(p);
   $('presets').innerHTML = PRESETS.map((p, i) =>
-    `<button type="button" class="combo" data-preset="${i}">${presetThumbs(p)}<span class="cn">${esc(p.name)}</span>`
+    `<button type="button" class="combo" data-preset="${i}">${comboArt(p)}<span class="cn">${esc(p.name)}</span>`
     + `<span class="cd">${esc(p.desc)} · ${presetStems(p)} шт</span><span class="cp">${rub(presetPrice(p, CATALOG))}</span></button>`).join('');
-
-  /* ---------- tabs ---------- */
-  const TABS = ['presets', 'flowers', 'gifts', 'wrap', 'card'];
-  let tab = 'presets';
-  function showTab(name, {focus = false, scroll = true} = {}) {
-    tab = name;
-    for (const t of TABS) {
-      const b = $(`t-${t}`), on = t === name;
-      b.setAttribute('aria-selected', String(on));
-      b.tabIndex = on ? 0 : -1;
-      $(`p-${t}`).hidden = !on;
-    }
-    workshop?.closePop();   // the bucket's stepper belongs to the flowers tab
-    if (focus) $(`t-${name}`).focus();
-    $(`t-${name}`).scrollIntoView({block:'nearest', inline:'nearest'});
-    /* keep the tab bar where it was: a short panel must not leave the page scrolled past it */
-    if (scroll && window.scrollY > tabsAnchor()) window.scrollTo({top: tabsAnchor()});
-  }
-  const tabsAnchor = () => $('tabs').getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle($('tabs')).top || 0);
-  $('tabs').addEventListener('click', ev => { const b = ev.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
-  $('tabs').addEventListener('keydown', ev => {
-    const d = {ArrowRight:1, ArrowLeft:-1}[ev.key];
-    if (!d) return;
-    ev.preventDefault();
-    showTab(TABS[(TABS.indexOf(tab) + d + TABS.length) % TABS.length], {focus:true});
-  });
 
   /* ---------- panel events ---------- */
   document.querySelector('.panel').addEventListener('click', ev => {
     const b = ev.target.closest('button');
-    if (!b || b.closest('#tabs') || b.closest('#bar')) return;
-    if (b.dataset.filter) {
-      flowerFilter = b.dataset.filter;
-      renderCatalog();
-      document.querySelector(`#flowerFilters [data-filter="${flowerFilter}"]`).scrollIntoView({block:'nearest', inline:'nearest'});
-      return;
-    }
-    if (b.dataset.goto) showTab(b.dataset.goto);
-    else if (b.dataset.kind) setCount(b.dataset.kind, Number(b.dataset.d));
+    if (!b || b.closest('#bar')) return;
+    if (b.dataset.kind) setCount(b.dataset.kind, Number(b.dataset.d));
     else if (b.dataset.gift) setGift(b.dataset.gift, Number(b.dataset.d));
     else if (b.dataset.wrap) update({wrap: b.dataset.wrap}, {rearrange:false});
     else if (b.dataset.ribbon) update({ribbon: b.dataset.ribbon}, {rearrange:false});
@@ -550,11 +506,9 @@
   const stageCol = document.querySelector('.stage-col');
   const COMPACT_AFTER = 24;
   let mini = false, expanded = false, lastTabsTop = '';
+  /* the shelf stands under the stage on every screen (docs/superpowers/specs/2026-12-08-vverx-shelf-design.md): the page
+     does not scroll past the stage, so only the card's text shrinks it (mini) */
   const phoneLayout = matchMedia('(max-width:959px)');
-  /* on phones the stage fills the screen above the catalogue panel (js/sheet.js): no compact / mini sizes there */
-  const sheet = initSheet({panel: document.querySelector('.panel'), handle: $('sheetHandle'), grips: [$('sheetHandle'), $('tabs')], bar: $('bar'),
-    half: CATALOGUE === 'workshop' ? SHEET.SHELF_H : undefined});
-  let sheetBeforeCard = null;
   /* the workshop's gestures: a tap or a drag adds one flower; the long-press stepper is the list's row for the kind */
   workshop = CATALOGUE !== 'workshop' ? null : initWorkshopShelf({
     shelf: $('catalog'), panel: document.querySelector('.panel'), stage: $('stageBox'),
@@ -562,13 +516,14 @@
     popHtml: kind => rowItem({attr:'kind', key:kind, name:KINDS[kind].name, price:KINDS[kind].price, n:countOf(kind),
       art:preview(kind), canAdd: state.stems.length < MAX_STEMS}),
   });
+  const shelfAnchor = () => $('shelf').getBoundingClientRect().top + window.scrollY;
   function layoutStage() {
     if (phoneLayout.matches) {
       stageCol.classList.remove('mini', 'compact');
       $('expand').hidden = true;
       return;
     }
-    const scrolled = window.scrollY > tabsAnchor() + COMPACT_AFTER - stageCol.offsetHeight;
+    const scrolled = window.scrollY > shelfAnchor() + COMPACT_AFTER - stageCol.offsetHeight;
     stageCol.classList.toggle('mini', mini && !expanded);
     stageCol.classList.toggle('compact', !mini && scrolled && !expanded);
     $('expand').hidden = !(mini || scrolled) || expanded;
@@ -580,12 +535,10 @@
   addEventListener('resize', layoutStage);
   $('cardText').addEventListener('focus', () => {
     mini = true; expanded = false;
-    if (phoneLayout.matches) { sheetBeforeCard = sheet.get(); sheet.set('full'); }
     layoutStage();
   });
   $('cardText').addEventListener('blur', () => {
     mini = false;
-    if (phoneLayout.matches && sheetBeforeCard) { sheet.set(sheetBeforeCard); sheetBeforeCard = null; }
     layoutStage();
   });
   phoneLayout.addEventListener('change', layoutStage);
@@ -605,12 +558,11 @@
   function closeOrder() {
     $('orderView').hidden = true;
     document.body.classList.remove('ordering');
-    sheet.refresh();
     layoutStage();
   }
   $('orderTitle').tabIndex = -1;
   $('toOrder').addEventListener('click', () => openOrder());
-  $('toOrderSum').addEventListener('click', () => openOrder());
+  $('priceTag').addEventListener('click', () => openOrder());
   $('backToBuilder').addEventListener('click', () => { if (history.state?.order) history.back(); else closeOrder(); });
   addEventListener('popstate', () => { if (!history.state?.order) closeOrder(); });
   $('cloneLink').addEventListener('click', () => { floristMode = false; $('backToBuilder').click(); });
@@ -661,7 +613,7 @@
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && tiltOn) setTiltOn(false); });
   $('toOrder').addEventListener('click', () => { if (tiltOn) setTiltOn(false); });
-  $('toOrderSum').addEventListener('click', () => { if (tiltOn) setTiltOn(false); });
+  $('priceTag').addEventListener('click', () => { if (tiltOn) setTiltOn(false); });
   $('views').addEventListener('click', ev => {
     const b = ev.target.closest('button[data-view]');
     if (!b) return;
@@ -767,8 +719,9 @@
   const returning = !STAND && load();
   document.body.classList.toggle('returning', returning);
   if (STAND) { /* drawn above */ }
-  else if (returning) { render(); showTab('flowers', {scroll:false}); }
-  else { if (PRESETS.length) applyPreset(PRESETS[0]); else render(); showTab('presets', {scroll:false}); }
+  else if (returning) render();
+  else if (PRESETS.length) applyPreset(PRESETS[0]);
+  else render();
   layoutStage();
 
   /* a bouquet link from an order message: show it as the florist's checklist, keep the visitor's own bouquet one "undo" away */

@@ -621,11 +621,13 @@ export function createStage3d(opts) {
 
   /* the shot's camera: the side the customer looks from (the horizontal angle of their camera), the side view's tilt —
      from the top the stems hide under the dome, and the picture must show the whole bouquet (stage 3 design) */
-  function shotCamera(sz) {
+  function shotCamera(sz, elevDeg) {
     const flat = camera.position.clone().sub(target).setY(0);
     if (flat.lengthSq() < 1e-6) flat.set(0, 0, 1);   // straight from the top: the side view's own side
     flat.normalize();
-    const lift = SIDE_DIR.y, along = Math.hypot(SIDE_DIR.x, SIDE_DIR.z);
+    /* elevDeg (the shelf thumbnails): a steeper look that shows the dome of heads, as a florist photographs a bouquet */
+    const lift = elevDeg === undefined ? SIDE_DIR.y : Math.sin(elevDeg * Math.PI / 180);
+    const along = elevDeg === undefined ? Math.hypot(SIDE_DIR.x, SIDE_DIR.z) : Math.cos(elevDeg * Math.PI / 180);
     const dir = new THREE.Vector3(flat.x * along, lift, flat.z * along).normalize();
     const { width, height, margin } = STAGE_SIZE_SHOT;
     const { targetY, dist } = stageSizeShot(sz, { fovDeg: FOV, aspect: width / height, margin });
@@ -639,7 +641,7 @@ export function createStage3d(opts) {
   /** @returns {Promise<string>} PNG base64 without the data: prefix: the whole bouquet, STAGE_SIZE_SHOT (768×1024, 3:4) on
    * white, from the customer's side. The drawing buffer is read in the same task it is drawn in (no preserveDrawingBuffer);
    * the canvas is put back before the browser paints, the customer never sees the shot */
-  async function snapshot() {
+  async function snapshot({ elevDeg } = {}) {
     applyPending();   // the heads know which kinds are drawn
     let timer;
     const timeout = new Promise(r => { timer = setTimeout(r, SNAPSHOT_WAIT_MS); });
@@ -658,7 +660,7 @@ export function createStage3d(opts) {
         renderer.setSize(w, h, false);
         renderer.setClearColor('#ffffff');
         world.setStudio(false);   // the AI photo gets the bouquet on plain white, without the studio sweep or blob
-        renderer.render(scene, shotCamera(sz));
+        renderer.render(scene, shotCamera(sz, elevDeg));
         const png = canvas.toDataURL('image/png');
         world.setStudio(true);
         renderer.setClearColor(world.clear.color, world.clear.alpha);   // a transparent stage stays transparent
