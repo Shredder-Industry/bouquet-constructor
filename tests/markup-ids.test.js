@@ -14,7 +14,3 @@ test('every id the builder scripts look up exists in index.html', () => {
     .map(m => m[1]).filter(id => !ids.has(id)).map(id => `${src}: ${id}`));
   assert.deepEqual([...new Set(missing)], []);
 });
-
-test('the card picture stands beside the card switch, hidden until a shop gives one', () =>
-  assert.match(fs.readFileSync('index.html', 'utf8'),
-    /<div class="card-head">\s*<img class="card-art" id="cardArt" alt="" width="96" height="96" hidden>\s*<div class="seg wide" id="cardMode"/));

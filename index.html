@@ -29,8 +29,6 @@
   <symbol id="i-stem" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M12 11v10M12 16c-3 0-5-2-5-4"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
-  <symbol id="i-side" viewBox="0 0 24 24"><circle cx="9" cy="6" r="2.4"/><circle cx="15" cy="6" r="2.4"/><circle cx="12" cy="4.2" r="2.4"/><path d="M6 9h12l-4.5 6h-3zM10.5 15 9 21M13.5 15l1.5 6"/></symbol>
-  <symbol id="i-top" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="6.6" r="2.2"/><circle cx="12" cy="17.4" r="2.2"/><circle cx="6.6" cy="12" r="2.2"/><circle cx="17.4" cy="12" r="2.2"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 20l1.4-4A8 8 0 1 1 8 18.6Z"/></symbol>
 </svg>
 
@@ -62,17 +60,18 @@
         <p>Не удалось показать 3D-макет. Состав и заказ работают</p>
         <button class="btn sm" id="stageRetry" type="button">Попробовать снова</button>
       </div>
-      <!-- the tools stand in one thin column at the stage's right edge, no badges under them -->
-      <div class="stage-rail">
-        <div class="rail-views" id="views" role="group" aria-label="Ракурс">
-          <button type="button" class="rail-btn" data-view="side" aria-pressed="true" aria-label="Сбоку" title="Сбоку"><svg class="ic"><use href="#i-side"/></svg></button>
-          <button type="button" class="rail-btn" data-view="top" aria-pressed="false" aria-label="Сверху" title="Сверху"><svg class="ic"><use href="#i-top"/></svg></button>
-        </div>
-        <button class="rail-btn real-btn" id="realBtn" type="button" aria-label="Показать вживую" title="Показать вживую"><svg class="ic"><use href="#i-spark"/></svg></button>
-        <button class="rail-btn tilt-btn" id="tiltBtn" type="button" aria-pressed="false" aria-label="Оживить: букет поворачивается за наклоном телефона" title="Оживить" hidden><svg class="ic"><use href="#i-tilt"/></svg></button>
-        <button class="rail-btn" id="shuffle" type="button" aria-label="Перемешать" title="Перемешать"><svg class="ic"><use href="#i-shuffle"/></svg></button>
-        <button class="rail-btn" id="clear" type="button" aria-label="Очистить букет" title="Очистить"><svg class="ic"><use href="#i-trash"/></svg></button>
+      <div class="seg" id="views" role="group" aria-label="Ракурс">
+        <button type="button" data-view="side" aria-pressed="true">Сбоку</button>
+        <button type="button" data-view="top" aria-pressed="false">Сверху</button>
       </div>
+      <div class="stage-tools">
+        <button class="btn sm real-btn" id="realBtn" type="button" title="Показать вживую"><svg class="ic"><use href="#i-spark"/></svg><span class="real-label">Показать вживую</span></button>
+        <button class="icon-btn" id="shuffle" type="button" aria-label="Перемешать" title="Перемешать"><svg class="ic"><use href="#i-shuffle"/></svg></button>
+        <button class="icon-btn" id="clear" type="button" aria-label="Очистить букет" title="Очистить"><svg class="ic"><use href="#i-trash"/></svg></button>
+      </div>
+      <span class="pill" id="countPill"></span>
+      <span class="pill size-pill" id="sizePill" title="Примерный размер, точный подскажет флорист" hidden></span>
+      <button class="icon-btn tilt-btn" id="tiltBtn" type="button" aria-pressed="false" aria-label="Оживить: букет поворачивается за наклоном телефона" title="Оживить" hidden><svg class="ic"><use href="#i-tilt"/></svg></button>
       <div class="sel-bar" id="selBar" hidden>
         <div class="sel-top">
           <span><b id="selName"></b><small>Перетащите, чтобы сдвинуть</small></span>
@@ -92,43 +91,41 @@
       </div>
       <button class="expand" id="expand" type="button" hidden>Развернуть</button>
     </div>
-    <!-- one quiet line under the bouquet: how many, how big, and the advice -->
-    <div class="stage-caption">
-      <!-- the price, tied to the bouquet like a florist's tag: opens the order. In the caption, so a long advice line lifts it -->
-      <button type="button" class="price-tag" id="priceTag" aria-label="Открыть состав заказа" hidden><b id="priceSum"></b></button>
-      <p class="cap-line"><span class="cap-count" id="countPill"></span><span class="cap-size" id="sizePill" title="Примерный размер, точный подскажет флорист" hidden></span></p>
-      <div class="cap-status" id="status"></div>
-    </div>
+    <div class="banners" id="status"></div>
     <p class="hint d-only">Нажмите на бутон, чтобы выбрать и сдвинуть. Стрелки на клавиатуре двигают выбранный бутон.</p>
   </section>
 
   <section class="panel" aria-label="Настройка букета">
-    <div class="shelf" id="shelf">
-      <section class="shelf-sec shelf-combos" data-sec="compositions" aria-label="Композиции">
-        <p class="shelf-label">Композиции</p>
-        <div class="combos" id="presets"></div>
-      </section>
-      <div class="shelf-flowers" id="catalog" aria-live="polite"></div>
-      <section class="shelf-sec" data-sec="wrap" aria-label="Бумага">
-        <p class="shelf-label">Бумага</p>
-        <div class="options" id="wraps"></div>
-      </section>
-      <section class="shelf-sec" data-sec="ribbon" aria-label="Лента">
-        <p class="shelf-label">Лента <small>входит в стоимость</small></p>
-        <div class="ribbons" id="ribbons"></div>
-      </section>
-      <section class="shelf-sec" data-sec="gifts" aria-label="Подарки">
-        <p class="shelf-label">Подарки</p>
-        <div class="list" id="gifts"></div>
-      </section>
-      <section class="shelf-sec shelf-card" data-sec="card" aria-label="Открытка">
-        <p class="shelf-label">Открытка</p>
-      <div class="card-head">
-        <img class="card-art" id="cardArt" alt="" width="96" height="96" hidden>
-        <div class="seg wide" id="cardMode" role="group" aria-label="Открытка">
-          <button type="button" data-card="off" aria-pressed="true">Без открытки</button>
-          <button type="button" data-card="on" aria-pressed="false">С текстом <small id="cardPrice"></small></button>
-        </div>
+    <button class="sheet-handle" id="sheetHandle" type="button" aria-label="Панель каталога: наполовину"><span></span></button>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Разделы конструктора">
+      <button type="button" role="tab" id="t-presets" aria-controls="p-presets" data-tab="presets">Готовые</button>
+      <button type="button" role="tab" id="t-flowers" aria-controls="p-flowers" data-tab="flowers">Цветы<span class="tab-n" id="tabFlowersN"></span></button>
+      <button type="button" role="tab" id="t-gifts" aria-controls="p-gifts" data-tab="gifts">Подарки<span class="tab-n" id="tabGiftsN"></span></button>
+      <button type="button" role="tab" id="t-wrap" aria-controls="p-wrap" data-tab="wrap">Оформление</button>
+      <button type="button" role="tab" id="t-card" aria-controls="p-card" data-tab="card">Открытка</button>
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="p-presets" aria-labelledby="t-presets">
+      <p class="lead">Выберите готовый или <button type="button" class="link" data-goto="flowers">соберите с нуля</button></p>
+      <div class="combos" id="presets"></div>
+    </div>
+    <div class="tabpanel" role="tabpanel" id="p-flowers" aria-labelledby="t-flowers" hidden>
+      <div class="chips" id="flowerFilters" role="group" aria-label="Показать цветы"></div>
+      <div class="list" id="catalog" aria-live="polite"></div>
+    </div>
+    <div class="tabpanel" role="tabpanel" id="p-gifts" aria-labelledby="t-gifts" hidden>
+      <div class="list" id="gifts"></div>
+    </div>
+    <div class="tabpanel" role="tabpanel" id="p-wrap" aria-labelledby="t-wrap" hidden>
+      <h2>Упаковка</h2>
+      <div class="options" id="wraps"></div>
+      <h2>Лента <small>входит в стоимость</small></h2>
+      <div class="ribbons" id="ribbons"></div>
+    </div>
+    <div class="tabpanel" role="tabpanel" id="p-card" aria-labelledby="t-card" hidden>
+      <div class="seg wide" id="cardMode" role="group" aria-label="Открытка">
+        <button type="button" data-card="off" aria-pressed="true">Без открытки</button>
+        <button type="button" data-card="on" aria-pressed="false">С текстом <small id="cardPrice"></small></button>
       </div>
       <div class="card-field" id="cardField" hidden>
         <label for="cardText">Текст открытки</label>
@@ -141,11 +138,15 @@
           <button type="button" data-phrase="Прости меня">Прости меня</button>
         </div>
       </div>
-      </section>
     </div>
 
-    <div class="order-bar" id="bar">
-      <button type="button" class="order-btn" id="toOrder"><svg class="ic"><use href="#i-chat"/></svg><span id="toOrderText">Добавьте цветы</span></button>
+    <div class="bar" id="bar" aria-label="Итог заказа">
+      <button type="button" class="bar-sum" id="toOrderSum" aria-label="Открыть состав заказа">
+        <span><small id="barMeta">Букет пустой</small><b id="barTotal"></b></span>
+        <svg class="ic"><use href="#i-chev"/></svg>
+      </button>
+      <button type="button" class="btn cta m-only" id="toOrder"><svg class="ic"><use href="#i-chat"/></svg>Заказать</button>
+      <a class="btn cta d-only" id="waBar" target="_blank" rel="noopener">Заказать в WhatsApp</a>
     </div>
   </section>
 </main>

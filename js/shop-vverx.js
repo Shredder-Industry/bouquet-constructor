@@ -13,9 +13,6 @@ const SHOP = {
     back: { wide: 'assets/splash/vverx/sky-wide-1600.webp', wideBig: 'assets/splash/vverx/sky-wide.webp', tall: 'assets/splash/vverx/sky-tall.webp' },
     logo: { script: 'Vverx', top: 'ВВЕРХ', bottom: 'FLOWERS', band: 'assets/splash/vverx/band.webp', intro: 'ink' },
   },
-  /* the builder: the florist's workshop shelf (js/workshop.js) over the splash's own sky, the 3D stage cleared to transparent */
-  catalogue: 'workshop',
-  stage: { transparent: true },
   whatsapp: '77025555490', // demo: the shop's main WhatsApp from vverx-flowers.kz
   currency: '₸',
   /* demo prices: rough Astana market levels (2GIS lists roses from 800 ₸, hydrangeas from 2 800 ₸) until the shop sends its list */
@@ -30,20 +27,12 @@ const SHOP = {
   },
   wraps: { kraft: 1000, white: 1500, powder: 1500, graphite: 1500, none: 0 },
   ribbons: ['satin', 'wine', 'sage', 'jute'],
-  /* the shelf shows the florist's own stock instead of colour swatches (tools/gen-shelf-props.mjs, tools/prep-shelf-props.mjs) */
-  shelfArt: {
-    wraps: { kraft: 'assets/shelf/roll-kraft.webp', white: 'assets/shelf/roll-white.webp',
-      powder: 'assets/shelf/roll-powder.webp', graphite: 'assets/shelf/roll-graphite.webp' },
-    ribbons: { satin: 'assets/shelf/spool-satin.webp', wine: 'assets/shelf/spool-wine.webp',
-      sage: 'assets/shelf/spool-sage.webp', jute: 'assets/shelf/spool-jute.webp' },
-    card: 'assets/shelf/card.webp',
-  },
   gifts: {
     bear_small: 4900, bear_big: 9900, bunny: 5900, cat: 5400,
     choco_box: 4500, macarons: 3500, berries: 6500, choco_bar: 2000,
   },
   cardPrice: 500,
-  /* the shelf opens with four compositions after Vverx's own Instagram (@vverx_flowers, highlights 10–20K, 20–30K, 40–50K),
+  /* «Готовые» are four compositions after Vverx's own Instagram (@vverx_flowers, highlights 10–20K, 20–30K, 40–50K),
      made only of the flowers stocked here: their gerberas, craspedia and pink hydrangea are left out. Priced from the stems */
   presets: [
     {name:'Софи', desc:'Пышный букет из кустовых роз', thumb:'assets/compositions/sofi.webp', wrap:'white', ribbon:'satin', items:{rose_spray:41}},

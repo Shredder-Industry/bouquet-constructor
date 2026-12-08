@@ -2,118 +2,11 @@
    and a «−» on the picked ones, the flying and dragged copies. Neutral: the page's own tokens; a shop's skin restyles it.
    Every rule applies only in workshop mode. */
 
-/* ---------- the one shelf (docs/superpowers/specs/2026-12-08-vverx-shelf-design.md) ----------
-   On every screen: the bouquet on the stage above, one row under it that scrolls sideways — compositions, the flower groups,
-   paper, ribbon, gifts, card — and the order button under the row. No tabs, no filter chips, no sheet to drag */
-html[data-catalogue="workshop"]{--shelf-h:228px;--cta-h:76px}
-html[data-catalogue="workshop"] body:not(.ordering){height:100dvh;overflow:hidden;overscroll-behavior:none}
-html[data-catalogue="workshop"] body:not(.ordering) .shop{display:none}
-html[data-catalogue="workshop"] body:not(.ordering) .builder{display:block;max-width:none;margin:0;padding:0}
-html[data-catalogue="workshop"] body:not(.ordering) .stage-col{position:fixed;inset:0 0 auto 0;z-index:15;padding:0;background:transparent;
-  height:calc(100dvh - var(--shelf-h) - var(--cta-h) - env(safe-area-inset-bottom,0px))}
-html[data-catalogue="workshop"] body:not(.ordering) .stage{height:100%;flex:none;border-radius:0;border:0;box-shadow:none}
-html[data-catalogue="workshop"] body:not(.ordering) .stage-col .hint{display:none}
-/* the bouquet stands right on the sky: no card, no rounded frame; between the name above and the caption under it */
-html[data-catalogue="workshop"] body:not(.ordering) .stage :is(canvas#stage3dCanvas,svg#stage){inset:auto;left:0;
-  top:calc(50px + env(safe-area-inset-top,0px));width:100%;height:calc(100% - 100px - env(safe-area-inset-top,0px));border-radius:0;box-shadow:none}
-html[data-catalogue="workshop"] body:not(.ordering) .panel{position:fixed;left:0;right:0;z-index:16;
-  bottom:calc(var(--cta-h) + env(safe-area-inset-bottom,0px));height:var(--shelf-h);min-height:0;border:0;border-radius:0;box-shadow:none;overflow:visible}
-/* the stage's tools: one thin column at the right edge, line icons with no discs under them */
-html[data-catalogue="workshop"] .stage-rail{position:absolute;z-index:4;right:calc(8px + env(safe-area-inset-right,0px));
-  top:calc(58px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;align-items:center;gap:2px}
-html[data-catalogue="workshop"] .rail-views{display:flex;flex-direction:column;gap:2px;padding-bottom:6px;margin-bottom:4px;
-  border-bottom:1px solid rgba(110,58,26,.22)}
-html[data-catalogue="workshop"] .rail-btn{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;
-  background:transparent;color:var(--plum,#2B0B1D);opacity:.72;cursor:pointer;transition:opacity .2s,color .2s}
-html[data-catalogue="workshop"] .rail-btn .ic{width:22px;height:22px;stroke-width:1.4}
-html[data-catalogue="workshop"] .rail-btn:hover{opacity:1}
-html[data-catalogue="workshop"] .rail-btn[aria-pressed="true"]{opacity:1;color:#99531F}
-html[data-catalogue="workshop"] .rail-btn:disabled{opacity:.28;cursor:default}
-html[data-catalogue="workshop"] .rail-btn[hidden]{display:none}
-html[data-catalogue="workshop"] .stage-rail .tilt-btn{position:static;inset:auto;border:0;background:transparent}
-html[data-catalogue="workshop"] .stage-rail .tilt-btn[aria-pressed="true"]{color:#99531F;background:transparent}
-html[data-catalogue="workshop"] .stage:has(.sel-bar:not([hidden])) .stage-rail{display:none}
-/* one quiet line under the bouquet: count · size, then the advice in plain text */
-html[data-catalogue="workshop"] .stage-caption{position:absolute;z-index:4;left:0;right:0;bottom:8px;padding:0 56px;text-align:center;pointer-events:none}
-html[data-catalogue="workshop"] .cap-line{margin:0;font:500 13px/1.3 "Cormorant Garamond",Georgia,serif;letter-spacing:.06em;color:var(--plum,#2B0B1D)}
-html[data-catalogue="workshop"] .cap-size:not([hidden])::before{content:"·";margin:0 .5em;color:#99531F}
-html[data-catalogue="workshop"] .cap-status .line{margin:2px 0 0;font:400 12.5px/1.35 var(--f-ui);color:color-mix(in oklab,var(--plum,#2B0B1D) 70%,transparent)}
-html[data-catalogue="workshop"] .cap-status .line.warn,html[data-catalogue="workshop"] .cap-status .line.err{color:#8E3B1B}
-html[data-catalogue="workshop"] .cap-status .line button{pointer-events:auto;margin-left:.4em;padding:0;border:0;background:none;
-  font:600 12.5px/1.35 var(--f-ui);color:#99531F;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-/* the price: a paper tag on a thread at the bouquet's lower left, copper edge; tap it for the order */
-html[data-catalogue="workshop"] .price-tag{position:relative;display:block;pointer-events:auto;margin:0 0 6px calc(50% - 128px);rotate:-6deg;padding:7px 12px 7px 20px;
-  border:1px solid #B87440;border-radius:3px 10px 10px 3px;background:#FFF8F0;box-shadow:0 6px 14px -8px rgba(60,25,10,.5);cursor:pointer;
-  clip-path:polygon(10px 0,100% 0,100% 100%,10px 100%,0 50%)}
-html[data-catalogue="workshop"] .price-tag::before{content:"";position:absolute;left:9px;top:50%;width:5px;height:5px;margin-top:-2.5px;
-  border-radius:50%;background:#B87440}
-html[data-catalogue="workshop"] .price-tag::after{content:"";position:absolute;left:-30px;top:50%;width:34px;border-top:1px solid #B87440;rotate:-24deg;transform-origin:right}
-html[data-catalogue="workshop"] .price-tag b{display:inline-block;font:600 17px/1 "Cormorant Garamond",Georgia,serif;color:var(--plum,#2B0B1D);white-space:nowrap}
-html[data-catalogue="workshop"] .price-tag b.roll{animation:roll .5s var(--ease)}
-html[data-catalogue="workshop"] .price-tag[hidden]{display:none}
-/* the one order button under the shelf, on every screen: copper, full width */
-html[data-catalogue="workshop"] .order-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;height:calc(var(--cta-h) + env(safe-area-inset-bottom,0px));
-  padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:flex}
-html[data-catalogue="workshop"] body.ordering .order-bar{display:none}
-/* «Вернуть мой букет» over the shelf: never on the order button, never on the bouquet */
-html[data-catalogue="workshop"] body:not(.ordering) .toast{bottom:calc(var(--shelf-h) + var(--cta-h) + 12px + env(safe-area-inset-bottom,0px))}
-html[data-catalogue="workshop"] .order-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;border:0;border-radius:6px;
-  background:#99531F;color:#FFF8F0;font:600 15px/1 var(--f-ui);letter-spacing:.04em;cursor:pointer;box-shadow:0 10px 22px -14px rgba(90,40,10,.8)}
-html[data-catalogue="workshop"] .order-btn:hover{background:#874718}
-html[data-catalogue="workshop"] .order-btn:disabled{background:color-mix(in oklab,#99531F 38%,#F3E6DC);color:#FFF8F0;box-shadow:none;cursor:default}
-html[data-catalogue="workshop"] .order-btn .ic{width:20px;height:20px}
-@media (min-width:960px){
-  html[data-catalogue="workshop"] .order-bar{padding-left:max(16px,calc(50% - 360px));padding-right:max(16px,calc(50% - 360px))}
-}
-html[data-catalogue="workshop"] .shelf{display:flex;align-items:flex-start;gap:28px;height:100%;padding:12px 16px 0;overflow-x:auto;overflow-y:hidden;
-  overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none}
-html[data-catalogue="workshop"] .shelf::-webkit-scrollbar{display:none}
-html[data-catalogue="workshop"] .shelf-flowers{display:contents}
-html[data-catalogue="workshop"] .shelf-sec{flex:none;display:flex;flex-direction:column;gap:8px;scroll-snap-align:start}
-/* the section's name: a handwritten line over its first thing, like a florist's chalk */
-html[data-catalogue="workshop"] .shelf-label{margin:0;padding-left:4px;font:400 21px/1 "Mr Dafoe","Kaushan Script",cursive;color:var(--plum,#2B0B1D);white-space:nowrap}
-html[data-catalogue="workshop"] .shelf-label small{font:500 11px/1 var(--f-ui);color:var(--text2);margin-left:6px}
-html[data-catalogue="workshop"] .ws-row,html[data-catalogue="workshop"] .shelf .combos,html[data-catalogue="workshop"] .shelf .options,
-html[data-catalogue="workshop"] .shelf .ribbons,html[data-catalogue="workshop"] .shelf #gifts{display:flex;flex-wrap:nowrap;gap:10px;
-  padding:0;margin:0;overflow:visible}
-/* a composition: our own shot of it on white paper, the name and the price under it */
-html[data-catalogue="workshop"] .shelf .combo{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;width:112px;padding:6px 6px 8px;
-  border:0;border-radius:4px;background:#fff;box-shadow:0 8px 16px -12px rgba(60,25,10,.45);text-align:center}
-html[data-catalogue="workshop"] .shelf .combo .cimg{display:block;width:96px;height:104px;object-fit:contain}
-html[data-catalogue="workshop"] .shelf .combo .cn{font:600 13px/1.15 "Cormorant Garamond",Georgia,serif;color:var(--plum,#2B0B1D)}
-html[data-catalogue="workshop"] .shelf .combo .cd{display:none}
-html[data-catalogue="workshop"] .shelf .combo .cp{font:500 12px/1.2 var(--f-ui);color:#8A5A3C}
-/* paper, ribbon: the existing choices, standing in the row */
-html[data-catalogue="workshop"] .shelf .opt{flex:none;flex-direction:column;width:92px;min-height:0;padding:8px;border-radius:4px;text-align:center}
-html[data-catalogue="workshop"] .shelf .opt i{width:64px;height:64px;border-radius:2px}
-/* a ribbon stands like the paper: its spool, the name under it */
-html[data-catalogue="workshop"] .shelf .rib{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:92px;padding:8px;
-  border:0;border-radius:4px;background:rgba(255,252,249,.7);box-shadow:0 8px 16px -12px rgba(60,25,10,.45);font-size:12.5px;line-height:1.2;color:var(--plum,#2B0B1D);text-align:center}
-html[data-catalogue="workshop"] .shelf :is(.rib,.opt)[aria-pressed="true"]{box-shadow:0 0 0 2px #99531F;border-color:transparent}
-/* the florist's own rolls and spools instead of swatches (SHOP.shelfArt) */
-html[data-catalogue="workshop"] .shelf .sw-art{display:block;width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(60,25,10,.18))}
-/* gifts: standing cards like the buckets — picture, name, price, the button under them */
-html[data-catalogue="workshop"] .shelf #gifts{flex-direction:row}
-html[data-catalogue="workshop"] .shelf #gifts .row-item{flex:none;flex-direction:column;align-items:center;gap:4px;width:124px;margin:0;
-  padding:6px 6px 8px;text-align:center}
-html[data-catalogue="workshop"] .shelf #gifts .thumb{width:64px;height:64px}
-html[data-catalogue="workshop"] .shelf #gifts .row-text b{font-size:13px;line-height:1.15}
-html[data-catalogue="workshop"] .shelf #gifts .row-text span{font-size:11.5px}
-html[data-catalogue="workshop"] .shelf #gifts .add{min-height:32px;padding:0 10px;font-size:12.5px}
-/* the card fits the shelf's height: the field's own label is read aloud but not shown (the section is already called
-   «Открытка»), the quick phrases run in one line you can swipe */
-html[data-catalogue="workshop"] .shelf-card{width:350px}
-html[data-catalogue="workshop"] .shelf-card .card-head{display:flex;align-items:center;gap:8px}
-html[data-catalogue="workshop"] .shelf-card .card-head .seg{flex:1}
-html[data-catalogue="workshop"] .shelf-card .card-art{flex:none;width:56px;height:56px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(60,25,10,.18))}
-html[data-catalogue="workshop"] .shelf-card .card-art[hidden]{display:none}
-html[data-catalogue="workshop"] .shelf-card .seg{min-height:0}
-html[data-catalogue="workshop"] .shelf-card .seg button{min-height:40px}
-html[data-catalogue="workshop"] .shelf-card .card-field{display:flex;flex-direction:column;gap:6px;margin:0}
-html[data-catalogue="workshop"] .shelf-card .card-field>label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-html[data-catalogue="workshop"] .shelf-card textarea{height:54px;min-height:0}
-html[data-catalogue="workshop"] .shelf-card #cardPhrases{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0}
-html[data-catalogue="workshop"] .shelf-card #cardPhrases button{flex:none;min-height:32px}
+html[data-catalogue="workshop"] .ws-section{margin:0 0 14px}
+html[data-catalogue="workshop"] .ws-section .list-label{margin:0 0 6px}
+html[data-catalogue="workshop"] .ws-row{display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;
+  scroll-snap-type:x proximity;padding:16px 2px 6px;margin:0 -2px;scrollbar-width:none}
+html[data-catalogue="workshop"] .ws-row::-webkit-scrollbar{display:none}
 
 .ws-bucket-wrap{position:relative;flex:none;width:104px;scroll-snap-align:start}
 .ws-bucket{display:flex;flex-direction:column;align-items:center;width:100%;padding:0 4px 8px;border:0;border-radius:var(--r-md);
@@ -122,7 +15,7 @@ html[data-catalogue="workshop"] .shelf-card #cardPhrases button{flex:none;min-he
 .ws-bucket:active{cursor:grabbing}
 .ws-bucket:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .ws-bucket:disabled{opacity:.45;cursor:not-allowed}
-.ws-bucket b{font:500 12.5px/1.15 var(--f-ui);text-align:center;overflow-wrap:anywhere}
+.ws-bucket b{font:500 13px/1.2 var(--f-ui);margin-top:6px;text-align:center}
 .ws-bucket small{font-size:12px;color:var(--text2);margin-top:2px}
 
 /* three heads standing in a pail */
@@ -138,10 +31,11 @@ html[data-catalogue="workshop"] .shelf-card #cardPhrases button{flex:none;min-he
 .ws-stem img,.ws-stem svg,.ws-fly img,.ws-fly svg,.ws-drag img,.ws-drag svg{display:block;width:100%;height:100%;object-fit:contain}
 @media (hover:hover){.ws-bucket:not(:disabled):hover .ws-stem:nth-child(2){transform:translateY(-4px)}}
 
-/* the bucket's paper tag: the name, the price and, once picked, «× n» */
-.ws-tag{display:flex;flex-direction:column;align-items:center;gap:1px;margin-top:6px;padding:4px 8px 5px;min-width:84px;max-width:100%;
-  border-radius:2px;background:#FFFCF8;box-shadow:0 1px 0 rgba(0,0,0,.04),0 4px 8px -6px rgba(60,25,10,.35)}
-.ws-tag i{font:italic 600 13px/1.1 "Cormorant Garamond",Georgia,serif;color:#99531F}
+.ws-badge{position:absolute;top:-6px;right:6px;z-index:2;min-width:24px;height:24px;padding:0 6px;border-radius:12px;
+  background:var(--acc);color:var(--acc-ink);font:600 12px/24px var(--f-ui);text-align:center;pointer-events:none}
+.ws-minus{position:absolute;top:-6px;left:6px;z-index:2;width:28px;height:28px;border-radius:50%;border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--text);font:500 16px/1 var(--f-ui);cursor:pointer}
+.ws-minus:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 /* the copy that flies into the bouquet and the one under the finger */
 .ws-fly,.ws-drag{position:fixed;left:0;top:0;z-index:60;pointer-events:none;will-change:transform,opacity;
@@ -152,6 +46,13 @@ html[data-catalogue="workshop"] .shelf-card #cardPhrases button{flex:none;min-he
 .ws-pop{position:absolute;z-index:30;width:min(340px,calc(100% - 16px));padding:6px;border-radius:var(--r-lg);
   background:var(--surface);box-shadow:var(--sh-md),0 0 0 1px var(--line)}
 .ws-pop .row-item{margin:0}
+
+/* desktop: the shelf column holds a grid of buckets per group instead of a sideways row */
+@media (min-width:960px){
+  html[data-catalogue="workshop"] .ws-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));overflow:visible;padding-top:12px}
+  .ws-bucket-wrap{width:auto}
+  .ws-bucket{touch-action:auto}
+}
 
 @media (prefers-reduced-motion:reduce){
   .ws-stem,.ws-bucket{transition:none}

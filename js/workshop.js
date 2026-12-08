@@ -34,34 +34,21 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const PAIL_STEMS = 3;   // heads standing in a bucket
 
-  /** One bucket: a button that adds the kind — the art standing in a pail, and a paper tag on it with the name, the price
-   *  and, once the kind is in the bouquet, «× n». Taking one away is a tap on a bud in the bouquet or a long press here.
+  /** One bucket: a button that adds the kind (the art standing in a pail, the name, the price); once the kind is in the
+   *  bouquet, a count badge and a «−» beside it (a sibling, a button may not hold a button).
    * @param {{kind: string, name: string, n: number, canAdd: boolean}} item @param {string} art the kind's picture markup
    * @param {string} priceText @returns {string} */
   function bucketHtml(item, art, priceText) {
     const name = esc(item.name);
     const pail = `<span class="ws-pail">${Array.from({ length: PAIL_STEMS }, () => `<span class="ws-stem">${art}</span>`).join('')}</span>`;
-    const count = item.n ? `<i>× ${item.n}</i>` : '';
+    const picked = item.n
+      ? `<span class="ws-badge" aria-hidden="true">${item.n}</span>`
+        + `<button type="button" class="ws-minus" data-kind="${item.kind}" data-d="-1" aria-label="Убрать один: ${name}">−</button>`
+      : '';
     return `<div class="ws-bucket-wrap${item.n ? ' on' : ''}">`
-      + `<button type="button" class="ws-bucket" data-ws="${item.kind}" aria-label="Добавить: ${name}${item.n ? `, в букете ${item.n}` : ''}. Минус — изменить число"${item.canAdd ? '' : ' disabled'}>`
-      + `${pail}<span class="ws-tag"><b>${name}</b><small>${esc(priceText)}</small>${count}</span></button></div>`;
+      + `<button type="button" class="ws-bucket" data-ws="${item.kind}" aria-label="Добавить: ${name}${item.n ? `, в букете ${item.n}` : ''}"${item.canAdd ? '' : ' disabled'}>`
+      + `${pail}<b>${name}</b><small>${esc(priceText)}</small></button>${picked}</div>`;
   }
-
-  /** The shelf's sections, left to right: the shop's compositions, the flower groups as shelfSections gives them, then
-   *  the paper, the ribbon, the gifts and the card (docs/superpowers/specs/2026-12-08-vverx-shelf-design.md)
-   * @param {{key: string}[]} flowerSections @returns {string[]} */
-  const shelfOrder = flowerSections => ['compositions', ...flowerSections.map(s => s.key), 'wrap', 'ribbon', 'gifts', 'card'];
-  /** What the one order button under the shelf says: it waits for flowers, then names where the order goes.
-   *  @param {boolean} empty @returns {{text: string, disabled: boolean}} */
-  /** A key on a focused bucket that opens its «− n +» count, the keyboard's long press: minus, the menu key, Shift+Enter.
-   *  @param {{key: string, shiftKey?: boolean}} ev @returns {boolean} */
-  const opensCount = ev => ev.key === '-' || ev.key === 'ContextMenu' || (ev.key === 'Enter' && Boolean(ev.shiftKey));
-  /** A paper or ribbon on the shelf: the shop's picture of it when it has one, else its colour swatch.
-   *  @param {string|undefined} src @param {string} style the swatch's inline style @returns {string} */
-  const swatchHtml = (src, style) => (src
-    ? `<img class="sw-art" src="${src}" alt="" width="96" height="96" loading="lazy">`
-    : `<i style="${style}"></i>`);
-  const orderCta = empty => (empty ? { text: 'Добавьте цветы', disabled: true } : { text: 'Заказать в WhatsApp', disabled: false });
 
   const WORKSHOP = Object.freeze({
     LIFT_PX: 12,          // px up, more up than sideways: the flower comes out of its bucket
@@ -119,14 +106,10 @@
   root.catalogueMode = catalogueMode;
   root.shelfSections = shelfSections;
   root.bucketHtml = bucketHtml;
-  root.shelfOrder = shelfOrder;
-  root.orderCta = orderCta;
-  root.opensCount = opensCount;
-  root.swatchHtml = swatchHtml;
   root.WORKSHOP = WORKSHOP;
   root.bucketGesture = bucketGesture;
   root.dropTarget = dropTarget;
   root.stageLanding = stageLanding;
   root.flightPlan = flightPlan;
-  if (inNode) module.exports = { catalogueMode, shelfSections, bucketHtml, shelfOrder, orderCta, opensCount, swatchHtml, WORKSHOP, bucketGesture, dropTarget, stageLanding, flightPlan };
+  if (inNode) module.exports = { catalogueMode, shelfSections, bucketHtml, WORKSHOP, bucketGesture, dropTarget, stageLanding, flightPlan };
 })(typeof window !== 'undefined' ? window : globalThis);
