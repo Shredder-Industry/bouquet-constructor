@@ -1,6 +1,6 @@
 /* The phone builder's catalogue panel (docs/superpowers/specs/2026-12-04-mobile-sheet-design.md): the bouquet fills the
    screen above it, the panel slides between three heights — peek (handle and tabs), half (the default: the bouquet keeps
-   the top ~55%), full (a strip of the bouquet stays on top). Heights are without the order bar under the panel.
+   about two thirds), full (a strip of the bouquet stays on top). Heights are without the order bar under the panel.
    Pure helpers on top; initSheet wires them to the page. Classic script in an IIFE (helpers private,
    tests/scripts.test.js); module.exports in Node tests. */
 
@@ -9,7 +9,8 @@
 
   const SHEET = Object.freeze({
     PEEK_H: 92,        // handle 20 + tabs 48 + air, px
-    HALF_SHARE: .45,   // × the screen height
+    HALF_SHARE: .30,   // × the screen height: the bouquet keeps about two thirds (variant A, 2026-12-09)
+    HALF_MIN: 220,     // px: a short phone still shows the tabs, the filter chips and a row at the default height
     FULL_GAP: 96,      // the bouquet strip left above the full panel, px
     SHELF_H: 340,      // the workshop's default: handle, tabs, chips and one whole row of buckets on a 375 px phone, px
     FLICK_V: .5,       // px/ms: a release faster than this moves one position on
@@ -22,7 +23,8 @@
   function sheetHeights(viewH, barH, halfH) {
     const peek = SHEET.PEEK_H;
     const full = Math.max(peek, Math.round(viewH - SHEET.FULL_GAP - barH));
-    const half = Math.min(full, Math.max(peek, Math.round(halfH === undefined ? viewH * SHEET.HALF_SHARE : halfH)));
+    const share = Math.max(SHEET.HALF_MIN, viewH * SHEET.HALF_SHARE);
+    const half = Math.min(full, Math.max(peek, Math.round(halfH === undefined ? share : halfH)));
     return { peek, half, full };
   }
 
