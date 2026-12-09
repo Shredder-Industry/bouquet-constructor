@@ -61,6 +61,8 @@
    * @returns {boolean} whether the move pulls the panel down rather than scrolling the list or a sideways row */
   const sheetPullsPanel = (dx, dy) => dy > 0 && dy > Math.abs(dx);
 
+  const GLIDE_MS = 280;                              // the snap to a place after a drag or a tap on the handle
+  const GLIDE_EASE = 'cubic-bezier(.22,1,.36,1)';    // the atelier look's --ease: quick off the mark, soft landing
   const LABELS = { peek: 'свёрнута', half: 'наполовину', full: 'открыта' };
   /**
    * Wires the panel to the page on phones (< 960 px); does nothing wider.
@@ -83,8 +85,37 @@
       panel.dataset.sheet = pos;
       handle.setAttribute('aria-label', `Панель каталога: ${LABELS[pos]}`);
     };
-    const set = next => { if (next !== pos) { prev = pos; pos = next; } apply(); };
-    const refresh = () => { measure(); apply(); };
+    const settle = next => { if (next !== pos) { prev = pos; pos = next; } apply(); };
+
+    /* the panel moves only by transform: changing its height every frame laid out the whole catalogue in it each frame
+       (the drag and the snap after it stuttered on phones). While it moves it is as tall as when full and slid down by
+       the rest, so its top edge is where the height would put it; the height is set for real once, when it stops */
+    const offsetFor = h => heights.full - h;
+    const slide = h => { panel.style.transform = `translate3d(0, ${offsetFor(h)}px, 0)`; };
+    const lift = h => { panel.style.height = `${heights.full}px`; slide(h); };
+    const land = () => { panel.style.removeProperty('height'); panel.style.removeProperty('transform'); };
+    let glide = null;
+    const stopGlide = () => { if (glide) { glide.cancel(); glide = null; land(); } };
+    const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    /* to its new place from height fromH: the page under it (the stage's size, the labels) takes the new place at once,
+       the panel glides there on the compositor and only then gets its real height */
+    function glideTo(next, fromH) {
+      stopGlide();
+      settle(next);
+      const toH = heights[pos];
+      const still = !phone.matches || fromH === toH || reducedMotion() || typeof panel.animate !== 'function'
+        || document.body.classList.contains('ordering');   // the order form: the panel is not a sheet there
+      if (still) { land(); return; }
+      lift(fromH);
+      const run = panel.animate(
+        [{ transform: `translate3d(0, ${offsetFor(fromH)}px, 0)` }, { transform: `translate3d(0, ${offsetFor(toH)}px, 0)` }],
+        { duration: GLIDE_MS, easing: GLIDE_EASE });
+      glide = run;
+      slide(toH);   // where it rests under the animation, so nothing jumps between its end and the landing
+      run.finished.then(() => { if (glide === run) { glide = null; land(); } }, () => {});
+    }
+    const set = next => glideTo(next, heights[pos]);
+    const refresh = () => { stopGlide(); measure(); apply(); };
 
     /* the visible tab's list: a drag down on it moves the panel only while the list is scrolled to its top */
     /* …but not on a sideways row (the filter chips) */
@@ -103,12 +134,13 @@
         if (Math.abs(dy) < DRAG_START_PX) return;
         if (!drag.onGrip && !sheetPullsPanel(ev.clientX - drag.x0, -dy)) { drag = null; return; }   // the list's own scroll
         drag.moving = true;
-        html.classList.add('sheet-dragging');
+        stopGlide();
+        lift(drag.h0);
         try { panel.setPointerCapture(ev.pointerId); } catch (_) { /* the pointer may already be gone */ }
       }
       ev.preventDefault();
       const h = Math.min(heights.full, Math.max(heights.peek, drag.h0 + dy));
-      panel.style.height = `${h}px`;
+      slide(h);
       const now = performance.now();
       drag.samples = [...drag.samples.filter(s => now - s.t < SPEED_WINDOW_MS), { t: now, h }];
     }
@@ -117,11 +149,9 @@
       const { moving, samples } = drag;
       drag = null;
       if (!moving) return;
-      html.classList.remove('sheet-dragging');
       const last = samples[samples.length - 1];
       const v = sheetReleaseSpeed(samples, performance.now());
-      panel.style.removeProperty('height');
-      set(sheetSnap(last.h, v, heights));
+      glideTo(sheetSnap(last.h, v, heights), last.h);
       suppressClick = true;
       /* only the click that ends this drag: a later keyboard or VoiceOver activation fires no pointerdown to reset it */
       setTimeout(() => { suppressClick = false; }, CLICK_AFTER_DRAG_MS);

@@ -107,3 +107,32 @@ test('the mark intro comes from ?intro=, else the shop, else "grow"; unknown nam
   assert.equal(splashIntro('', { intro: 'nope' }), 'grow');
   assert.equal(splashIntro('', null), 'grow');
 });
+
+const { splashLook, leaveKeyframes, leaveDuration, SPLASH_LAYERS, SPLASH_LEAVE_MS } = require('../js/splash.js');
+
+test('the splash look moves only transform and opacity, at rest nothing is moved yet', () => {
+  const look = splashLook(0, { x: 0, y: 0 }, 800);
+  const props = [look.curtain, look.fade, look.stack, look.veil, ...Object.values(look.layers)].flatMap(Object.keys);
+  assert.deepEqual([...new Set(props)].sort(), ['opacity', 'transform']);
+  assert.equal(look.curtain.transform, 'translate3d(0, 0.000%, 0)');
+  assert.equal(look.veil.opacity, '1.0000');
+  assert.deepEqual(Object.keys(look.layers).sort(), Object.keys(SPLASH_LAYERS).sort());
+});
+
+test('the departure keyframes run from where the finger let go to the curtain fully up', () => {
+  const frames = leaveKeyframes(.4, { x: 0, y: 0 }, 800, 10);
+  assert.equal(frames.duration, leaveDuration(.4));
+  assert.equal(frames.curtain.length, 11);
+  assert.equal(frames.curtain[0].offset, 0);
+  assert.equal(frames.curtain[10].offset, 1);
+  assert.deepEqual({ ...frames.curtain[0], offset: undefined }, { ...splashLook(.4, { x: 0, y: 0 }, 800).curtain, offset: undefined });
+  assert.equal(frames.curtain[10].transform, 'translate3d(0, -100.000%, 0)');
+  assert.equal(frames.veil[10].opacity, '0.0000');
+  assert.equal(frames.layers.fore.length, 11);
+});
+
+test('a departure that starts further along is shorter, but never under 45% of the full length', () => {
+  assert.equal(leaveDuration(0), SPLASH_LEAVE_MS);
+  assert.ok(leaveDuration(.5) < leaveDuration(.2));
+  assert.equal(leaveDuration(.9), SPLASH_LEAVE_MS * .45);
+});
