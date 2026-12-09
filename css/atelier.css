@@ -144,6 +144,12 @@ body{font:400 15px/22px var(--f-ui);letter-spacing:-.005em}
 .cthumbs{background:var(--peony-soft)}
 .combo:nth-child(3n) .cthumbs{background:var(--sage-soft)}
 .ct{border-color:var(--surface)}
+/* the bouquet's own shot (js/preset-card.js): stands on the plate's lower edge, a little of the plate above it */
+.cthumbs.cshot{height:156px;align-items:flex-end;overflow:hidden;padding-top:10px}
+.combo:first-child .cthumbs.cshot{height:212px}
+.cshot-img{display:block;height:100%;width:auto;max-width:100%;object-fit:contain;
+  transition:transform var(--dur) var(--ease);transform-origin:50% 100%}
+@media (hover:hover){.combo:hover .cshot-img{transform:scale(1.04)}}
 .combo .cn{font:400 16px/21px var(--f-head);letter-spacing:.02em}
 .combo .cp{font-weight:600;color:var(--terra)}
 .combo[aria-pressed="true"]{border-color:transparent;box-shadow:0 0 0 2px var(--stem)}
