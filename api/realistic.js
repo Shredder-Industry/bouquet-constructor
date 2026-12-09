@@ -8,6 +8,8 @@ const { validateRequest, buildPrompt } = require('../js/realistic.js');
 const { LIBRARY } = require('../js/library.js');
 const { SHOP } = require('../js/shop.js');
 const { applyShop } = require('../js/catalog.js');
+const net = require('node:net');
+const { storeFromEnv } = require('./_limits.js');
 
 const CATALOG = applyShop(LIBRARY, SHOP);
 
@@ -25,26 +27,47 @@ const TIMEOUT_MS = 20_000;
 const MAX_JOB_TOKEN = 2000;
 const RATE_LIMIT = 10;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_DAILY_LIMIT = 100; /* paid generations per UTC day for the whole site; FAL_DAILY_LIMIT overrides */
 const MSG_GENERIC = 'Сервис временно недоступен, попробуйте позже';
 const MSG_NO_IMAGE = 'Не получилось создать фото, попробуйте ещё раз';
 const MSG_RATE = 'Слишком много запросов, попробуйте через несколько минут';
+const MSG_DAILY = 'Фото «вживую» на сегодня закончились, попробуйте завтра';
 const MSG_BAD_JOB = 'Некорректный запрос';
 
+/* Vercel sets x-real-ip / x-forwarded-for itself. Only a valid IP becomes part of a counter key;
+   IPv6 is cut to its /64, since one client usually owns the whole prefix. */
 function clientIp(req) {
-  const fwd = (req.headers && req.headers['x-forwarded-for']) || '';
-  return String(fwd).split(',')[0].trim() || 'unknown';
+  const h = (req.headers) || {};
+  const raw = String(h['x-real-ip'] || String(h['x-forwarded-for'] || '').split(',')[0]).trim();
+  const kind = net.isIP(raw);
+  if (kind === 4) return raw;
+  if (kind === 6) return `${expandIpv6(raw).slice(0, 4).join(':')}::/64`;
+  return 'unknown';
 }
 
-/* Best-effort in-memory limiter: per warm instance only. */
-function createRateLimiter(now) {
-  const hits = new Map(); /* owned by the limiter; expired IPs are pruned */
-  return function allow(ip) {
-    const t = now();
-    hits.forEach((list, key) => { if (t - list[list.length - 1] >= RATE_WINDOW_MS) hits.delete(key); });
-    const recent = (hits.get(ip) || []).filter(ts => t - ts < RATE_WINDOW_MS);
-    if (recent.length >= RATE_LIMIT) return false;
-    hits.set(ip, [...recent, t]);
-    return true;
+/* '2001:db8::1' → ['2001','db8','0','0','0','0','0','1'] (zone and embedded IPv4 tail are irrelevant to the /64). */
+function expandIpv6(ip) {
+  const [head, tail = ''] = ip.split('%')[0].toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const gap = ip.includes('::') ? Array(Math.max(0, 8 - left.length - right.length)).fill('0') : [];
+  return [...left, ...gap, ...right].map(g => g.replace(/^0+(?=.)/, ''));
+}
+
+/* Fixed-window counters in a shared store: per IP (anti-burst) and per UTC day for the whole site (spend cap). */
+function createLimits(store, now, env) {
+  const parsed = Number.parseInt(env.FAL_DAILY_LIMIT, 10);
+  const dailyLimit = Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_DAILY_LIMIT;
+  return {
+    async allowIp(ip) {
+      const window = Math.floor(now() / RATE_WINDOW_MS);
+      return (await store.incr(`rl:ip:${ip}:${window}`, 1, RATE_WINDOW_MS)) <= RATE_LIMIT;
+    },
+    async allowSpend(generations) {
+      const day = new Date(now()).toISOString().slice(0, 10);
+      return (await store.incr(`rl:day:${day}`, generations, DAY_MS + RATE_WINDOW_MS)) <= dailyLimit;
+    },
   };
 }
 
@@ -114,12 +137,14 @@ async function downloadImage(reply, fetchImpl) {
   return { image: Buffer.from(await resp.arrayBuffer()).toString('base64'), mime };
 }
 
-async function handlePost(req, res, { fetchImpl, key, env, allow }) {
-  if (!allow(clientIp(req))) return res.status(429).json({ error: MSG_RATE });
+async function handlePost(req, res, { fetchImpl, key, env, limits }) {
+  if (!(await limits.allowIp(clientIp(req)))) return res.status(429).json({ error: MSG_RATE });
   const checked = validateRequest(CATALOG, req.body);
   if (!checked.ok) return res.status(checked.status).json({ error: checked.error });
+  const models = activeModels(env);
+  if (!(await limits.allowSpend(models.length))) return res.status(429).json({ error: MSG_DAILY });
   const prompt = buildPrompt(checked.comp);
-  const jobs = await Promise.all(activeModels(env).map(modelKey => submit({ fetchImpl, key, modelKey, prompt, imageB64: req.body.image })));
+  const jobs = await Promise.all(models.map(modelKey => submit({ fetchImpl, key, modelKey, prompt, imageB64: req.body.image })));
   if (!jobs.some(j => j.job)) return res.status(502).json({ error: MSG_NO_IMAGE });
   return res.status(200).json({ jobs });
 }
@@ -144,8 +169,8 @@ async function handleGet(req, res, { fetchImpl, key, env }) {
   }
 }
 
-function createHandler({ fetchImpl = globalThis.fetch, env = process.env, now = Date.now } = {}) {
-  const allow = createRateLimiter(now);
+function createHandler({ fetchImpl = globalThis.fetch, env = process.env, now = Date.now, store } = {}) {
+  const limits = createLimits(store || storeFromEnv(env, { now }), now, env);
   return async function handler(req, res) {
     if (req.method !== 'POST' && req.method !== 'GET') return res.status(405).json({ error: 'Метод не поддерживается' });
     const key = env.FAL_KEY;
@@ -153,8 +178,14 @@ function createHandler({ fetchImpl = globalThis.fetch, env = process.env, now = 
       console.error('[realistic] FAL_KEY is not set');
       return res.status(500).json({ error: MSG_GENERIC });
     }
-    const ctx = { fetchImpl, key, env, allow };
-    return req.method === 'POST' ? handlePost(req, res, ctx) : handleGet(req, res, ctx);
+    const ctx = { fetchImpl, key, env, limits };
+    if (req.method === 'GET') return handleGet(req, res, ctx);
+    try {
+      return await handlePost(req, res, ctx);
+    } catch (err) {
+      console.error('[realistic] limit store error', err); /* fail closed: no paid call without a working counter */
+      return res.status(503).json({ error: MSG_GENERIC });
+    }
   };
 }
 
