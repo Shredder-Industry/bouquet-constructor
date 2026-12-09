@@ -522,7 +522,7 @@
     /* the bloom's own points (model point indices), so a head's sepals are skipped without a look */
     const bloom = [];
     for (let i = 0; i < s.points.length / 3; i++) if (inBloom(i)) bloom.push(i);
-    const solid = { y0, y1, r, width: s.width, rMax, bloom };
+    const solid = { y0, y1, r, width: s.width, rMax, bloom, clusters: clustersOf(s, bloom) };
     solids.set(kind, solid);
     return solid;
   }
@@ -533,32 +533,90 @@
     const m = Math.hypot(z, x, r);
     return { x: z / m, y: 0, z: -x / m, w: r / m };
   }
-  /* how deep a's drawn points reach into b's solid, scene units (0: none does) */
-  function depthInto(a, b, ptsA = headShapePoints(a, HEAD_SHAPES[a.kind])) {
-    const solid = solidOf(b.kind), k = b.size / solid.width * WIDEN();
-    const bloomA = solidOf(a.kind).bloom, floorB = bloomFloor(b.kind);
-    const q0 = turnFromUp(b.dir), q = { x: -q0.x, y: -q0.y, z: -q0.z, w: q0.w };
-    const c = Math.cos(b.twist || 0), s = Math.sin(b.twist || 0);
-    /* a cheap cull before the turn: height along b's axis and distance off it, with a hair of slack so no point the exact
-       test below would keep is lost to rounding */
-    const dl = Math.hypot(b.dir.x, b.dir.y, b.dir.z) || 1, ax = b.dir.x / dl, ay = b.dir.y / dl, az = b.dir.z / dl;
-    const SLACK = 1e-6, lo = (Math.max(solid.y0, floorB) - SLACK) * k, hi = (solid.y1 + SLACK) * k;
+  /* a kind's bloom points in lumps (a grid of CLUSTER_CELLS cells across the model's width), each with the ball round
+     it (model units), and the ball round the whole bloom first: depthInto skips a bloom, or a lump, whose ball lies
+     outside the other head's solid without placing or looking at its points */
+  const CLUSTER_CELLS = 3;
+  function ballOf(P, idx) {
+    const mean = c => idx.reduce((t, i) => t + P[i * 3 + c], 0) / idx.length;
+    const x = mean(0), y = mean(1), z = mean(2);
+    return { x, y, z, r: Math.max(0, ...idx.map(i => Math.hypot(P[i * 3] - x, P[i * 3 + 1] - y, P[i * 3 + 2] - z))) };
+  }
+  function clustersOf(shape, bloom) {
+    const P = shape.points, cell = shape.width / CLUSTER_CELLS, cells = new Map();
+    for (const i of bloom) {
+      const key = [0, 1, 2].map(c => Math.floor(P[i * 3 + c] / cell)).join(',');
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(i);
+    }
+    const lumps = [...cells.values()].map(idx => ({ idx: Int32Array.from(idx), ...ballOf(P, idx) }));
+    /* balls: the whole bloom's, then each lump's (x, y, z, r) */
+    const balls = new Float64Array((lumps.length + 1) * 4);
+    [ballOf(P, bloom), ...lumps].forEach((b, n) => balls.set([b.x, b.y, b.z, b.r], n * 4));
+    return { lumps, balls };
+  }
+  /* a head as unCut sees it in one round, made once for all its pairs. As the one cutting in: its balls placed (centre,
+     radius in scene units) and its points placed only when a lump is looked into (xyz by model point index, as
+     headShapePoints gives them). As the one cut into: its solid's turn, scale and cull (depthInto). buf: last round's
+     drawing of the same kind, its arrays reused */
+  function drawnOf(h, buf) {
+    const shape = HEAD_SHAPES[h.kind], solid = solidOf(h.kind), { lumps, balls } = solid.clusters, place = headShapePlacer(h, shape);
+    const placedBalls = buf ? buf.balls : new Float64Array(balls.length);
+    for (let n = 0; n < balls.length; n += 4) {
+      place.at(balls[n], balls[n + 1], balls[n + 2], placedBalls, n);
+      placedBalls[n + 3] = balls[n + 3] * place.scale;
+    }
+    const placed = buf ? buf.placed.fill(0) : new Uint8Array(lumps.length);
+    const xyz = buf ? buf.xyz : new Float64Array(shape.points.length);
+    /* as the one cut into */
+    const k = h.size / solid.width * WIDEN(), floor = bloomFloor(h.kind);
+    const q0 = turnFromUp(h.dir), q = { x: -q0.x, y: -q0.y, z: -q0.z, w: q0.w };
+    const c = Math.cos(h.twist || 0), s = Math.sin(h.twist || 0);
+    /* a cheap cull before the turn: height along the axis and distance off it, with a hair of slack so no point the exact
+       test would keep is lost to rounding */
+    const dl = Math.hypot(h.dir.x, h.dir.y, h.dir.z) || 1, ax = h.dir.x / dl, ay = h.dir.y / dl, az = h.dir.z / dl;
+    const SLACK = 1e-6, lo = (Math.max(solid.y0, floor) - SLACK) * k, hi = (solid.y1 + SLACK) * k;
     const reach2 = (solid.rMax * k * (1 + SLACK)) ** 2 + SLACK;
+    return {
+      lumps, balls: placedBalls, place, xyz, placed,
+      solid, k, q, c, s, ax, ay, az, lo, hi, reach2, reach: Math.sqrt(reach2), bottom: Math.max(solid.y0, floor),
+      hx: h.head.x, hy: h.head.y, hz: h.head.z,
+    };
+  }
+  /* a ball (centre minus the solid's head, radius) wholly under, over or off a solid's cylinder (along the unit axis a
+     from lo to hi, reach off it): none of its points passes depthInto's cull. slack: a share of the sizes added, so float
+     rounding never skips one the point test keeps */
+  const CLUSTER_SLACK = 1e-7;
+  function ballOff(B, cx, cy, cz, rad) {
+    const w2 = cx * cx + cy * cy + cz * cz, mid = cx * B.ax + cy * B.ay + cz * B.az;
+    const slack = CLUSTER_SLACK * (Math.sqrt(w2) + rad + B.reach + Math.abs(B.lo) + Math.abs(B.hi));
+    return mid + rad + slack < B.lo || mid - rad - slack > B.hi || Math.sqrt(Math.max(0, w2 - mid * mid)) - rad - slack > B.reach;
+  }
+  /* how deep a's drawn points reach into b's solid, scene units (0: none does); A, B: drawnOf(a), drawnOf(b) */
+  function depthInto(A, B) {
+    const { solid, k, q, c, s, ax, ay, az, lo, hi, reach2, bottom, hx, hy, hz } = B;
+    const { lumps, balls, xyz, placed, place } = A;
+    if (ballOff(B, balls[0] - hx, balls[1] - hy, balls[2] - hz, balls[3])) return 0;
     let deepest = 0;
-    const bottom = Math.max(solid.y0, floorB), hx = b.head.x, hy = b.head.y, hz = b.head.z;
-    for (const i of bloomA) {
-      const p = ptsA[i], wx = p.x - hx, wy = p.y - hy, wz = p.z - hz;
-      const along = wx * ax + wy * ay + wz * az;
-      if (along < lo || along > hi || wx * wx + wy * wy + wz * wz - along * along > reach2) continue;
-      /* rotate(q, [wx, wy, wz]) written out: no array per point */
-      const tx = 2 * (q.y * wz - q.z * wy), ty = 2 * (q.z * wx - q.x * wz), tz = 2 * (q.x * wy - q.y * wx);
-      const l0 = wx + q.w * tx + q.y * tz - q.z * ty, l1 = wy + q.w * ty + q.z * tx - q.x * tz, l2 = wz + q.w * tz + q.x * ty - q.y * tx;
-      const my = l1 / k;
-      if (my < bottom || my > solid.y1) continue;
-      const mx = (l0 * c - l2 * s) / k, mz = (l0 * s + l2 * c) / k;
-      const band = Math.min(BANDS - 1, Math.floor((my - solid.y0) / (solid.y1 - solid.y0) * BANDS));
-      const sec = ((Math.floor((Math.atan2(mz, mx) / (2 * Math.PI) + 1) * BINS) % BINS) + BINS) % BINS;
-      deepest = Math.max(deepest, (solid.r[band][sec] - Math.hypot(mx, mz)) * k);
+    for (let n = 0; n < lumps.length; n++) {
+      const o = (n + 1) * 4;
+      if (ballOff(B, balls[o] - hx, balls[o + 1] - hy, balls[o + 2] - hz, balls[o + 3])) continue;
+      const { idx } = lumps[n];
+      if (!placed[n]) { place.points(idx, xyz); placed[n] = 1; }
+      for (let m = 0; m < idx.length; m++) {
+        const o = idx[m] * 3, wx = xyz[o] - hx, wy = xyz[o + 1] - hy, wz = xyz[o + 2] - hz;
+        const along = wx * ax + wy * ay + wz * az;
+        if (along < lo || along > hi || wx * wx + wy * wy + wz * wz - along * along > reach2) continue;
+        /* rotate(q, [wx, wy, wz]) written out: no array per point */
+        const tx = 2 * (q.y * wz - q.z * wy), ty = 2 * (q.z * wx - q.x * wz), tz = 2 * (q.x * wy - q.y * wx);
+        const l0 = wx + q.w * tx + q.y * tz - q.z * ty, l1 = wy + q.w * ty + q.z * tx - q.x * tz, l2 = wz + q.w * tz + q.x * ty - q.y * tx;
+        const my = l1 / k;
+        if (my < bottom || my > solid.y1) continue;
+        const mx = (l0 * c - l2 * s) / k, mz = (l0 * s + l2 * c) / k;
+        const band = Math.min(BANDS - 1, Math.floor((my - solid.y0) / (solid.y1 - solid.y0) * BANDS));
+        const sec = ((Math.floor((Math.atan2(mz, mx) / (2 * Math.PI) + 1) * BINS) % BINS) + BINS) % BINS;
+        deepest = Math.max(deepest, (solid.r[band][sec] - Math.hypot(mx, mz)) * k);
+      }
     }
     return deepest;
   }
@@ -581,20 +639,31 @@
     if (typeof HEAD_SHAPES === 'undefined') return heads;
     let list = heads.filter(h => HEAD_SHAPES[h.kind]);
     const rest = heads.filter(h => !HEAD_SHAPES[h.kind]);
+    const n = list.length;
+    /* each head's drawing, its arrays reused round after round (a head keeps its kind and its index) */
+    const bufs = new Array(n);
+    /* a pair's cut, kept while neither head moves: in the settle rounds a head nothing pushes stands where it stood */
+    let moved = new Uint8Array(n).fill(1);
+    const cuts = new Map();
     for (let round = 0; round < CUT_ROUNDS; round++) {
       /* the hand keeps closing (all but the last SETTLE rounds), so a pair pushed a little too far comes back to touch */
       const squeeze = round < CUT_ROUNDS - CUT_SETTLE ? CUT_SQUEEZE : 0;
       const moves = list.map(h => ({ x: -h.plan.x * squeeze, z: -h.plan.z * squeeze }));
-      /* a head's drawn points, made only for heads that have a near neighbour this round */
-      const pts = new Array(list.length);
-      const ptsOf = i => pts[i] || (pts[i] = headShapePoints(list[i], HEAD_SHAPES[list[i].kind]));
+      /* a head's drawing, made only for heads that have a near neighbour this round */
+      const drawn = new Array(n);
+      const drawnAt = i => drawn[i] || (drawn[i] = bufs[i] = drawnOf(list[i], bufs[i]));
       let any = false;
-      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
         const a = list[i], b = list[j];
         const hx = a.head.x - b.head.x, hy = a.head.y - b.head.y, hz = a.head.z - b.head.z, near = (a.size + b.size) * WIDEN() * .6;
         if (hx > near || -hx > near || hy > near || -hy > near || hz > near || -hz > near) continue;
         if (Math.hypot(hx, hy, hz) > near) continue;
-        const d = Math.max(depthInto(a, b, ptsOf(i)), depthInto(b, a, ptsOf(j)), hiddenUnder(a, b));
+        const key = i * n + j;
+        let d = moved[i] || moved[j] ? undefined : cuts.get(key);
+        if (d === undefined) {
+          d = Math.max(depthInto(drawnAt(i), drawnAt(j)), depthInto(drawnAt(j), drawnAt(i)), hiddenUnder(a, b));
+          cuts.set(key, d);
+        }
         if (d <= CUT_TOL * Math.min(a.size, b.size)) continue;
         any = true;
         const dx = a.plan.x - b.plan.x, dz = a.plan.z - b.plan.z, plan = Math.hypot(dx, dz) || 1e-6;
@@ -603,7 +672,15 @@
         moves[j].x -= dx / plan * push; moves[j].z -= dz / plan * push;
       }
       if (!any && !squeeze) break;
-      list = list.map((h, i) => poseAt(h, h.plan.x + moves[i].x, h.plan.z + moves[i].z));
+      /* a head whose place comes out the very same is posed the very same (poseAt looks only at its id, kind and size
+         and the place): it is kept, and so are its pairs' cuts */
+      moved = new Uint8Array(n);
+      list = list.map((h, i) => {
+        const x = h.plan.x + moves[i].x, z = h.plan.z + moves[i].z;
+        if (Object.is(x, h.plan.x) && Object.is(z, h.plan.z)) return h;
+        moved[i] = 1;
+        return poseAt(h, x, z);
+      });
     }
     return [...list, ...rest];
   }

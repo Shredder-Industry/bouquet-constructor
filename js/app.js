@@ -16,7 +16,8 @@
   const CATALOGUE = catalogueMode(location.search, SHOP);
   document.documentElement.dataset.catalogue = CATALOGUE;
   let workshop = null;   // the shelf's gestures (js/workshop-ui.js), wired below once the panel is set up
-  const SCENE = createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW, headScale: WEBGL_HEAD_SCALE});
+  const SCENE_OPTS = {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW, headScale: WEBGL_HEAD_SCALE};
+  const SCENE = createScene3d({...CATALOG, library: LIBRARY}, SCENE_OPTS);
   const {BOUNDS, GIFT_SLOTS, drawHead, drawGift} = SCENE;   // drawHead, drawGift: the catalogue thumbnails
   /* the same key the flat stage saved under: a customer's old bouquet opens on the new stage */
   const STORE_KEY = `bouquet-workshop-v2-${SHOP.id}`;
@@ -208,6 +209,7 @@
     document.getElementById('stageError').hidden = true;
     whenStage3d().then(({createStage3d}) => {
       webgl = createStage3d({canvas, transparent: STAND_CUTOUT || Boolean(SHOP.stage && SHOP.stage.transparent), kinds: KINDS, wraps: WRAPS, ribbons: RIBBONS, tiltMax: WEBGL_DRAG_TILT_MAX, layoutOf: stems => SCENE.layout3d(stems, stageOpts()),
+        layoutAsync: LAYOUT_WORKER ? stems => LAYOUT_WORKER.layout('stage', stems, stageOpts()) : undefined,
         onPick: id => { selected = id; render(); },
         onDrag: (id, az, tilt) => { holdFrom(id); state = {...state, stems: SCENE.dragTo(state.stems, id, az, tilt)}; renderStage(); },
         onDrop: id => putDown(id),
@@ -476,23 +478,49 @@
   const WRAP_PAD_CM = WRAP_PAD * REF_ROSE.cm.head / (REF_ROSE.photo.size * SCENE.PHOTO_HEAD_SCALE);
   /* the pill measures the bouquet with the heads at their real centimetres: a smaller drawn head (WEBGL_HEAD_SCALE) only
      changes how it looks against the paper, not the flowers the florist cuts */
-  const SIZE_SCENE = WEBGL_HEAD_SCALE === 1 ? SCENE
-    : createScene3d({...CATALOG, library: LIBRARY}, {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW});
+  const SIZE_SCENE_OPTS = {tiltMax: WEBGL_TILT_MAX, headPow: WEBGL_HEAD_POW};
+  const SIZE_SCENE = WEBGL_HEAD_SCALE === 1 ? SCENE : createScene3d({...CATALOG, library: LIBRARY}, SIZE_SCENE_OPTS);
+  /* the two layouts a change of the bouquet needs, the stage's and the pill's, worked out off the page's thread
+     (js/layout-worker.js): on this thread a tap on «+» stalled the page 0.4–0.7 s on a laptop with 44 stems. null where
+     there is no worker: both are laid out here, as before */
+  const LAYOUT_WORKER = typeof createLayoutWorker === 'function' ? createLayoutWorker({stage: SCENE_OPTS, size: SIZE_SCENE_OPTS}) : null;
+  const LAYOUT_WORKER_OK = {size: true};
   /* the last measure, kept while the same flowers stand in the same wrap: the pill is a florist's rough size («≈»), and a
      shuffle, a drag or a swap moves the same flowers about without changing it. Measured anew on each, the whole layout
      behind it ran a second time after the stage's own (≈ 340 ms for 201 peonies and hydrangeas on a laptop) */
   let sizeMemo = null;
   const flowersKey = stems => stems.map(s => `${s.id}:${s.kind}`).sort().join(',');
+  /* off the page's thread (js/layout-client.js) the measure comes a moment later: the pill keeps the last one meanwhile
+     and is drawn again when it comes. sizeAsking: the latest measure asked for (an older one that comes is dropped) */
+  let sizeAsking = null;
+  const sizeMemoFits = (memo, key, wrapped, pad) => memo && memo.key === key && memo.wrapped === wrapped && memo.pad === pad;
   function stagedSize(pad) {
     const opts = stageOpts(), key = flowersKey(state.stems);
-    if (sizeMemo && sizeMemo.key === key && sizeMemo.wrapped === opts.wrapped && sizeMemo.pad === pad) return sizeMemo.staged;
+    if (sizeMemoFits(sizeMemo, key, opts.wrapped, pad)) return sizeMemo.staged;
+    if (LAYOUT_WORKER && LAYOUT_WORKER_OK.size) {
+      if (!sizeMemoFits(sizeAsking, key, opts.wrapped, pad)) askSize(key, opts, pad);
+      return sizeMemo ? sizeMemo.staged : undefined;
+    }
     const staged = stageSizeOf(SIZE_SCENE.layout3d(state.stems, opts), KINDS, pad);
     sizeMemo = {key, wrapped: opts.wrapped, pad, staged};
     return staged;
   }
+  function askSize(key, opts, pad) {
+    const call = sizeAsking = {key, wrapped: opts.wrapped, pad};
+    LAYOUT_WORKER.layout('size', state.stems, opts).then(laid => {
+      if (sizeAsking !== call) return;
+      sizeAsking = null;
+      sizeMemo = {...call, staged: stageSizeOf(laid, KINDS, pad)};
+      renderSizePill();
+    }, () => {
+      LAYOUT_WORKER_OK.size = false;   // measured on this thread from now on
+      if (sizeAsking === call) { sizeAsking = null; renderSizePill(); }
+    });
+  }
   function renderSizePill() {
     const pad = state.wrap === 'none' ? 0 : WRAP_PAD_CM;
     const staged = stagedSize(pad);
+    if (staged === undefined) return;   // the first measure is on its way
     const size = staged && {height: staged.heightCm, diameter: staged.diameterCm};
     $('sizePill').hidden = !size;
     if (size) $('sizePill').textContent = `≈ ${size.height} см · Ø ${size.diameter} см`;

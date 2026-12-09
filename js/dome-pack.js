@@ -69,7 +69,7 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
 
   const v = (x, y, z) => ({ x, y, z });
   const UP = v(0, 1, 0);
-  const len = p => Math.hypot(p.x, p.y, p.z);
+  const len = p => Math.sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
   const unit = p => { const l = len(p) || 1; return v(p.x / l, p.y / l, p.z / l); };
   const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
   const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b))));
@@ -104,7 +104,7 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     const min = (a.a * a.p + b.a * b.p) * (1 - DOME_PACK_KISS) + PACK_MARGIN;
     return { min, cos: Math.cos(Math.min(Math.PI, min / PLAN_SLACK)) };
   };
-  const planDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const planDist = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return Math.sqrt(dx * dx + dz * dz); };
 
   /* one pair pushed apart to its reach: the one that holds less gives way, of two alike the small one more */
   function pushApart(a, b, j, reach) {
@@ -173,8 +173,16 @@ const DOME_PACK_R_MIN = 60;         // a single flower still has a stem
     const P = bodies.map(b => ({ ...b }));
     const reach = P.map((a, i) => P.map((b, j) => (j > i ? reachOf(a, b) : null)));
     const start = DOME_PACK_ROUNDS - rounds;
+    /* pushApart's first test, on the pair's dot, made here first: most pairs are far apart, and skip the call */
+    const cosOf = reach.map(row => Float64Array.from(row, r => (r ? r.cos : 0)));
     const apart = () => {
-      for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) pushApart(P[i], P[j], j, reach[i][j]);
+      for (let i = 0; i < P.length; i++) {
+        const a = P[i], cos = cosOf[i];
+        for (let j = i + 1; j < P.length; j++) {
+          const u = a.u, w = P[j].u;
+          if (u.x * w.x + u.y * w.y + u.z * w.z > cos[j]) pushApart(a, P[j], j, reach[i][j]);
+        }
+      }
       P.forEach(p => { if (!p.fixed) p.u = capAt(p.u, p.cap); });
     };
     for (let round = start; round < DOME_PACK_ROUNDS + DOME_PACK_RELAX; round++) {

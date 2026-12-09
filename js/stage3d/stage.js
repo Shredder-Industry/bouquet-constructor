@@ -12,6 +12,7 @@ import { createFpsOverlay, fpsOverlayWanted } from './fps-overlay.js';
 import { createPaperHandles, paperHandlesWanted } from './paper-handles.js';
 import { TWEEN, tweenPlan, tweenShown, tweenSeen, tweenEase, tweenSway, tweenPoseOf, tweenDrawn } from './tween.js';
 import { relayoutNeeded, relayoutWrapped } from './relayout.js';
+import { createLayoutAsk } from './layout-ask.js';
 import { tiltTarget, tiltStep, tiltPhi } from './tilt.js';
 
 const QUALITY_KEY = 'bouquet-quality';
@@ -68,8 +69,11 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 
 /**
  * @param {{canvas: HTMLCanvasElement, kinds: object, tiltMax: number, layoutOf: (stems: object[]) => {R: number, heads: object[]},
- *   wraps: object, ribbons: object, onPick?: (id) => void, onDrag?: (id, az: number, tilt: number) => void, onDrop?: (id) => void, onEmpty?: () => void,
- *   base?: string|URL}} opts base = the site root the model paths are relative to (default: two folders above this file)
+ *   layoutAsync?: (stems: object[]) => Promise<{R: number, heads: object[]}>, wraps: object, ribbons: object, onPick?: (id) => void, onDrag?: (id, az: number, tilt: number) => void, onDrop?: (id) => void, onEmpty?: () => void,
+ *   base?: string|URL}} opts base = the site root the model paths are relative to (default: two folders above this file);
+ *   layoutAsync: the same layout worked out off this thread (js/layout-client.js): a bouquet changed after the first is
+ *   shown as it stood until its layout comes back. layoutOf stays for the first bouquet, for the calls that need the
+ *   latest one at once (a view's flight, a snapshot) and for when layoutAsync fails
  */
 export function createStage3d(opts) {
   requireGlobals();
@@ -410,7 +414,7 @@ export function createStage3d(opts) {
   function setView(view) {
     unsway();
     if (view === 'top') setTilt(false);   // from straight above a sway only wobbles the plan
-    applyPending();   // an undo brings the bouquet and its view together: fly to the new bouquet's frame, not the old one
+    applyPending(true);   // an undo brings the bouquet and its view together: fly to the new bouquet's frame, not the old one
     endCamGlide();    // a glide still running would land after the flight, back on the old view
     if (!R) { viewBeforeFit = view; return; }
     const dir = (view === 'top' ? TOP_DIR : SIDE_DIR).clone();
@@ -503,12 +507,19 @@ export function createStage3d(opts) {
   resize();
   raf = requestAnimationFrame(tick);
 
+  /* a bouquet changed after the first is laid out off this thread (js/stage3d/layout-ask.js) and shown as it stood
+     until its layout comes: waiting, the latest update() it is for, is applied again then */
+  let waiting = null;
+  const layouts = createLayoutAsk(layoutOf, opts.layoutAsync, () => { pending = pending || waiting; waiting = null; });
+
   /* update() only remembers the latest bouquet: pointermove can outrun the screen, and the paper, stems and heads are
-     rebuilt at most once per frame, here */
-  function applyPending() {
+     rebuilt at most once per frame, here. now: the latest bouquet laid out at once, even off a layout on its way */
+  function applyPending(now = false) {
+    if (now && !pending && waiting) { pending = waiting; waiting = null; }
     if (!pending) return;
     const { stems, selectedId, look } = pending;
     pending = null;
+    waiting = null;   // this update is the latest: a layout on its way for an older one is not shown when it comes
     const wrapped = relayoutWrapped(shown && shown.wrapped, look);
     markDirty();
     // a new wrap or ribbon only swaps materials (and the paper's shadow): heads and stems stay as they are
@@ -530,9 +541,11 @@ export function createStage3d(opts) {
     }
     // other stems, or paper put on / taken off (the greenery is seated over the paper): laid out again
     const first = !shown;
+    const next = layouts.layoutFor(stems, wrapped, { first, now });
+    if (!next) { waiting = { stems, selectedId, look }; return; }   // shown as it stands until its layout comes back
     shown = { stems, selectedId, wrapped };
     const before = layout;
-    layout = layoutOf(stems);
+    layout = next;
     rots = new Map(stems.map(s => [s.id, s.rot]));
     planMotion(before, first);
     const nextSize = stageSizeOf(layout, kinds, 0);
@@ -662,12 +675,12 @@ export function createStage3d(opts) {
    * @param {{cutout?: boolean, elevDeg?: number}} [opts] */
   async function snapshot({ cutout = false, elevDeg } = {}) {
     if (cutout && world.clear.alpha !== 0) throw new Error('cutout needs a transparent stage');
-    applyPending();   // the heads know which kinds are drawn
+    applyPending(true);   // the heads know which kinds are drawn
     let timer;
     const timeout = new Promise(r => { timer = setTimeout(r, SNAPSHOT_WAIT_MS); });
     await Promise.race([heads.ready(), timeout]);
     clearTimeout(timer);
-    applyPending();   // the picture shows the latest bouquet, even if no frame has drawn it yet
+    applyPending(true);   // the picture shows the latest bouquet, even if no frame has drawn it yet
     finishMotion();   // the bouquet as it ends up, not a frame of its motion
     if (heads.missing().length) throw new Error(FLOWERS_LOADING);   // never a frame without flowers
     const sz = stageSizeOf(layout, kinds, 0);

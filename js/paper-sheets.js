@@ -92,8 +92,10 @@
         const put = y => { const r = shape.radiusAt(Math.min(y, shape.edgeAt(a)), a) * rim; return { ...s, size: h.size * scale, head: { x: Math.cos(a) * r, y, z: Math.sin(a) * r } }; };
         let c = put(h.head.y);
         c = put(c.head.y + top + VALLEY_SHOW * c.size - highest(c));
-        for (let i = 0; i < 6; i++) { const d = poke(c, shape, m, R); if (!(d > 0)) break; c = put(c.head.y + d); }
-        if (!(poke(c, shape, m, R) > 0) && highest(c) <= ceiling) return c;
+        /* the last poke is kept: c is asked again only when it moved */
+        let d = poke(c, shape, m, R);
+        for (let i = 0; i < 6 && d > 0; i++) { c = put(c.head.y + d); d = poke(c, shape, m, R); }
+        if (!(d > 0) && highest(c) <= ceiling) return c;
       }
       return h;
     });
@@ -128,14 +130,23 @@
   const angleGap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   /* the highest sheet over the paper's edge at an angle */
   function paperTop(shape, m, a) {
-    let top = -Infinity;
-    for (const L of [LAYERS.outer, LAYERS.inner]) for (let i = 0; i < L.n; i++) {
-      const c = (L === LAYERS.outer ? OUTER_TURN : 0) + i / L.n * 2 * Math.PI, w = Math.PI / L.n * L.spread;
+    let top = -Infinity, edge;
+    for (const { L, c, w } of sheetsRound()) {
+      /* a sheet plainly turned away is skipped before the trigonometry: the turn from its middle, wrapped by arithmetic,
+         agrees with the atan2 below to far within SHEET_SLACK (poke asks this of every sprig point, for every place tried) */
+      const turn = a - c, wrapped = turn - 2 * Math.PI * Math.round(turn / (2 * Math.PI));
+      if (Math.abs(wrapped) > w + SHEET_SLACK) continue;
       const d = Math.atan2(Math.sin(a - c), Math.cos(a - c));
-      if (Math.abs(d) <= w) top = Math.max(top, shape.edgeAt(a) + (L.base + L.lift * topOf(L.kind, d / w)) * m);
+      if (edge === undefined) edge = shape.edgeAt(a);
+      if (Math.abs(d) <= w) top = Math.max(top, edge + (L.base + L.lift * topOf(L.kind, d / w)) * m);
     }
     return top;
   }
+  const SHEET_SLACK = 1e-6;   // radians
+  /* every sheet round the paper: its layer, its middle's angle and its half-width (radians), worked out once */
+  let sheetsMemo = null;
+  const sheetsRound = () => sheetsMemo || (sheetsMemo = [LAYERS.outer, LAYERS.inner].flatMap(L => [...Array(L.n)].map((_, i) => ({
+    L, c: (L === LAYERS.outer ? OUTER_TURN : 0) + i / L.n * 2 * Math.PI, w: Math.PI / L.n * L.spread }))));
   const LAYERS = {
     inner: { n: 6, spread: 1.3, lift: .3, base: -.1, kind: 'wave', out: .015, flare: .25, curl: .04, from: -.05 },
     outer: { n: 7, spread: 1.45, lift: .7, base: -.4, kind: 'corner', out: .06, flare: .7, curl: .12, from: 1 },
