@@ -39,7 +39,7 @@ const splashBrand = () => {
 };
 /* how the shop's mark comes in (?intro= picks one, for comparing): rises out of the flowers, is written in liquid copper,
    gathers from copper sparks, or clears out of the haze; and when each has finished, for the line and the button under it (s) */
-const SPLASH_INTROS = { grow: 3.2, ink: 3.6, sparks: 3.8, mist: 3.4 };
+const SPLASH_INTROS = { grow: 3.2, ink: 4.0, sparks: 3.8, mist: 3.4 };
 const SPLASH_SPARKS = 46;         // copper sparks that gather into the script (intro "sparks")
 const SPLASH_RISING_PETALS = 16;  // light petals drifting up behind and in front of the mark
 

@@ -156,7 +156,7 @@ body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
 .sp-wipe-shine{position:absolute;left:0;top:0;width:calc(100% + var(--wipe-edge));margin:0;transform:translateX(-100%)}
 .sp-wipe-shine>.sp-fill{background-position:0 0;transform:translateX(100%)}
 .sp-intro-grow{--shine-at:2.8s}
-.sp-intro-ink{--shine-at:3.1s}
+.sp-intro-ink{--shine-at:3.5s}
 .sp-intro-sparks{--shine-at:3.3s}
 .sp-intro-mist{--shine-at:3s}
 .sp-go .sp-wipe-shine{animation:sp-wipe 2.4s ease-in-out var(--shine-at, 3s) forwards}
@@ -172,17 +172,14 @@ body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
 .sp-go.sp-intro-grow .sp-mark-script{transform-origin:50% 100%;
   animation:sp-grow 2.4s cubic-bezier(.2,.9,.25,1) .5s forwards}
 @keyframes sp-grow{from{opacity:0;transform:translateY(55dvh) scale(.6,.35)}25%{opacity:1}to{opacity:1;transform:none}}
-/* intro "ink": liquid copper runs in from the left behind a soft edge, a bright drop leads it */
+/* intro "ink": liquid copper runs in from the left behind a soft edge, on a gentle sine ease so it neither jumps off
+   nor brakes hard */
 .sp-intro-ink .sp-wipe-ink{transform:translateX(-100%)}
 .sp-intro-ink .sp-wipe-ink>.sp-fill{transform:translateX(100%)}
 .sp-go.sp-intro-ink .sp-mark-script{opacity:1}
-.sp-go.sp-intro-ink .sp-wipe-ink{animation:sp-wipe 2.6s cubic-bezier(.45,.05,.35,1) .6s forwards}
-.sp-go.sp-intro-ink .sp-wipe-ink>.sp-fill{animation:sp-wipe-back 2.6s cubic-bezier(.45,.05,.35,1) .6s forwards}
-.sp-intro-ink .sp-mark-script::after{content:"";position:absolute;left:0;top:52%;width:.16em;height:.16em;margin:-.08em;border-radius:50%;
-  background:radial-gradient(circle,#FFF4E2 0%,#F2C79C 40%,rgba(242,199,156,0) 70%);opacity:0}
-.sp-go.sp-intro-ink .sp-mark-script::after{animation:sp-drop 2.6s cubic-bezier(.45,.05,.35,1) .6s forwards}
-@keyframes sp-drop{0%{opacity:0;transform:translate(0,0)}8%{opacity:1}30%{transform:translate(28vw,-.18em)}55%{transform:translate(46vw,.12em)}
-  80%{transform:translate(64vw,-.08em);opacity:1}100%{transform:translate(calc(var(--mw) * .98),0);opacity:0}}
+.sp-intro-ink .sp-mark-script{--wipe-edge:1.1em}
+.sp-go.sp-intro-ink .sp-wipe-ink{animation:sp-wipe 3s cubic-bezier(.37,0,.63,1) .6s forwards}
+.sp-go.sp-intro-ink .sp-wipe-ink>.sp-fill{animation:sp-wipe-back 3s cubic-bezier(.37,0,.63,1) .6s forwards}
 /* intro "sparks": copper sparks fly in from all over the screen to points inside the script, then it shows solid */
 .sp-sparks{position:absolute;inset:14% 4%;pointer-events:none}   /* over the script, between the small words */
 .sp-spark{position:absolute;left:var(--x1);top:var(--y1);width:6px;height:6px;margin:-3px;border-radius:50%;opacity:0;
@@ -227,7 +224,7 @@ body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
   .sp-logo-look .sp-tag{font-size:15px;white-space:nowrap}
 }
 @media (prefers-reduced-motion: reduce){
-  .sp-go .sp-mark-script,.sp-go .sp-mark-script::after,.sp-go .sp-wipe,.sp-go .sp-wipe>.sp-fill,.sp-go .sp-spark,.sp-go .sp-mark-top,.sp-go .sp-mark-bottom,.sp-go .sp-band,
+  .sp-go .sp-mark-script,.sp-go .sp-wipe,.sp-go .sp-wipe>.sp-fill,.sp-go .sp-spark,.sp-go .sp-mark-top,.sp-go .sp-mark-bottom,.sp-go .sp-band,
   .sp-go.sp-intro-mist .sp-back::after{animation-duration:.01s!important;animation-delay:0s!important}
   .sp-rise{display:none}
 }
