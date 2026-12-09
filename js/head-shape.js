@@ -34,17 +34,45 @@
    * @returns {{x: number, y: number, z: number}[]} the outline in scene units
    */
   function headShapePoints(head, shape) {
-    const q = turnFromUp(head.dir), k = head.size / shape.width * widen(head.filler);
-    const c = Math.cos(head.twist || 0), s = Math.sin(head.twist || 0);   // axisAngle(Y, twist): x' = x c + z s, z' = −x s + z c
-    const out = [];
+    const { at } = headShapePlacer(head, shape), out = [], p = [0, 0, 0];
     for (let i = 0; i < shape.points.length; i += 3) {
-      const x = shape.points[i] * k, z = shape.points[i + 2] * k;
-      const p = rotate(q, [x * c + z * s, shape.points[i + 1] * k, -x * s + z * c]);
-      out.push({ x: head.head.x + p[0], y: head.head.y + p[1], z: head.head.z + p[2] });
+      at(shape.points[i], shape.points[i + 1], shape.points[i + 2], p, 0);
+      out.push({ x: p[0], y: p[1], z: p[2] });
     }
     return out;
   }
 
+  /**
+   * The turn, scale and twist headShapePoints gives a head, worked out once — the same arithmetic as headShapePoints, so
+   * the same numbers, with no object per point (js/spiral-spike.js unCut places only the points it looks at):
+   * at(x, y, z, out, o) writes the model point (x, y, z) where it is drawn to out[o], out[o + 1], out[o + 2];
+   * points(indices, out) does so for the shape's points by index, point i at out[3 i]
+   * @param {{head: {x,y,z}, dir: {x,y,z}, size: number, filler: boolean, twist?: number}} head
+   * @param {{width: number, points: number[]}} shape HEAD_SHAPES[kind]
+   * @returns {{scale: number, at: Function, points: (indices: ArrayLike<number>, out: ArrayLike<number>) => void}} scale: model → scene units
+   */
+  function headShapePlacer(head, shape) {
+    const q = turnFromUp(head.dir), k = head.size / shape.width * widen(head.filler);
+    const c = Math.cos(head.twist || 0), s = Math.sin(head.twist || 0);   // axisAngle(Y, twist): x' = x c + z s, z' = −x s + z c
+    const hx = head.head.x, hy = head.head.y, hz = head.head.z, qx = q.x, qy = q.y, qz = q.z, qw = q.w, P = shape.points;
+    const at = (px, py, pz, out, o) => {
+      const x = px * k, z = pz * k, v0 = x * c + z * s, v1 = py * k, v2 = -x * s + z * c;
+      /* rotate(q, [v0, v1, v2]) written out, term for term */
+      const tx = 2 * (qy * v2 - qz * v1), ty = 2 * (qz * v0 - qx * v2), tz = 2 * (qx * v1 - qy * v0);
+      out[o] = hx + (v0 + qw * tx + qy * tz - qz * ty);
+      out[o + 1] = hy + (v1 + qw * ty + qz * tx - qx * tz);
+      out[o + 2] = hz + (v2 + qw * tz + qx * ty - qy * tx);
+    };
+    const points = (indices, out) => {
+      for (let n = 0; n < indices.length; n++) {
+        const o = indices[n] * 3;
+        at(P[o], P[o + 1], P[o + 2], out, o);
+      }
+    };
+    return { scale: k, at, points };
+  }
+
   root.headShapePoints = headShapePoints;
-  if (inNode) module.exports = { headShapePoints };
+  root.headShapePlacer = headShapePlacer;
+  if (inNode) module.exports = { headShapePoints, headShapePlacer };
 })(typeof window !== 'undefined' ? window : globalThis);
