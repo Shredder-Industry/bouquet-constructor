@@ -388,9 +388,9 @@ body.ordering .shop,body.ordering .builder{display:none}
     top:calc(150px + env(safe-area-inset-top,0px));height:calc(100% - 158px - env(safe-area-inset-top,0px) - var(--sheet-lap))}
   body:not(.ordering) .stage .pill,body:not(.ordering) .stage .sel-bar{bottom:calc(10px + var(--sheet-lap))}
   body:not(.ordering) .panel{position:fixed;left:0;right:0;z-index:16;bottom:calc(var(--bar-h) + env(safe-area-inset-bottom,0px));height:var(--sheet-h);
-    background:var(--bg);border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:0 -6px 24px rgba(20,16,14,.12);overflow:hidden;
-    transition:height .28s var(--ease)}
-  html.sheet-dragging body .panel{transition:none}
+    background:var(--bg);border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:0 -6px 24px rgba(20,16,14,.12);overflow:hidden}
+  /* it moves by transform only, driven by js/sheet.js (a drag, then a glide to its place); a transition on its height would
+     lay out the whole catalogue every frame */
   body:not(.ordering) .tabs{position:static;flex:none;touch-action:pan-x}
   body:not(.ordering) .tabpanel{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:var(--s-4)}
   /* the list scrolls as a whole: a sideways row (the filter chips) must not shrink to nothing inside the column */
@@ -400,7 +400,6 @@ body.ordering .shop,body.ordering .builder{display:none}
   .expand{display:none!important}
   body:not(.ordering) .toast{bottom:calc(var(--bar-h) + var(--sheet-h) + 12px + env(safe-area-inset-bottom,0px))}
 }
-@media (max-width:959px) and (prefers-reduced-motion:reduce){body:not(.ordering) .panel{transition:none}}
 
 /* a stand page (tools/spiral-checks/stand.html, ?stand=N): only the stage, filling the window */
 body.stand #stageBox { position: fixed; inset: 0; z-index: 9999; width: 100vw; height: 100vh; border-radius: 0; }

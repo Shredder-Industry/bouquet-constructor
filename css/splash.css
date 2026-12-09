@@ -1,7 +1,7 @@
 /* Intro splash (js/splash.js): a studio flower photograph on a wine backdrop, the name in a large serif among the flowers.
    Depth in layers, back to front: photo, name, the same flowers cut out, then tagline and button.
    js/splash.js writes the departure and the pointer drift straight onto #splash, the four .sp-layer and the two .sp-stack
-   (translate / scale / opacity), so a frame restyles seven elements, not every letter of the name.
+   (transform / opacity), so a frame restyles seven elements, not every letter of the name.
    Only transform, translate, scale and opacity move, so it stays on the compositor. */
 body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
 /* the departure in three beats over its progress 0..1: the name lifts and melts (0-.45), the layers carry the stems up at
@@ -30,7 +30,7 @@ body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
   overflow:hidden;touch-action:none;cursor:grab;contain:strict;overscroll-behavior:none;
   /* the wine stops above the fade band at the very foot, so the band lets the page through instead of ending on a line */
   background:var(--wine);color:var(--cream);
-  will-change:translate}
+  will-change:transform}
 #splash.sp-grabbing{cursor:grabbing}
 
 /* layers: depth and lift live in SPLASH_LAYERS (js/splash.js) */
@@ -44,8 +44,8 @@ body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
   pointer-events:none;-webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='none'><filter id='b' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='24 84'/></filter><path filter='url(%23b)' fill='white' d='M1100 1100V405C1040 668 975 353 900 517S760 948 680 703S545 336 470 580S330 948 250 692S120 364 50 552S-40 759 -100 580V1100Z'/></svg>") 0 0/100% 100% no-repeat,linear-gradient(transparent 70%,#000);mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 1000' preserveAspectRatio='none'><filter id='b' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='24 84'/></filter><path filter='url(%23b)' fill='white' d='M1100 1100V405C1040 668 975 353 900 517S760 948 680 703S545 336 470 580S330 948 250 692S120 364 50 552S-40 759 -100 580V1100Z'/></svg>") 0 0/100% 100% no-repeat,linear-gradient(transparent 70%,#000)}
 /* it overlaps the foot of the curtain by 2 px, so no seam of wine shows between them at fractional positions */
 #splash-fade{position:fixed;left:0;right:0;top:calc(100dvh + var(--feather) - var(--fade) - 2px);height:calc(var(--fade) + 2px);z-index:100;
-  pointer-events:none;will-change:translate;background:linear-gradient(var(--bg), transparent)}
-.sp-layer{position:absolute;inset:0;pointer-events:none;will-change:translate}
+  pointer-events:none;will-change:transform;background:linear-gradient(var(--bg), transparent)}
+.sp-layer{position:absolute;inset:0;pointer-events:none;will-change:transform}
 
 /* back = the backdrop with the flowers painted out (a clean plate), fore = the flowers cut out: the layers can drift apart
    without showing a second copy of any flower. The photo is wider/taller than the screen and runs on below it (stems and leaves, generated as an extension of the shot):
@@ -74,7 +74,7 @@ body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
 .sp-ghost{visibility:hidden}
 /* the name and the button shrink and melt as the splash leaves (js/splash.js); on their own layers that is a composite,
    not a repaint of the huge lettering and its wide soft shadow every frame */
-.sp-mid .sp-stack,.sp-front .sp-stack{will-change:scale,opacity}
+.sp-mid .sp-stack,.sp-front .sp-stack{will-change:transform,opacity}
 .sp-name{margin:0;font:600 var(--name-size)/.84 var(--f-head);letter-spacing:-.02em;color:var(--cream);
   font-feature-settings:"liga","kern";text-shadow:0 2px 50px rgba(28,6,10,.4)}
 .sp-line{display:block}
@@ -218,7 +218,7 @@ body.splash-on{overflow:hidden;--feather:40vh;--fade:16vh}
 
 /* under the mark: the line and the button */
 .sp-logo-look .sp-tag{margin-top:clamp(22px,4vh,40px);padding:6px 20px;border-radius:999px;color:#6E1E3C;text-shadow:none;
-  background:rgba(255,244,236,.62);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  background:rgba(255,244,236,.8)}   /* no backdrop blur: it was redone every frame the splash moves under the finger */
 .sp-logo-look .sp-skip{color:#FFF8F2;text-shadow:0 1px 12px rgba(90,40,30,.35)}
 .sp-logo-look .sp-logo,.sp-logo-look .sp-hint{display:none}   /* the mark is the logo; the button right under it says the rest */
 @media (max-width:700px){

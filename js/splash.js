@@ -161,6 +161,47 @@ const stackLook = e => ({ scale: 1 - e * SPLASH_STACK_SHRINK, opacity: clamp01(1
 /** how opaque the veil over the constructor is at departure progress e: it melts away while the curtain rises */
 const veilOpacity = e => 1 - smoothstep((e - .3) / .6);
 
+/** every moving part's style at departure progress e, pointer offset at ({x, y}) and screen height vh: the curtain, the
+    band under it, the four depth layers, the two stacks (name and button) and the veil. Only transform and opacity */
+function splashLook(e, at, vh) {
+  const rise = curtainRise(e);
+  const stack = stackLook(e);
+  const layers = {};
+  Object.keys(SPLASH_LAYERS).forEach(name => {
+    const { x, y } = layerOffset(SPLASH_LAYERS[name], at.x, at.y, e, vh);
+    layers[name] = { transform: `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)` };
+  });
+  return {
+    curtain: { transform: `translate3d(0, ${(-rise * 100).toFixed(3)}%, 0)` },
+    /* the band rides the curtain by the curtain's own height, in screen units, so nothing has to be measured */
+    fade: { transform: `translate3d(0, calc(${(-rise).toFixed(4)} * (100dvh + var(--feather) - var(--fade))), 0)` },
+    layers,
+    stack: { transform: `scale(${stack.scale.toFixed(4)})`, opacity: stack.opacity.toFixed(4) },
+    veil: { opacity: veilOpacity(e).toFixed(4) },
+  };
+}
+
+const SPLASH_LEAVE_STEPS = 48;   // keyframes sampled along the departure: its curves are followed to well under a pixel
+/** how long the departure from p0 takes, ms (shorter when most of the way is already done) */
+const leaveDuration = p0 => SPLASH_LEAVE_MS * Math.max(.45, 1 - p0);
+/** the whole departure from p0 as keyframes per moving part, for element.animate(): it then runs on the compositor and
+    keeps its pace while the page behind the splash is busy (the 3D stage lays out and draws its first bouquet then).
+    Sampled from leaveProgress and splashLook, so it is the same motion the frame loop drew */
+function leaveKeyframes(p0, at, vh, steps = SPLASH_LEAVE_STEPS) {
+  const dur = leaveDuration(p0);
+  const looks = Array.from({ length: steps + 1 }, (_, i) => {
+    const offset = i / steps;
+    return { offset, look: splashLook(leaveProgress(p0, offset * dur, SPLASH_LEAVE_MS), at, vh) };
+  });
+  const track = pick => looks.map(({ offset, look }) => ({ offset, ...pick(look) }));
+  const layers = {};
+  Object.keys(SPLASH_LAYERS).forEach(name => { layers[name] = track(look => look.layers[name]); });
+  return {
+    duration: dur, curtain: track(look => look.curtain), fade: track(look => look.fade), layers,
+    stack: track(look => look.stack), veil: track(look => look.veil),
+  };
+}
+
 /** resolves once the photos can be painted at once, or after the wait, so the scene never pops in half-loaded */
 function photoReady(imgs) {
   const decoded = Promise.all(imgs.map(img => (img.decode ? img.decode().catch(() => {}) : null)));
@@ -189,6 +230,9 @@ function startSplash() {
   body.prepend(el, fade, veil);
   el.addEventListener('animationend', e => { if (e.animationName === 'sp-letter') e.target.classList.add('sp-landed'); });
   body.classList.add('splash-on');
+  /* the 3D stage (js/stage3d/stage.js) is hidden while this is set (the splash and its veil cover all of it): it only
+     warms up then, and not at all while the splash moves */
+  window.splashCovers = true;
   /* dark rose petals drift over the whole page as soon as the splash appears, and carry on past its departure */
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* no dark petals over the shop's mark: dark specks on a light sky read as dirt; it has its own light ones rising */
@@ -202,25 +246,23 @@ function startSplash() {
   let p = 0, target = 0, raf = 0, drag = null, wheelTimer = 0, leaving = null;
   let aim = { x: 0, y: 0 }, at = { x: 0, y: 0 }, floatRaf = 0;
   let curtainPx = 0;   // the splash's height incl. its soft hem, read once on leaving: petals riding the curtain follow it
-  /* the departure and the pointer drift are written straight onto the seven elements that move (not through inherited
-     custom properties, which would restyle every letter of the name each frame); only transform-like properties and
-     opacity change, so each frame is a composite, not a repaint */
-  const layers = Object.keys(SPLASH_LAYERS).map(name => [el.querySelector(`.sp-${name}`), SPLASH_LAYERS[name]]);
+  /* while the splash moves under the finger or leaves, the hidden 3D stage holds back even its warm-up frames
+     (js/stage3d/stage.js): a frame of the stage can take a few hundred ms on a phone and would stall the swipe */
+  window.splashBusy = () => !!(drag || leaving || raf);
+  /* the swipe and the pointer drift are written straight onto the nine elements that move (not through inherited
+     custom properties, which would restyle every letter of the name each frame); only transform and opacity change, so
+     each frame is a composite, not a repaint. The departure itself runs as Web Animations from the same looks */
+  const parts = { back: el.querySelector('.sp-back'), mid: el.querySelector('.sp-mid'), fore: el.querySelector('.sp-fore'), front: el.querySelector('.sp-front') };
   const stacks = [...el.querySelectorAll('.sp-mid .sp-stack, .sp-front .sp-stack')];
+  const paint = (node, style) => Object.entries(style).forEach(([k, v]) => { node.style[k] = v; });
   const draw = () => {
-    const vh = innerHeight;
-    const rise = curtainRise(p);
-    el.style.translate = `0 ${(-rise * 100).toFixed(3)}%`;
-    /* the band rides the curtain by the curtain's own height, in screen units, so nothing has to be measured per frame */
-    fade.style.translate = `0 calc(${(-rise).toFixed(4)} * (100dvh + var(--feather) - var(--fade)))`;
-    layers.forEach(([layer, depth]) => {
-      const { x, y } = layerOffset(depth, at.x, at.y, p, vh);
-      layer.style.translate = `${x.toFixed(2)}px ${y.toFixed(2)}px`;
-    });
-    const look = stackLook(p);
-    stacks.forEach(stack => { stack.style.scale = look.scale.toFixed(4); stack.style.opacity = look.opacity.toFixed(4); });
-    veil.style.opacity = veilOpacity(p).toFixed(4);
-    if (leaving && fall) fall.lift(curtainRise(p) * curtainPx);
+    const look = splashLook(p, at, innerHeight);
+    paint(el, look.curtain);
+    paint(fade, look.fade);
+    Object.keys(parts).forEach(name => paint(parts[name], look.layers[name]));
+    stacks.forEach(stack => paint(stack, look.stack));
+    paint(veil, look.veil);
+    window.splashCovers = veilOpacity(p) >= 1;
   };
   let done = false;
   const finish = () => {
@@ -232,11 +274,22 @@ function startSplash() {
     fade.remove();
     veil.remove();
     body.classList.remove('splash-on');
+    window.splashCovers = false;
+    window.splashBusy = null;
   };
-  /* while dragging the splash follows the finger; once it is let go past the threshold it leaves on a clock */
+  /* while dragging the splash follows the finger, drawn here frame by frame. Once let go past the threshold it leaves
+     on a clock, on the compositor (leave()); this loop then only follows its progress: when the veil starts to thin,
+     the stage may draw again, and petals riding the curtain keep up with it */
   const tick = now => {
-    p = leaving ? leaveProgress(leaving.p0, now - leaving.t0, SPLASH_LEAVE_MS) : stepProgress(p, target, SPLASH_FOLLOW);
-    draw();
+    if (leaving) {
+      p = leaveProgress(leaving.p0, now - leaving.t0, SPLASH_LEAVE_MS);
+      if (leaving.drawn) draw();
+      else window.splashCovers = veilOpacity(p) >= 1;
+      if (fall) fall.lift(curtainRise(p) * curtainPx);
+    } else {
+      p = stepProgress(p, target, SPLASH_FOLLOW);
+      draw();
+    }
     if (p >= 1) { raf = 0; finish(); return; }
     raf = !leaving && p === target && !drag ? 0 : requestAnimationFrame(tick);
   };
@@ -244,16 +297,28 @@ function startSplash() {
   /* the layers drift apart a little with the pointer (mouse only, not with reduced motion), eased so they float */
   const float = () => {
     at = { x: at.x + (aim.x - at.x) * SPLASH_POINTER_FOLLOW, y: at.y + (aim.y - at.y) * SPLASH_POINTER_FOLLOW };
-    if (!raf) draw();   // while the departure runs, its own frame already draws the drift
-    floatRaf = Math.abs(aim.x - at.x) + Math.abs(aim.y - at.y) > .0005 && !done ? requestAnimationFrame(float) : 0;
+    if (!raf) draw();   // while the swipe runs, its own frame already draws the drift
+    floatRaf = Math.abs(aim.x - at.x) + Math.abs(aim.y - at.y) > .0005 && !done && !leaving ? requestAnimationFrame(float) : 0;
   };
   el.addEventListener('pointermove', e => {
     if (calm || e.pointerType !== 'mouse' || leaving) return;
     aim = { x: e.clientX / innerWidth - .5, y: e.clientY / innerHeight - .5 };
     if (!floatRaf) floatRaf = requestAnimationFrame(float);
   });
+  /* the departure as Web Animations on transform and opacity: the compositor plays them, so the curtain keeps its pace
+     even while the stage behind it lays out and draws its first bouquet on the main thread */
+  const playLeave = p0 => {
+    const frames = leaveKeyframes(p0, at, innerHeight);
+    const timing = { duration: frames.duration, fill: 'forwards' };
+    const runs = [el.animate(frames.curtain, timing), fade.animate(frames.fade, timing), veil.animate(frames.veil, timing),
+      ...Object.keys(parts).map(name => parts[name].animate(frames.layers[name], timing)),
+      ...stacks.map(stack => stack.animate(frames.stack, timing))];
+    runs[0].finished.then(finish, () => {});   // cancelled only when the splash is already gone
+  };
   const leave = () => {
     if (leaving) return;
+    cancelAnimationFrame(floatRaf);
+    floatRaf = 0;
     leaving = { p0: p, t0: performance.now() };
     el.classList.add('sp-leaving');
     /* most petals ride off with the curtain, a fresh wave comes in from above; el's height includes its soft hem */
@@ -263,7 +328,11 @@ function startSplash() {
       fall.lift(curtainRise(p) * curtainPx);
       fall.leave();
     }
+    if (typeof el.animate === 'function') playLeave(p);
+    else leaving.drawn = true;   // no Web Animations: the frame loop draws the departure itself
     setTimeout(finish, SPLASH_LEAVE_MS + SPLASH_LEAVE_GRACE_MS);
+    cancelAnimationFrame(raf);
+    raf = 0;
     kick();
   };
   const settle = () => { target = settleTarget(target); if (target === 1) leave(); else kick(); };
@@ -301,5 +370,5 @@ if (typeof window !== 'undefined'
   && shouldShowSplash({ hash: location.hash, search: location.search })) startSplash();
 
 if (typeof module !== 'undefined') module.exports = {
-  shouldShowSplash, splashIntro, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, veilOpacity, curtainRise, layerOffset, stackLook, logoMarkup, SPLASH_LAYERS, SPLASH_LEAVE_AT,
+  shouldShowSplash, splashIntro, easeOut, easeInOut, leaveProgress, swipeTarget, settleTarget, stepProgress, nameMarkup, veilOpacity, curtainRise, layerOffset, stackLook, logoMarkup, splashLook, leaveKeyframes, leaveDuration, SPLASH_LAYERS, SPLASH_LEAVE_AT, SPLASH_LEAVE_MS,
 };
