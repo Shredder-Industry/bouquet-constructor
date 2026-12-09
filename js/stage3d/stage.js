@@ -658,7 +658,8 @@ export function createStage3d(opts) {
    * the canvas is put back before the browser paints, the customer never sees the shot.
    * cutout: the bouquet on a clear background with its contact shadow (the ready-bouquet cards, tools/preset-shots.html);
    * only a transparent stage has an alpha channel to read
-   * @param {{cutout?: boolean}} [opts] */
+   * elevDeg: the camera's height over the bouquet, as shotCamera takes it
+   * @param {{cutout?: boolean, elevDeg?: number}} [opts] */
   async function snapshot({ cutout = false, elevDeg } = {}) {
     if (cutout && world.clear.alpha !== 0) throw new Error('cutout needs a transparent stage');
     applyPending();   // the heads know which kinds are drawn
