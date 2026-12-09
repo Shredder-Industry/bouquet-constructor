@@ -172,3 +172,66 @@ test('POST returns 429 on the 11th request from one IP within 10 minutes; pollin
   t = 10 * 60 * 1000 + 1;
   assert.equal((await call(handler)).code, 200);
 });
+
+const { createMemoryStore } = require('../api/_limits.js');
+
+test('IP limit is shared between function instances that use one store', async () => {
+  const store = createMemoryStore(() => 0);
+  const f = fakeFal({ [Q]: submitted('s1') });
+  const a = createHandler({ fetchImpl: f, env: ENV, now: () => 0, store });
+  const b = createHandler({ fetchImpl: f, env: ENV, now: () => 0, store });
+  for (let i = 0; i < 5; i++) { assert.equal((await call(a)).code, 200); assert.equal((await call(b)).code, 200); }
+  assert.equal((await call(a)).code, 429);
+  assert.equal((await call(b)).code, 429);
+});
+
+test('daily cap counts paid generations for all visitors and resets the next UTC day', async () => {
+  let t = Date.UTC(2026, 11, 9, 12);
+  const f = fakeFal({ [Q]: submitted('s1') });
+  const handler = createHandler({ fetchImpl: f, env: { ...ENV, FAL_DAILY_LIMIT: '4' }, now: () => t });
+  assert.equal((await call(handler, { ip: '1.1.1.1' })).code, 200); /* 2 models = 2 generations */
+  assert.equal((await call(handler, { ip: '2.2.2.2' })).code, 200);
+  const before = f.calls.length;
+  const capped = await call(handler, { ip: '3.3.3.3' });
+  assert.equal(capped.code, 429);
+  assert.equal(capped.payload.error, 'Фото «вживую» на сегодня закончились, попробуйте завтра');
+  assert.equal(f.calls.length, before);
+  t = Date.UTC(2026, 11, 10, 0, 0, 1);
+  assert.equal((await call(handler, { ip: '3.3.3.3' })).code, 200);
+});
+
+test('invalid requests do not use up the daily cap', async () => {
+  const f = fakeFal({ [Q]: submitted('s1') });
+  const handler = createHandler({ fetchImpl: f, env: { ...ENV, FAL_DAILY_LIMIT: '2' }, now: () => 0 });
+  for (let i = 0; i < 3; i++) assert.equal((await call(handler, { body: { image: PNG, composition: { flowers: [] } } })).code, 400);
+  assert.equal((await call(handler)).code, 200);
+});
+
+test('fails closed with 503 and calls no paid model when the limit store is down', async t => {
+  silence(t);
+  const f = fakeFal({ [Q]: submitted('s1') });
+  const store = { kind: 'redis', incr: async () => { throw new Error('redis down'); } };
+  const res = await call(createHandler({ fetchImpl: f, env: ENV, store }));
+  assert.equal(res.code, 503);
+  assert.equal(res.payload.error, 'Сервис временно недоступен, попробуйте позже');
+  assert.equal(f.calls.length, 0);
+});
+
+test('counts an IPv6 /64 as one client and garbage IP headers as one shared bucket', async () => {
+  const f = fakeFal({ [Q]: submitted('s1') });
+  const handler = createHandler({ fetchImpl: f, env: ENV, now: () => 0 });
+  for (let i = 1; i <= 10; i++) assert.equal((await call(handler, { ip: `2001:db8:1:2::${i}` })).code, 200);
+  assert.equal((await call(handler, { ip: '2001:0db8:0001:0002:ffff::9' })).code, 429);
+  assert.equal((await call(handler, { ip: '2001:db8:1:3::1' })).code, 200);
+  const junk = createHandler({ fetchImpl: f, env: ENV, now: () => 0 });
+  for (let i = 0; i < 10; i++) assert.equal((await call(junk, { ip: `x:${i}:rl:day` })).code, 200);
+  assert.equal((await call(junk, { ip: 'another-junk' })).code, 429);
+});
+
+test('in production without a shared store it refuses with 503 instead of using memory', async t => {
+  silence(t);
+  const f = fakeFal({ [Q]: submitted('s1') });
+  const res = await call(createHandler({ fetchImpl: f, env: { ...ENV, VERCEL_ENV: 'production' } }));
+  assert.equal(res.code, 503);
+  assert.equal(f.calls.length, 0);
+});
