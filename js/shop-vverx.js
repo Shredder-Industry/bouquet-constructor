@@ -13,6 +13,9 @@ const SHOP = {
     back: { wide: 'assets/splash/vverx/sky-wide-1600.webp', wideBig: 'assets/splash/vverx/sky-wide.webp', tall: 'assets/splash/vverx/sky-tall.webp' },
     logo: { script: 'Vverx', top: 'ВВЕРХ', bottom: 'FLOWERS', band: 'assets/splash/vverx/band.webp', intro: 'ink' },
   },
+  /* the builder: the florist's workshop shelf (js/workshop.js) over the splash's own sky, the 3D stage cleared to transparent */
+  catalogue: 'workshop',
+  stage: { transparent: true },
   whatsapp: '77025555490', // demo: the shop's main WhatsApp from vverx-flowers.kz
   currency: '₸',
   /* demo prices: rough Astana market levels (2GIS lists roses from 800 ₸, hydrangeas from 2 800 ₸) until the shop sends its list */
