@@ -41,6 +41,10 @@ const FLOWERS_LOADING = 'Цветы ещё загружаются — попро
 /* a quality window counts only if nearly every rAF tick drew a frame: an idle stage draws nothing, and its quiet windows
    must not read as a slow phone and step the level down */
 const BUSY_SHARE = .9;
+/** whether the intro splash (js/splash.js) still hides the whole stage: it sets window.splashCovers while it does */
+const coveredBySplash = () => typeof window !== 'undefined' && window.splashCovers === true;
+/** whether the splash is moving (a swipe, its departure): it sets window.splashBusy */
+const splashMoving = () => typeof window !== 'undefined' && typeof window.splashBusy === 'function' && window.splashBusy();
 
 function requireGlobals() {
   /* typeof never throws, and the classic scripts' top-level consts are visible from a module (one global scope) */
@@ -472,12 +476,23 @@ export function createStage3d(opts) {
   let raf = 0;
   function tick(now) {
     raf = requestAnimationFrame(tick);
+    /* under the intro splash none of the stage shows. While the splash moves under the finger the stage does nothing at
+       all, not even the bouquet's layout: the swipe is drawn on this thread and a stage frame can take a few hundred ms
+       on a phone. While the splash stands still the stage draws as usual, unseen: that warms it up (shaders, textures,
+       the shadow pass), so the first frame as the curtain lifts does not stall. The quality is not judged from these
+       ticks (the window they span is dropped) */
+    const covered = coveredBySplash();
+    if (covered && splashMoving()) return;
     applyPending();
     unsway();
     if (fly) stepFly(now); else controls.update();
     if (camGlide && !fly) stepCamGlide(now);
     stepSway(now);
     if (tracks.size || budSway || tailSway) stepMotion(now);
+    if (covered) {
+      if (dirty) { renderer.render(scene, camera); dirty = false; }
+      return;
+    }
     const drew = dirty;
     if (dirty) { renderer.render(scene, camera); dirty = false; lastTriangles = renderer.info.render.triangles; overlay?.frame(now); }
     measure(now, drew);

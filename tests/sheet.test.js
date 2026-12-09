@@ -5,8 +5,14 @@ const { SHEET, sheetHeights, sheetSnap, sheetTapNext } = require('../js/sheet.js
 const H = sheetHeights(844, 76);
 
 test('an iPhone screen gets the three panel heights from the design', () => {
-  assert.deepEqual(H, { peek: 92, half: 380, full: 672 });
+  /* variant A (docs/superpowers/plans/2026-12-09-screen-variant-a.md): the bouquet keeps about two thirds */
+  assert.deepEqual(H, { peek: 92, half: 253, full: 672 });
   assert.equal(SHEET.PEEK_H, 92);
+});
+
+test('a short phone keeps room for the tabs, the filter chips and a row at the default height', () => {
+  assert.equal(sheetHeights(667, 76).half, 220);
+  assert.equal(SHEET.HALF_MIN, 220);
 });
 
 test('a very low screen keeps the heights in order', () => {
